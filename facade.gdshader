@@ -16,6 +16,12 @@ uniform float relief=1.;
 void fragment(){
  if(lod_hidden(FRAGCOORD.xy,CAMERA_POSITION_WORLD))discard;
  vec2 grid=vec2(dot(wp.xz,normalize(vec2(wn.z,-wn.x)+vec2(.00001)))*(.235+.125*data.w+.096*data.z),wp.y/(3.5+data.z));
+ // Group windows in staggered suites with occasional double-height lobbies.
+ float storey=floor(grid.y);
+ float suite=hash(vec2(floor(storey*.25),data.w*71.+data.z*49.));
+ grid.x*=.79+floor(suite*4.)*.14;
+ grid.x+=floor(storey*.25)*step(.55,data.z)*.5;
+ grid.y-=.28*sin(grid.y*.785+data.w*6.);
  vec2 id=floor(grid);
  vec2 uv=fract(grid);
  float r=hash(id+data.z*112.);
@@ -40,7 +46,7 @@ void fragment(){
  vec3 hit=(sign(dir)-room)/dir;
  room+=dir*min(hit.x,min(hit.y,hit.z));
  float ceiling=smoothstep(.8,.98,room.y);
- float lit=smoothstep(.61,.65,blind-.04*sin(TIME*.85+blind*55.))*smoothstep(.15,.19,r)*(1.-frame);
+ float lit=smoothstep(.53+.17*data.w,.59+.17*data.w,blind-.04*sin(TIME*.85+blind*55.))*smoothstep(.15,.19,r)*(1.-frame);
  vec3 lamp=mix(vec3(2.1,1.12,.49),vec3(.44,1.04,1.72),smoothstep(.51,.88,blind*.55+r*.45));
  float strip=band(-grid.y/8.,.005);
  // Furniture silhouettes at an intermediate depth and a louvred blind at the pane.
@@ -49,11 +55,14 @@ void fragment(){
  float screen=edge_aa(abs(section.x-r+.5),.24)*edge_aa(abs(section.y+.24),.17);
  float inside=edge_aa(max(abs(section.x),abs(section.y)),1.);
  float shades=edge_aa(1.22-r*.74,uv.y)*edge_aa(.4,blind)*(.55+.43*band(-grid.y*24.,.52));
+ float curtain=edge_aa(uv.x,.39*r)*edge_aa(.47,suite);
+ float pleat=.51+.22*band(grid.x*13.,.59);
+ shades=max(shades,curtain*pleat);
  float downlight=edge_aa(.99,room.y)*edge_aa(abs(room.x),.56)*edge_aa(abs(room.z+.28),.13);
  float interior=(.09+.42*ceiling+.32*edge_aa(room.z,-.99)+downlight*2.2)*(1.-inside*max(desk,screen)*.92)*(1.-shades);
  vec2 walker=section-vec2(sin(TIME*.68+r*47.),-.28);
  float person=max(edge_aa(length(walker*vec2(2.8,1.)),.39),edge_aa(length(walker-vec2(0.,.43)),.115));
- interior+=.38*inside*screen*edge_aa(.62,r);
+ interior+=.19*curtain*pleat+.38*inside*screen*edge_aa(.62,r);
  interior*=1.-person*.94*inside*edge_aa(.48,r);
  float streak=hash(vec2(floor(grid.x*46.),floor(grid.y*.25)))*pow(1.-uv.y,3.);
  streak=mix(streak,.125,smoothstep(.005,.03,fwidth(grid.x)));
@@ -68,5 +77,5 @@ void fragment(){
  NORMAL=normalize(NORMAL+vec3(streak*.03,0.,0.)+vec3(pane.rg-.5,0.)*.18);
  ROUGHNESS=slope_roughness(pane.rg*.18,max(.13+.2*farfade,.12+.23*(pane.b-.5)+frame*.33+streak*.19));
  METALLIC=.71-.25*frame;
- EMISSION=reflection*(.16+.64*grazing)*(1.-frame*.94)+mix(lamp*lit*interior,vec3(.064,.053,.047),farfade)*(1.-grazing*.72)+vec3(.16,.58,.85)*strip*.56+mix(vec3(.015,.1,.23),vec3(.32,.08,.015),data.w)*mix(wash,.067,farfade);
+ EMISSION=reflection*(.25+.69*grazing)*(1.-frame*.94)+mix(lamp*lit*interior,vec3(.064,.053,.047),farfade)*(1.-grazing*.72)+mix(vec3(.12,.53,.87),vec3(1.,.19,.054),step(.59,data.w))*strip*smoothstep(.32,.86,suite)+mix(vec3(.015,.1,.23),vec3(.32,.08,.015),data.w)*mix(wash,.067,farfade);
 }

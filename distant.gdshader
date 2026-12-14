@@ -28,5 +28,5 @@ void fragment(){
  vec3 neon=mix(vec3(.012,.15,.29),vec3(.3,.028,.087),grid.z)*band(atan(ray.x,ray.z)*4.,.16)*band(ray.y*9.,.39);
  float rim=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
  vec3 lamp=mix(vec3(.48,.261,.12),vec3(.096,.23,.38),smoothstep(.72,.92,suite));
- EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+mix(neon,vec3(.064,.115,.19),smoothstep(.01,.32,ray.y))*(.35+rim);
+ EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+mix(neon,mix(vec3(.39,.17,.16),vec3(.043,.103,.22),smoothstep(.08,.52,ray.y)),smoothstep(.01,.32,ray.y))*(.47+rim);
 }

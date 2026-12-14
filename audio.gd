@@ -246,6 +246,14 @@ func shutdown():
 	if metering: print("Peak stereo dBFS ", peaks)
 	set_process(false)
 	mixer=null
+	# The district owns the flybys and venue loops outside the mixer node.
+	# Stop its proximity checks first so they cannot restart a retiring voice.
+	var district = get_parent().get_parent().get("district")
+	if is_instance_valid(district):
+		district.set_process(false)
+		for voice in district.sounds + district.venue_audio:
+			voice.stop()
+			voice.stream=null
 	for p in get_children():
 		p.stop()
 		p.stream=null

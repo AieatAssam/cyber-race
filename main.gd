@@ -48,13 +48,13 @@ func _ready():
 	env.tonemap_agx_white=10.
 	env.tonemap_agx_contrast=1.36
 	env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
-	env.glow_hdr_threshold=1.
+	env.glow_hdr_threshold=1.19
 	for i in 7: env.set_glow_level(i,[.1,.33,.75,.72,.5,.3,.2][i])
 	var dirt=NoiseTexture2D.new()
 	dirt.noise=FastNoiseLite.new()
 	dirt.noise.frequency=.21
 	env.glow_map=dirt
-	env.glow_map_strength=.26
+	env.glow_map_strength=.16
 	var lut=GradientTexture1D.new()
 	lut.gradient=Gradient.new()
 	lut.gradient.colors=PackedColorArray([Color("000712"),Color("ffefdf")])
@@ -234,6 +234,10 @@ func _process(delta):
 			print("Grid ready ms ",Time.get_ticks_msec()-load_start," tier ",tier)
 			race.set_physics_process(true)
 			console.start()
+			if "--details" in OS.get_cmdline_user_args() and race._demo:
+				var editor=preload("res://tools/details.gd").new()
+				add_child(editor)
+				get_tree().create_timer(.75).timeout.connect(editor.photograph.bind(self))
 			create_tween().tween_property(shutter,"modulate:a",0.,.36).finished.connect(shutter.queue_free)
 	if verify:
 		var now=Time.get_ticks_usec()
@@ -256,8 +260,8 @@ func _process(delta):
 		if phase!=sky_phase:
 			env.sky.sky_material.set_shader_parameter("daybreak",phase)
 			sky_phase=phase
-		env.tonemap_exposure=.92-.09*mid-.19*high-.048*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
-		env.fog_light_color=Color("171940").lerp(Color("554058"),mid).lerp(Color("455777"),high)
+		env.tonemap_exposure=.886-.076*mid-.177*high-.048*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
+		env.fog_light_color=Color("161e32").lerp(Color("4d4256"),mid).lerp(Color("455777"),high)
 		env.fog_density=.0022-mid*.00065-high*.0006
 		sun.light_energy=.68+mid*.42+high*.32
 		var settings=race.controls.options
@@ -285,6 +289,8 @@ func _process(delta):
 	if sample_time>6:
 		var fps=samples/sample_time
 		print("STRATA fps ",fps," tier ",tier)
+		if verify:
+			print("draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," triangles ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," scale ",get_viewport().scaling_3d_scale," ms ",verification_frames[-1] if verification_frames else 0)
 		if auto_quality: adapt_quality(fps,false)
 		sample_time=0.
 		samples=0

@@ -22,7 +22,7 @@ def emit(name,bevel=0,sub=0):
     slots=list(dict.fromkeys(tags))
     for m in slots: mesh.materials.append(materials.setdefault(m,bpy.data.materials.get(m) or bpy.data.materials.new(m)))
     for p,m in zip(mesh.polygons,tags):
-        p.material_index=slots.index(m); p.use_smooth=bool(sub)
+        p.material_index=slots.index(m); p.use_smooth=bool(sub) or m in ('leaf','jacket','skin','hair','denim','silk','disc') or name in ('Drone','Duct','ExpressPod')
     bm=bmesh.new(); bm.from_mesh(mesh)
     bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
     bm.to_mesh(mesh); bm.free()
@@ -70,12 +70,32 @@ def ring(r,y,w,h,m,n=48):
 def box(x,y,z,w,h,d,m,rot=0):
     solid([[(a*cos(rot)-b*sin(rot),y+i*h/2,a*sin(rot)+b*cos(rot)) for a,b in [(x+j*w/2,z+k*d/2) for j,k in [(-1,-1),(1,-1),(1,1),(-1,1)]]] for i in [-1,1]],m)
 A,D,G,I,W,L='alloy','dark','glass','ice','amber','leaf'
-def tree(x,y,z,s):
-    tube((x,y,z),(x,y+3*s,z),s*.17,D,5)
-    for i in range(8):
-        a=i*2.4; h=1.9+i*.29
-        ball(x+cos(a)*s*.81,y+h*s,z+sin(a)*s*.81,s*.88,s*(.81+.22*cos(a)),s*.83,L,6)
-        if i%2==0: ball(x+cos(a)*s*1.37,y+(h-.84)*s,z+sin(a)*s*1.37,s*.32,s*1.1,s*.33,L,5)
+def tree(x,y,z,s,sprays=False):
+    tall=sin(7*x+z)>0
+    top=(x,y+3.6*s,z)
+    tube((x,y,z),top,.158*s,D,8,.046*s)
+    for i in range(10):
+        a=i*2.4+x; h=2+i*.24
+        r=(1.32-.088*i if tall else 1.08+.24*sin(i))*s
+        u=x+cos(a)*r; v=z+sin(a)*r; b=y+s*h*(1.19 if tall else .93)
+        tube((x,min(top[1],b-.9*s),z),(u,b,v),.083*s,D,5,.029*s)
+        ball(u,b,v,.91*s,(1.02 if tall else .71)*s,.87*s,L,9)
+        if sprays:
+            # Small paired lancets break the outer silhouette of foreground trees.
+            for j in range(54):
+                t=j*2.4
+                up=2*(j+.5)/54-1
+                radial=sqrt(1-up*up)
+                axis=Vector((cos(t)*radial,up,sin(t)*radial))
+                origin=Vector((u,b,v))+axis*s*(.83 if tall else .76)
+                wing=Vector((-sin(t),.38*cos(j),cos(t)))*s*.098
+                tip=(axis+Vector((0,.57*sin(j*8),0)))*s*.32
+                k=len(verts)
+                verts.extend([origin-axis*.13*s,origin+wing,origin+tip,origin-wing])
+                faces.append((k,k+1,k+2,k+3)); tags.append(L)
+        for j in (-1,1):
+            ball(u+.62*s*cos(a+j),b+.34*j*s,v+.62*s*sin(a+j),.53*s,.47*s,.49*s,L,6)
+    ball(x,top[1]+s*(1.54 if tall else .48),z,.94*s,.95*s,.94*s,L)
 def skin(stations,m=G,n=8):
     solid([[(x+r*cos(t+rot),y,z+r*sin(t+rot)) for t in angles(n)] for y,r,rot,x,z in stations],m)
 
@@ -92,7 +112,7 @@ for y,r,m,h in [(0,21,A,1.1),(1.1,20.8,'pink',.18),(1.28,18.4,G,2.72)]:
 ring(19.4,1.7,.85,.5,L,24)
 for t in angles(16):
     tube((19*cos(t),1,19*sin(t)),(18*cos(t+.07),4,18*sin(t+.07)),.19,A,5)
-    box(19.65,2.25,0,1.25,.8,3.2,L,t)
+    ball(19.65*cos(t),2.25,19.65*sin(t),1.28,.79,1.29,L,7)
 emit('Farm')
 # Recessed shopping gallery, paired edge trims and roof buttresses.
 box(5,2.5,0,4,5,7.4,G)
@@ -155,7 +175,7 @@ for i in range(6):
             if i==4 and lod<2:
                 for y in range(12,198,16):
                     radius=22-y*.085
-                    skin([(y,radius,pi/8,0,0),(y+3,radius,pi/8,0,0)],L,4)
+                    for t in angles(8): ball(.85*radius*cos(t),y+1,.85*radius*sin(t),3,2.6,3,L,6)
             if lod<2:
                 for j in range(steps):
                     a=level(j,1.09)
@@ -224,8 +244,8 @@ for x in [-1,1]:
     box(2.14*x,-.58,0,.22,.14,13,W)
     box(1.56*x,-1.3,0,.39,.5,13,D)
 emit('Train',.09)
-ball(0,0,0,1.8,1.6,4,A)
-ball(0,.58,-1,1.7,1.27,3.2,D)
+ball(0,0,0,1.8,1.6,4,'airframe',18)
+ball(0,.58,-1,1.7,1.27,3.2,'windscreen',18)
 for d in [-1,1]:
     tube((d,0,0),(6*d,0,0),.47,A)
     tube((d,0,2),(2*d,2.4,3.3),.49,A,6,.14)
@@ -243,14 +263,35 @@ for d in [-1,1]:
                                [(j,k),(j+1,k),(j+1,k+1),(j,k+1)]))
             tags.append('rotorLamp')
     for t in angles(4): tube((6*d,0,0),hub(t),.12,D)
+    ball(d*6,.05,0,.52,.43,.52,A)
+    tube((d*6,-.05,0),(d*6,.045,0),2.21,'disc',40)
+    ball(8.36*d,0,0,.23,.15,.24,'red' if d<0 else I)
+    for j in range(-2,3):
+        ball(1.69*d,.31,j*.93,.19,.48,.39,'windscreen')
+        ball(1.759*d,.38,j*.93,.13,.32,.29,'cabinLight')
+    tube((1.66*d,-.37,-2.34),(1.66*d,-.37,2.33),.059,I,8)
+    tube((1.56*d,-.69,-2.58),(1.56*d,-.69,2.74),.134,'airframe',10)
+    tube((.39*d,-.62,-3.36),(1.41*d,-.52,-2.32),.108,'airframe',10)
+    tube((.32*d,1.19,-3.16),(1.5*d,1.14,-.67),.086,'airframe',10)
+    tube((d*1.63,.12,-2),(d*.52,1.81,-1.8),.072,A)
+    ball(d*.73,-.48,-3.37,.29,.18,.33,'white')
+    for k in range(3):
+        tube((d*(.16+.47*k),1.36,-3.7+.15*k),(d*(.24+.52*k),.09,-4.29+.28*k),.052,'airframe',8)
+    tube((d*1.49,.33,-2.7),(d*.17,.14,-4.33),.068,'airframe',10)
+ball(0,.74,-2.11,1.57,1.04,2.23,'windscreen',16)
 emit('Shuttle',0,1)
-ball(0,0,0,.49,.26,.4,D)
+ball(0,0,0,.49,.26,.4,'airframe',12)
 ball(0,0,.37,.16,.105,.08,I)
-for d in [-1,1]: tube((d*.52,-.12,0),(d*.52,.08,0),.29,D)
-emit('Drone')
-ball(0,0,0,.42,.26,1.18,D)
+for d in [-1,1]:
+    tube((d*.52,-.12,0),(d*.52,.08,0),.29,D,16)
+    tube((d*.52,.079,0),(d*.52,.12,0),.19,A,16)
+    ball(d*.71,0,.12,.068,.032,.048,'red' if d<0 else I)
+ball(0,.09,-.19,.4,.23,.31,'windscreen')
+emit('Drone',0,1)
+ball(0,0,0,.42,.26,1.18,'airframe',14)
+ball(0,.128,.23,.36,.29,.71,'windscreen',14)
 for x in [-1,1]:
-    box(x*.37,0,0,.09,.18,1.38,W)
+    tube((x*.37,0,-.74),(x*.37,0,.74),.046,W,10)
     for z in [-.87,.87]:
         tube((0,0,z),(x*.49,0,z),.081,A)
         tube((x*.49,-.09,z),(x*.49,.08,z),.22,A,12)
@@ -263,6 +304,8 @@ for d in [-1,1]:
     box(d*.38,.78,0,.12,.21,4.15,A)
     box(d*.47,.84,0,.08,.142,4.17,I)
     for j in range(6): box(d*.39,.41,j*.59-1.5,.12,.26,.13,A)
+tube((0,1.37,-2.14),(0,1.37,2.14),.071,A,10)
+for z in (-1.8,0,1.8): tube((0,1,z),(0,1.37,z),.093,D,8)
 emit('Barrier',.036)
 box(0,.55,0,.81,1.29,4.33,D)
 box(0,.85,0,1,.09,4.25,I)
@@ -274,16 +317,24 @@ for d in [-1,1]:
     box(d*15,2,0,4.8,4,7,D)
     for j in range(6): box(d*15,1+j*.43,3.5,4,.18,.51,A)
 tube((-12,11,0),(12,11,0),.82,D,8)
+for x in range(-10,11,2): tube((x,11,0),(x+1,12.4,0),.117,A,8)
+tube((-11,12.4,0),(11,12.4,0),.21,A,12)
 emit('Portal',.09)
 tube((0,0,0),(0,9,0),.27,A,8,.11)
 tube((0,9,0),(-4,8.8,0),.13,A)
 tube((-2,8.77,0),(-4,8.67,0),.078,I)
-emit('Mast')
+ball(-3,8.8,0,1.27,.16,.38,D)
+tube((0,0,0),(0,1,0),.39,D,12,.26)
+emit('Mast',.028)
 box(0,0,-.56,22,14,.84,D)
 for x in [-11,11]: tube((x,-8,0),(x,8,0),.25,A)
 emit('Frame',.19)
 box(0,0,0,12,1.4,5,A)
-for j in range(-4,5,2): tree(j,.7,sin(j),1+.27*cos(j))
+for j in range(-4,5,2): tree(j,.7,sin(j),1+.27*cos(j),True)
+for i in range(21):
+    x=5.72*sin(i*8.1)
+    for j in range(3+i%5):
+        ball(x+.09*sin(j*2+i),.74-j*.32,2.46+.17*sin(i+j),.39-j*.034,.48,.31,L,6)
 emit('Garden')
 for d in [-1,1]:
     box(0,d*3,0,24,.6,5,A)
@@ -388,5 +439,47 @@ for x in [-3.8,3.8]:
     for i in range(2): ball(x,2.15+i*.68,1.8,.31,.37,.31,W)
 for i in range(3): tube((-4,4.25+i*.46,0),(4,4.25+i*.46,0),.185,A,10)
 emit('Kiosk')
+
+# Local +Z faces the race. Different hand positions share a shoulder pivot.
+for pose in range(3):
+    for d in (-1,1):
+        knee=(d*.13,.5,.055)
+        tube((d*.089,.864,0),knee,.093,'denim',7,.087)
+        tube(knee,(d*.16,.08,-.04),.097,'denim',7,.06)
+        ball(d*.16,.077,.022,.094,.077,.16,'hair',7)
+        shoulder=(.205*d,1.37,0)
+        elbow=(d*.34,1.58 if pose==1 or (pose==0 and d>0) else 1.09,.085)
+        hand=(d*.4,1.93,.14) if elbow[1]>1.4 else (d*.215,1.29 if pose==2 else .91,.26)
+        tube(shoulder,elbow,.105,'jacket',7,.078)
+        tube(elbow,hand,.085,'jacket',7,.052)
+        ball(*shoulder,.098,.098,.098,'jacket',6)
+        ball(*hand,.064,.091,.065,'skin',7)
+    solid([[(w*cos(t),h,w*.67*sin(t)) for t in angles(10)] for h,w in [(.76,.251),(.99,.213),(1.35,.262),(1.45,.182),(1.48,.093)]],'jacket')
+    tube((0,1.39,0),(0,1.6,0),.082,'skin')
+    ball(0,1.62,.019,.132,.174,.137,'skin')
+    ball(0,1.713,-.012,.145,.116,.15,'hair')
+    for d in (-1,1):
+        ball(.053*d,1.647,.142,.019,.012,.01,'hair',5)
+        ball(.126*d,1.612,0,.026,.044,.023,'skin',5)
+    if pose==1: ball(0,1.733,.12,.151,.02,.117,'hair',7)
+    ball(0,1.613,.147,.033,.039,.038,'skin',6)
+    if pose==2:
+        tube((.215,1.08,.26),(.215,2.28,.26),.014,'hair')
+        solid([[ (.215+r*cos(t),h,.26+r*sin(t)) for t in angles(16)] for h,r in [(1.96,.69),(2.12,.54),(2.22,.31),(2.26,.03)]],'silk')
+    emit('Fan'+str(pose))
+tube((0,0,-.5),(0,0,.5),.5,A,10)
+emit('Duct')
+ball(0,0,0,.5,.48,.49,D,8)
+ball(-.11,.31,0,.26,.43,.42,A,8)
+emit('ExpressPod')
+ball(0,0,0,.5,.5,.5,D,10)
+emit('Commuter',0,1)
+# Continuous curved ribbons with paired vertex rails and normalized arc coordinates.
+for j in range(49):
+    for side in (-1,1): verts.append((side*.23,-j/48,0))
+    if j:
+        k=j*2
+        faces.append((k-2,k-1,k+1,k)); tags.append('silk')
+emit('Ribbon')
 
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('kits.glb'),export_format='GLB',export_apply=False,export_morph=True)

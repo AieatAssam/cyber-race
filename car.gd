@@ -51,6 +51,13 @@ func _apply_paint(node: Node) -> void:
 			var source := mesh_instance.get_active_material(surface) as StandardMaterial3D
 			if source != null and (source.resource_name.contains("ceramic titanium") or source.resource_name.contains("continuous ceramic")):
 				mesh_instance.set_surface_override_material(surface,skin)
+			elif source and "smoked obsidian" in source.resource_name:
+				var canopy=source.duplicate()
+				canopy.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+				canopy.albedo_color=Color(.09,.21,.27,.63)
+				canopy.clearcoat_enabled=true
+				canopy.clearcoat=.94
+				mesh_instance.set_surface_override_material(surface,canopy)
 			elif source and "plasma vermilion" in source.resource_name:
 				var sig=ShaderMaterial.new()
 				sig.shader=plasma.shader

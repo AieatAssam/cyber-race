@@ -477,13 +477,13 @@ func preset(p):
 	opt.Resolution=[2,3,5,5,5,1][p]
 	opt.Upscaler=int(forward and n<2)
 	opt.AA=2
-	opt.MSAA=int(compatibility or n>=2 or p==5)
+	opt.MSAA=int(compatibility or n>=3 or p==5)
 	opt.Temporal=int(forward and n>=2)
 	opt.Sharpening=0
 	opt.Anisotropy=[2,3,4,4,4,2][p]
 	opt.Shadows=0 if p==5 else mini(2,n+1)
 	opt["Shadow range"]=n
-	opt.Fog=mini(2,n) if forward else 0
+	opt.Fog=(1 if n==2 else mini(2,n)) if forward else 0
 	opt.SSR=n if forward else 0
 	opt.Probes=mini(2,n)
 	opt["View range"]=mini(4,n+1) if p!=5 else 0
@@ -491,7 +491,12 @@ func preset(p):
 	opt.Animation=int(n>0)
 	for a in ["Contact","Shafts","Planar","SSAO","Detail","Bloom","Motion blur","Focus blur","Aberration","Particles","Refraction"]: opt[a]=int(n>0)
 	for a in ["Soft shadows","Hero lights","SSIL","Grain","Flares"]: opt[a]=int(n>=3)
-	opt["Soft shadows"]=int(n>=2)
+	opt["Soft shadows"]=int(n>=3)
+	if n==2:
+		opt.Contact=0
+		opt.SSAO=0
+		opt.SSR=1
+		opt["View range"]=1
 	opt.GI=int(n==4 and forward)
 func apply():
 	var vp=get_viewport()
@@ -516,7 +521,7 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,3 if opt.Preset==2 else 4][opt.Shadows])
+		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,1 if opt.Preset==2 else 4][opt.Shadows])
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)

@@ -167,10 +167,10 @@ func stands(s):
 				for i in 9:
 					var phase=i*1.94+j*11.32+h*2.57+d
 					if cos(phase*13.)>.91: continue
-					var p=t.translated_local(Vector3(d*(15+h*2)+.3*cos(phase),h*1.4+1.8+.17*sin(phase),i*.88-3.6)).rotated_local(Vector3.UP,phase*.3)
-					c.batch("fans",p.scaled_local(Vector3(.41,1.32,.38)),Color(.15+.13*sin(phase),.088+.057*cos(phase),.21+.13*sin(phase*3.),phase))
-					c.batch("fans",p.translated_local(Vector3(0,.83,0)).scaled_local(Vector3(.33,.34,.32)),Color(.43,.27,.22,phase))
-					c.batch("fans",p.translated_local(Vector3(-d*.26,.69,0)).rotated_local(Vector3.RIGHT,.5).scaled_local(Vector3(.085,.83,.085)),Color(.28+.26*sin(phase),.56+.38*sin(phase),1.+.42*cos(phase),phase))
+					if i%4==3 and sin(j+h)>.0: continue
+					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
+					var pose=2 if s<4300 and i%4==1 else (i+j+h)%2
+					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase),.36+.32*sin(phase*3.),phase))
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -334,11 +334,8 @@ func vistas():
 		c.hoop(jelly.rotated_local(Vector3.RIGHT,PI/2),6.8,"pink",.24)
 		for k in 14:
 			var tendril=jelly.rotated_local(Vector3.UP,TAU*k/14)
-			var a=tendril*Vector3(5,0,0)
-			for h in range(1,9):
-				var b=tendril*Vector3(5+sin(h*.7+k),-h*(.58+.32*cos(k)),sin(h*.67))
-				c.beam("ice" if k%3 else "pink",a,b,.115,.115)
-				a=b
+			var dye=Color(.13,1.42,2.8,k) if k%3 else Color(2.9,.14,.92,k)
+			c.batch("Ribbon",tendril.scaled_local(Vector3(1,5.4+2.2*cos(k),1)),dye)
 		c.box("water",t,Vector3(19*d,.45,0),Vector3(13,.9,23))
 		if j%3==0: c.flood(t,Color("a439ff"))
 	c.flush_batches()

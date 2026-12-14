@@ -11,7 +11,7 @@ shots = {
     "medusae": 1390, "echo": 3240, "freight-tubes": 4840,
     "carrier": 6380, "folding-bridge": 9950, "fountains": 11625,
     "lanterns": 330, "tram-hall": 2555, "evaporators": 5765,
-    "aqueduct": 6910, "solar": 8610, "harbour": 10925,
+    "aqueduct": 6910, "solar": 8610, "harbour": 10960,
     "intercept": 505, "strata-fleet": 2050, "storm": 3970,
     "freight": 6070, "aviary": 7240, "arena": 8860,
     "aurora": 10185, "express": 11230, "fireworks": 12910,
@@ -43,10 +43,11 @@ def check_gallery(since=0):
     screens = {"aa-before", "aa-after", "aa-settings", "grid", "cockpit", "title",
                "settings", "mobile", "touch", "paddles", "tilt", "layout", "photo",
                "driving", "garage", "pause", "results", "replay"}
+    screens.update("detail-" + key for key in "beacon drone cars craft furniture people rear ribbons trees wing".split())
     files = set(folder.glob("*.png")) | {folder / f"{name}.png" for name in screens.union(shots)}
     seen = {}
     for path in sorted(files):
-        check_png(path, 0 if path.stem == "aa-before" else since)
+        check_png(path, 0 if path.stem in {"aa-before", "facade-before", "sky-before"} else since)
         digest = sha256(path.read_bytes()).digest()
         if digest in seen:
             raise ValueError(f"Duplicate frame: {path} and {seen[digest]}")

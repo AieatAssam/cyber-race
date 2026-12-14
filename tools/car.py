@@ -49,9 +49,9 @@ def uv_sphere(name, loc, scale, material):
 
 def curve(name, points, material, radius=.018, cyclic=False):
     cu=bpy.data.curves.new(name,'CURVE'); cu.dimensions='3D'; cu.resolution_u=16; cu.bevel_depth=radius; cu.bevel_resolution=1
-    sp=cu.splines.new('POLY'); sp.points.add(len(points)-1)
+    sp=cu.splines.new('NURBS'); sp.points.add(len(points)-1)
     for p,co in zip(sp.points,points):p.co=(*co,1)
-    sp.use_cyclic_u=cyclic; ob=bpy.data.objects.new(name,cu); bpy.context.collection.objects.link(ob); cu.materials.append(material); return ob
+    sp.order_u=min(len(points),3); sp.use_endpoint_u=True; sp.use_cyclic_u=cyclic; ob=bpy.data.objects.new(name,cu); bpy.context.collection.objects.link(ob); cu.materials.append(material); return ob
 
 # Single-volume electric fastback. Each station describes the underfloor,
 # shoulder, glass sill, panoramic roof and their lateral offsets.
@@ -66,8 +66,7 @@ def loft(name, sections, material, radius=.025):
             faces.append((a,a+n,b+n,b))
     faces.extend([tuple(range(n)),tuple(reversed(range(len(verts)-n,len(verts))))])
     o=mesh_obj(name,verts,faces,material)
-    mod=o.modifiers.new('Pressed shoulder radii','BEVEL'); mod.width=radius; mod.segments=3
-    o.modifiers.new('Panel normals','WEIGHTED_NORMAL')
+    mod=o.modifiers.new('Coachwork','SUBSURF'); mod.levels=2; mod.render_levels=2
     return o
 
 def mirror_half(half):
@@ -149,6 +148,33 @@ for y,label in [(-1.49,'front'),(1.48,'rear')]:
             sol=blade.modifiers.new('Vane depth','SOLIDIFY');sol.thickness=.025
         uv_sphere('Wheel | centre lock',(outer+side*.018,y,z),(.035,.09,.09),dark)
 
+# Seat shell, driver and coaming under the tinted continuous canopy.
+uv_sphere('Seat',(0,.29,.91),(.35,.19,.24),dark)
+uv_sphere('Helmet',(0,-.21,1.037),(.151,.18,.155),metal)
+uv_sphere('Visor',(0,-.29,1.06),(.155,.134,.083),dark)
+bevel_cube('Dash',(0,-.78,.88),(.77,.2,.14),dark)
+for d in (-1,1):
+    curve('Roof seal',[(d*x,y,h) for x,y,h in [(.61,-1.39,.86),(.78,-.62,1.11),(.72,.46,1.09),(.59,1.54,.993)]],dark,.019)
+    for y in (-.84,.83):
+        curve('Door shut line',[(d*x,y+dy,h) for x,dy,h in [(.76,0,.781),(1.02,0,.82),(1.105,.05,.71),(1.086,.08,.51),(1.012,.18,.29)]],dark,.012)
+    for j in range(4):
+        x=d*(.38+.093*j)
+        bevel_cube('Blade pixel bezel',(x,2.714,.545+.023*j),(.087,.073,.061),dark,.019)
+        bevel_cube('Blade pixel',(x,2.753,.545+.023*j),(.066,.012,.027),red,.005)
+    for j in range(3):
+        x=d*(.373+.259*j)
+        loft('Keel vane',[(y,[(x-.022,.086),(x+.022,.086),(x+.018,h),(x-.018,h)]) for y,h in [(2,.18),(2.44,.21),(2.73,.122)]],metal)
+    for j in range(8):
+        a=math.tau*j/8
+        uv_sphere('Fan stud',(d*.665+.318*math.cos(a),2.532,.422+.318*math.sin(a)),(.014,.011,.014),metal)
+    for y in (-1.49,1.48):
+        for r,ma in [(.289,metal),(.413,dark)]:
+            bpy.ops.mesh.primitive_torus_add(major_radius=r,minor_radius=.009,major_segments=64,minor_segments=6,location=(d*1.225,y,.45),rotation=(0,math.pi/2,0))
+            bpy.context.object.name='Wheel | bead'; bpy.context.object.data.materials.append(ma)
+for o in bpy.context.scene.objects:
+    if o.type=='MESH' and o.name.startswith(('Torus','Tyre','Wheel | precision','Wheel | bead','Wheel | front','Wheel | rear')):
+        for f in o.data.polygons: f.use_smooth=True
+
 # Batch by material, preserving independent aero and steering pivots.
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.convert(target='MESH')
@@ -193,7 +219,7 @@ for variant in ('Sprint','Endurance'):
         x,y,z=v.co+body.location
         if z>.76:
             v.co.z+=(z-.76)*(-.31 if fast else .32)
-            if abs(x)<.89: v.co.x*=.74 if fast else 1.08
+            v.co.x+=x*(-.16 if fast else .07)*max(0,1-abs(x/1.17)**4)*min(1,(z-.76)*5)
         if y<-1.96:
             v.co.y+=(y+1.96)*(.47 if fast else -.28)
     extras=[]
@@ -202,7 +228,7 @@ for variant in ('Sprint','Endurance'):
             extras.append(loft('Dorsal',[(y,[(d*.84,.77),(d*.93,.77),(d*.91,h),(d*.88,h)]) for y,h in [(.62,.93),(1.85,1.29),(2.53,1.21)]],pearl))
             extras.append(bevel_cube('Marker',(d*.89,2.53,1),(.043,.04,.39),red,.01))
         else:
-            extras.append(bevel_cube('Wing mount',(d*.66,2,.99),(.06,.26,.51),dark,.02))
+            extras.append(loft('Wing mount',[(y,[(d*.68,.74),(d*.85,.74),(d*.77,1.32),(d*.64,1.32)]) for y in (1.67,1.91,2.21,2.3)],pearl))
             extras.append(bevel_cube('Endplate',(d*1.17,2.13,1.27),(.07,.62,.29),pearl,.03))
     if not fast:
         extras.append(bevel_cube('Wing',(0,2.13,1.26),(2.37,.48,.088),pearl,.04))

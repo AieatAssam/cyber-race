@@ -82,11 +82,12 @@ The collector checks the PNG headers and dimensions before replacing the gallery
 
 ## Photographic limits
 
-- The near façades catch light on recessed windows and trim, but the repeating bays, projected furniture, bright train windows and simplified distant glazing are still visible. Foliage uses clusters of shaped meshes. At racing speed, detailed railings, lit strips and LOD transitions can shimmer or pop.
-- Against the night photography of GT7 and Forza Horizon, the sky, road reflections and exposure still look stylised. Cloud depth comes from displaced noise. The orbital arc is a sky effect. The holograms approximate depth with translucent surfaces, animated bands and view-dependent colour.
-- Reflections use static probes, screen-space information and one half-resolution mirror camera. The mirror can show scenery between the virtual eye and wall. The cockpit moves with the camera, and the rival variants share chassis components. Contact poses can show cosmetic clipping.
-- The clearance script samples the driving corridor every two metres, covering 20 m of width from 0.38 to 2.62 m above the surface or assisted flight path. It uses imported LOD0 bounds and separate support proxies for open gantries, masts and the reactor. It excludes moving traffic and does not test every pair of off-road props.
-- Grid warm-up cannot guarantee the same frame times with cold driver caches or manual Q changes. Physics uses track-relative adhesion and an assisted jump. Physical controller rumble and input latency remain unmeasured.
+- The three cars share wheel, driver and fan assemblies. Subdivision rounds the shell and canopy. The tinted glass reveals a simple seat, dash and helmet. The doors have surface seams, and the rear lamps use emissive inserts. The cabin is a separate camera model. Body contact can still clip.
+- The near trees mix rounded crowns and leaf cards. More distant roofs use fewer shapes. Wind, translucency and occlusion are shader approximations. Spectators repeat three poses, including one umbrella pose. Hands and clothing can intersect. The rotors use translucent discs, and cockpit glazing on aircraft is opaque. Distant lane traffic has simpler silhouettes and can reset or overlap scenery.
+- Bay profiles still repeat. The glass shader traces room boxes and projects furniture, blinds and curtains. The reflected skyline on distant windows is synthetic. Clouds use layered noise and a displaced deck. The ring and elevator are world geometry. Holograms use translucent surfaces, so crossing ribbons can overlap and brighten.
+- Water combines SSR, box probes and a reflected camera tangent to the local road. At 1080p its 800×450 image can soften signs. Curves and elevation changes can misalign reflections, and objects outside the camera mask or range may disappear. Spray follows wet district and speed, without individual tyre-to-puddle contact tests. Rain splashes and surface rings are independent. The cockpit beads refract a screen image.
+- Fine details can still shimmer in motion, particularly wheel spokes, thin cables and distant window trim. Temporal filtering can soften fast motion. The route review samples stills at 250 m intervals. It cannot establish the absence of aliasing at all times or on all seeds.
+- The static clearance check covers a 20 m corridor from 0.38 to 2.62 m above the track or assisted jump path, sampled every two metres. It excludes moving traffic and district actors. Cold shader caches, controller latency, mobile hardware and HDR remain separate test cases.
 
 ## Final verification on Apple M5
 
@@ -337,3 +338,56 @@ All five native Forward+ Metal runs used locked High / Balanced at 1280×720, fi
 The separate real-time Balanced run on seed 2062 reached the grid in 1.19 seconds, averaged **78.55 FPS** at 1280×720 and finished first in 82.486 seconds, exit 0. The lowest six-second sample was 62.59 FPS. Racing frame intervals were 17.99 ms at p99 and 21.20 ms maximum. The master peak was −1.00 dBFS. No warnings or errors appeared in the final desktop or gallery logs. These are single-machine observations, without a guarantee of minimum instantaneous FPS.
 
 For full-size enlarged review copies, use `python3 -B tools/sweep.py --zoom-dir /tmp/strata7-300`. This writes nearest-neighbour 5760×3240 copies of all 53 markers outside the gallery. The original native sweep, magnifications and crop sheets in /tmp are temporary.
+
+## Eighth pass · Assets and surfaces
+
+This section supersedes earlier preset and gallery instructions. The current [photographic limits](#photographic-limits) describe this build.
+
+Run the two Blender generators in the rebuild section, then `godot --headless --import`. The GLB imports generate mesh LODs. The kit now includes three spectator poses, a ribbon, a round cable section and rounded traffic meshes. Spectator clothing, rotor discs and jellyfish use `spectator.gdshader`, `impeller.gdshader` and `ribbon.gdshader`. Road supports use layer 16 so the reflected camera can see above the deck.
+
+### Capture review
+
+- The first wet run showed pale patches where the reflection camera saw the underside of the track. Removed the subdeck from that camera, increased the buffer to 800×450 at 1080p and adjusted the reflection strength after a second run. Added ripple displacement, broken paint, repairs and polished tracks.
+- The first close-ups exposed striped tree crowns, dark aircraft hulls and obstructed spectators. Added leaf sprays, changed the foliage shading, separated aircraft glazing and hull finishes, dressed the crowd and moved the camera. The [README](README.md) compares glazing and sky against the previous build. The harbour frame at 10960 m gives the bridge stays more space.
+- `sh tools/gallery.sh` runs the ten detail cameras, cockpit, full race, touch screens and replay. The gallery audit checks 83 unique native 1920×1080 frames, including three preserved references. Run `python3 -B tools/captures.py --check` after changing selections.
+- Reviewed the strongest fine-contrast region of every 250 m marker at 300% using `python3 -B tools/sweep.py`. All 53 markers were present. Mean luma ranged from 38.6 at 8500 m to 98.2 at 9750 m. No recurring interference bands were apparent in those crops. Small steps are visible on thin diagonals. In the central scene, the mean of the smaller absolute horizontal and vertical second differences fell from 1.14 to 1.08 gray levels. The share over 100 rose from about 4.3 to 5.5 pixels per million. This flags isolated contrast, not a direct measure of aliasing.
+- Static clearance returned empty hit sets for 2062, 101, 247, 1551 and 819. A clean macOS Godot 4.8 headless import and fixed-60 Dummy audio demo finished first in 82.486 s. Linux remains unverified. The local Docker images contain no Godot runtime, and the installed 4.7.2 export templates lack the 4.8 importer. No downloads or export changes were made.
+
+### Profiling
+
+High and locked Balanced use the same native-resolution tier. The original 1080p fixed-10 sample averaged 55.50 wall FPS. Dropping 2× MSAA alone reached 56.61. The revised preset retains TAA, SMAA, 16× anisotropy, planar reflections and probes. It uses 16-step half-resolution SSR, light fog, a 950 m view range, fewer shadow casters and shorter visibility ranges for small props. Contact shadows, SSAO and soft shadows default off on High. Ultra retains those options. The full 1080p gallery sweep averaged 75.56 wall FPS including readbacks, excluding deferred PNG completion.
+
+### Eighth-pass M5 results
+
+Godot 4.8 stable on Metal 4.0 Forward+, 1920×1080 output, seed 2062. Run `sh tools/bench.sh`. Fixed 12 controls simulation speed. Wall FPS is measured throughput after grid loading. Each run finished first and exited 0.
+
+| Preset | Scale | Wall FPS | Racing p99 ms |
+| --- | ---: | ---: | ---: |
+| Low | 62% | 93.90 | 33.02 |
+| Medium | 75% | 45.30 | 98.95 |
+| High / Balanced | 100% | 77.32 | 17.03 |
+| Ultra | 100% | 19.17 | 76.24 |
+| Cinematic | 100% | 6.48 | 350.35 |
+| Mobile on Mac | 55% | 81.81 | 18.51 |
+
+These are separate launches, with large stalls in several runs. The High maximum interval was 268.78 ms. The shared High/Balanced preset cleared both average targets, with a previous fixed-12 run at 72.01 FPS. Do not infer a sustained minimum or a reliable ranking from these samples.
+
+`sh tools/verify_desktop.sh` ran locked Balanced at 1280×720, fixed 10. All five finished first with exit 0.
+
+| Seed | Finish s | Wall FPS | Racing p99 ms |
+| --- | ---: | ---: | ---: |
+| 2062 | 82.486 | 65.95 | 27.85 |
+| 101 | 81.680 | 66.64 | 32.20 |
+| 1551 | 82.099 | 67.48 | 30.63 |
+| 819 | 81.845 | 64.16 | 31.72 |
+| 247 | 81.904 | 66.96 | 39.88 |
+
+The combined console output reported 54 live ObjectDB instances at shutdown in each benchmark and desktop verification. The per-launch Godot log files missed this late warning.
+
+### Follow-up checks
+
+The verbose desktop log identified 26 WAV resources, 26 WAV playbacks and the generator/playback pair. The district now stops its flybys and venue loops before mixer shutdown. A CoreAudio diagnostic still showed −200 dBFS across all buses and the exit warning persisted. That separate 1080p metered run averaged 31.85 FPS under degraded conditions. The cause of the slowdown is unresolved. The preset table describes the recorded suite only. A clean macOS headless reimport and fixed-60 demo after the shutdown change exited 0 without warnings.
+
+The full magnifications were generated with `python3 -B tools/sweep.py --zoom-dir /tmp/strata8-300`. In addition to the strongest contrast tile per marker, two 300% crops from every frame sampled the upper scene and road. Small stippled patches remain in the highlights above the cloud deck. The before/after pairs use the same 2780 m and 11270 m triggers. The enlarged files in /tmp are temporary.
+
+The native Metal rerun with `--audio-driver Dummy --resolution 1280x720 --fixed-fps 10 -- --demo --verify --balanced` and `--seed=` set to 2062, 101, 1551, 819 and 247 finished first on all five with exit 0. Wall FPS in order was 55.93, 58.72, 54.76, 56.40 and 63.28. Combined stdout and stderr contained no errors or warnings. Dummy audio exercises the mixer without verifying audible output. The shutdown warning is specific to the CoreAudio runs in this comparison.

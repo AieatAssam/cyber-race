@@ -5,7 +5,7 @@ var particles=[]
 @onready var city=get_parent()
 func _ready():
 	pool.screen_space_aa=1
-	pool.size=Vector2i(640,360) if get_viewport().size.y>900 else Vector2i(448,252)
+	pool.size=Vector2i(800,450) if get_viewport().size.y>900 else Vector2i(448,252)
 	pool.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(pool)
 	pool.add_child(mirror)
@@ -20,7 +20,7 @@ func _ready():
 		var p=CPUParticles3D.new()
 		p.layers=16
 		p.local_coords=true
-		p.amount=[1600,440,85,120,2550][i]
+		p.amount=[1080,395,85,120,1630][i]
 		p.lifetime=[.33,.21,1.,1.4,.52][i]
 		p.emission_shape=CPUParticles3D.EMISSION_SHAPE_BOX
 		p.emission_box_extents=Vector3(13,.1,17 if i!=4 else 24)
@@ -37,7 +37,7 @@ func _ready():
 		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		if i in [0,1,4]:
 			p.mesh=QuadMesh.new()
-			p.mesh.size=[Vector2(.041,.52),Vector2(.065,.114),Vector2.ZERO,Vector2.ZERO,Vector2(.068,.32)][i]
+			p.mesh.size=[Vector2(.021,.27),Vector2(.065,.114),Vector2.ZERO,Vector2.ZERO,Vector2(.037,.23)][i]
 			p.mesh.material=ShaderMaterial.new()
 			p.mesh.material.shader=preload("res://rain.gdshader")
 			p.mesh.material.set_shader_parameter("splash",i==1)
