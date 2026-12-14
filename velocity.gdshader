@@ -1,5 +1,7 @@
 shader_type canvas_item;
 uniform sampler2D screen_texture : hint_screen_texture, repeat_disable, filter_linear;
+uniform float grain;
+uniform float flares;
 uniform float amount=0.0;
 uniform float rain;
 uniform float boost;
@@ -22,5 +24,10 @@ void fragment(){
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=step(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
  col+=vec3(.37,.64,.92)*streak*mask*(.035*rain+.48*boost+.08*draft);
+ col+=grain*.028*(fract(sin(dot(FRAGCOORD.xy+TIME,vec2(12.9898,78.233)))*43758.54)-.5);
+ if(flares>.0){
+  vec3 hot=max(texture(screen_texture,vec2(.5)-v*.72).rgb-vec3(.79),vec3(0.));
+  col+=hot.bgr*.23+max(col-.82,vec3(0.))*.16;
+ }
  COLOR=vec4(col*(1.-mask*.24*boost),1.);
 }

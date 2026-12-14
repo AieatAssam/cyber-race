@@ -165,7 +165,7 @@ func _process(delta):
 	var racing: bool = not race.finished and race.countdown <= 0
 	var power := 1. if race.boosting and racing else 0.
 	var drive := 1. if racing else (.18 if race.finished else .36)
-	var music := (0.35 if race.paused else 1.) if music_enabled else 0.
+	var music := float(race.controls.options.get("Music",10))*.1*(0.35 if race.paused else 1.) if music_enabled else 0.
 	var track = race.track
 	if race.countdown > 0 and (last_count <= 0 or s < last_distance):
 		voices.clear()

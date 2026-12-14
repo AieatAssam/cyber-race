@@ -60,9 +60,13 @@ func _draw():
 	var k := minf(size.x/1600.,size.y/900.)
 	width = size.x/k
 	height = size.y/k
-	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
+	if race.controls.touch and race.get_parent().console:
+		var edge=maxf(0.,race.get_parent().console.inset-30.)
+		width-=edge*2
+		draw_set_transform(Vector2(edge*k,0),0,Vector2.ONE*k)
+	else: draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
 	if race.paused:
-		pause_screen()
+		return
 	elif race.finished:
 		if race.result_time < .6:
 			label("FINISH",width*.5,height*.3,64,VOLT,CENTER,true)
@@ -80,13 +84,12 @@ func _draw():
 		label("MUSIC   /   "+("ON" if music else "OFF"),width-48,height-212,17,ICE,RIGHT)
 
 func logo(x:float,y:float):
-	for j in 3: slash(x+11*j,y-15,7,15,VOLT)
-	label("STRATA   /   2062",x+46,y,18,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
+	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x,y-26,224,32),false)
 
 func telemetry():
 	logo(48,57)
 	label("%02d" % race.place,44,135,72,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
-	label("/ 06",150,134,23,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
+	label("TIME TRIAL" if race.trial else "/ 06",150,134,23,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
 	label(clock(race.elapsed),48,179,27)
 	if race.pb > 0:
 		label("PB    "+clock(race.pb),48,207,17,ICE)
@@ -125,7 +128,7 @@ func progress():
 
 # Plot actual route samples in the driver's heading frame. Fit on tight bends.
 func radar():
-	var origin := Vector2(155,height-90)
+	var origin := Vector2(155,height-50 if race.controls.touch else height-90)
 	var frame:Transform3D = race.track.frame(race.distance)
 	var forward := -frame.basis.z
 	forward.y = 0
@@ -138,11 +141,11 @@ func radar():
 		path.append(Vector2(p.dot(right),-p.dot(forward)))
 		extent = maxf(extent,absf(p.dot(right))*1.6)
 		if race.distance+i*8 >= race.track.length_m: break
-	var scale_m := 167./extent
+	var scale_m := (116. if race.controls.touch else 167.)/extent
 	for i in path.size(): path[i]=origin+path[i]*scale_m
 	draw_polyline(path,BLACK,14,true)
 	draw_polyline(path,Color(WHITE,.75),6,true)
-	for i in race._ai_s.size():
+	for i in (0 if race.trial else race._ai_s.size()):
 		var gap:float = race._ai_s[i]-race.distance
 		if gap < -48 or gap > 240: continue
 		var point:Vector3 = race.track.frame(race._ai_s[i]).origin-frame.origin
@@ -212,28 +215,8 @@ func grid():
 	label("GO" if go else str(ceili(race.countdown)),cx,y,94,VOLT,CENTER,true)
 	if not go:
 		label("THROTTLE AT GO",cx,y+36,16,WHITE,CENTER)
+		if race.controls.touch: return
 		label("WASD   DRIVE       SPACE   DRIFT       SHIFT   BOOST       E   HOP       C   VIEW       ESC   MENU",cx,height-54,16,WHITE,CENTER)
-
-func pause_screen():
-	draw_rect(Rect2(0,0,width,height),BLACK)
-	var cx := width*.5
-	var y := height*.5-282
-	logo(cx-90,y)
-	label("PAUSED",cx,y+95,66,VOLT,CENTER,true)
-	var keys := [
-		["WASD   /   ARROWS","Drive and brake"],
-		["SHIFT   /   SPACE   /   E","Boost, drift and hop"],
-		["C   /   Q","Camera and graphics quality"],
-		["M","Music   ·   "+("On" if music else "Off")],
-		["N   /   F","New course and daily race"],
-		["R","Instant retry"]
-	]
-	for i in keys.size():
-		label(keys[i][0],cx-30,y+165+i*44,18,ICE,RIGHT)
-		label(keys[i][1],cx+12,y+165+i*44,19,WHITE)
-	label("Draft, drift, jump or skim a barrier to recharge. Release a charged drift for a turbo.",cx,y+464,18,SOFT,CENTER)
-	label("Bank your heat after a podium or race again for a higher multiplier.",cx,y+495,18,SOFT,CENTER)
-	label("ESC    RESUME",cx,y+557,24,VOLT,CENTER,true)
 
 func results():
 	draw_rect(Rect2(0,0,width,height),Color(BLACK,.60))
@@ -261,11 +244,11 @@ func results():
 		draw_colored_polygon(star,VOLT if i<race.stars else LINE)
 	label("%d PTS" % race.score,x+456,y+296,24,ICE,RIGHT,true)
 	label("BONUS    /    "+race.objective.to_upper(),x,y+355,17,SOFT)
-	if race.offer: label("Y    Raise rival level?   +10% credits",x,y+401,20,VOLT)
+	if race.offer: label("Raise rival level?   +10% credits",x,y+401,20,VOLT)
 	var rx := x+544
 	label("HEAT   ×%.1f" % race.heat,rx,y+84,21,ICE,HORIZONTAL_ALIGNMENT_LEFT,true)
 	label("%d CR" % (race.earned if race.earned > 0 else race.credits),rx,y+146,46,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
-	label("B    BANK" if race.earned>0 else "BANKED",x+1000,y+141,19,VOLT,RIGHT)
+	label("UNBANKED" if race.earned>0 else "BANKED",x+1000,y+141,19,VOLT,RIGHT)
 	label("BALANCE    /    %d CR" % race.credits if race.earned>0 else "AVAILABLE BALANCE",rx,y+195,18,SOFT)
 	slash(rx,y+262,26,22,Color(race.LIVERY[race.selection]))
 	slash(rx+34,y+262,9,22,Color(race.TRAIL[race.selection]))
@@ -276,8 +259,5 @@ func results():
 	slash(rx,y+349,452,7,LINE)
 	var fill := clampf(float(race.credits)/maxf(1.,race.price),0.,1.) if race.price>0 else 1.
 	if fill>0: slash(rx,y+349,452*fill,7,ICE)
-	label("←   →     BROWSE LIVERIES",rx,y+397,16,SOFT)
+	label("GARAGE    /    BROWSE LIVERIES",rx,y+397,16,SOFT)
 	draw_line(Vector2(x,y+446),Vector2(x+1000,y+446),LINE,2)
-	slash(x,y+482,244,57,VOLT)
-	draw_string(display,Vector2(x+41,y+520),"ENTER    RETRY",HORIZONTAL_ALIGNMENT_LEFT,-1,24,Color("09101a"))
-	label("N    NEW COURSE          F    DAILY RACE",x+1000,y+520,20,WHITE,RIGHT)

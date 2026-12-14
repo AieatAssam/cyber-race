@@ -8,8 +8,14 @@ void vertex(){
  surface=VERTEX*vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
  axis=abs(NORMAL);
 }
+uniform sampler2D micro:repeat_enable,filter_linear_mipmap;
+uniform float relief=1.;
 void fragment(){
  vec2 p=axis.x>.5 ? surface.zy : (axis.y>.5 ? surface.xz : surface.xy);
+ vec4 surface_map=vec4(.5,.5,.5,1.);
+ if(relief>.5 && length(VERTEX)<75.)surface_map=texture(micro,p*.62);
+ float height=surface_map.b;
+ p+=VIEW.xy*(height-.5)*.004;
  vec2 tile=vec2(2.75,1.36);
  vec2 q=abs(mod(p+tile*.5,tile)-tile*.5);
  vec2 fw=max(fwidth(p),vec2(.002));
@@ -24,5 +30,7 @@ void fragment(){
  METALLIC=.66;
  if(concrete){float stain=.5+.5*sin(p.x*15.+sin(p.x*26.)); ALBEDO*=.85-.27*stain*exp(-q.y*3.); METALLIC=.04; ROUGHNESS=.84;}
  if(carbon){EMISSION=vec3(.009,.014,.023); float weave=sin(p.x*1600.)*sin(p.y*1600.); ALBEDO*=.8+.2*weave; ROUGHNESS=.36+.09*weave;}
- NORMAL=normalize(NORMAL+vec3(.11,-.19,0.)*wear);
+ AO=surface_map.a*(1.-wear*.53);
+ ROUGHNESS+=detail*.07*(height-.5);
+ NORMAL=normalize(NORMAL+vec3(surface_map.rg-.5,0.)*.39+vec3(.11,-.19,0.)*(wear+detail*.16*(height-.5)));
 }

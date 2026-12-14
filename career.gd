@@ -9,6 +9,7 @@ var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"
 var track
 var player: Node3D
 var _demo := false
+var trial=false
 var pb := 0.0
 var old_run = {}
 var samples = []
@@ -71,7 +72,7 @@ func _save_profile():
 
 # Legacy 5.2 km records stay in the file, but are incompatible with this route.
 func _run_key() -> String:
-	return "13km/%s" % track.course_seed
+	return ("trial/%s" if trial else "13km/%s") % track.course_seed
 
 func _reset_recording():
 	old_run = profile.runs.get(_run_key(),{})
@@ -125,6 +126,9 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 		profile.runs[_run_key()].stars = maxi(stars,old_run.get("stars",0))
 	else:
 		old_run.stars = maxi(stars,old_run.stars)
+	if trial:
+		_save_profile()
+		return
 	profile.wins = int(profile.wins)+1 if rank == 1 and lead > 3.0 else 0
 	offer = profile.wins >= 2 and level < 6
 	profile.pot += roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))

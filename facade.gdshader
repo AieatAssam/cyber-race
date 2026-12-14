@@ -9,6 +9,8 @@ void vertex(){
  wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
 }
 float hash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+uniform sampler2D micro:repeat_enable,filter_linear_mipmap;
+uniform float relief=1.;
 void fragment(){
  vec2 grid=vec2(dot(wp.xz,normalize(vec2(wn.z,-wn.x)+vec2(.00001)))*(.29+.13*data.w),wp.y/3.85);
  vec2 id=floor(grid);
@@ -33,7 +35,7 @@ void fragment(){
  vec3 hit=(sign(dir)-room)/dir;
  room+=dir*min(hit.x,min(hit.y,hit.z));
  float ceiling=smoothstep(.8,.98,room.y);
- float lit=step(.63,blind)*step(.17,r)*(1.-frame);
+ float lit=step(.63+.04*sin(TIME*.85+blind*55.),blind)*step(.17,r)*(1.-frame);
  vec3 lamp=mix(vec3(2.1,1.12,.49),vec3(.44,1.04,1.72),smoothstep(.51,.88,blind*.55+r*.45));
  float strip=step(.91,fract(grid.y/8.))*step(.96,uv.y);
  // Furniture silhouettes at an intermediate depth and a louvred blind at the pane.
@@ -44,13 +46,20 @@ void fragment(){
  float shades=step(1.22-r*.74,uv.y)*step(.4,blind)*(.55+.43*step(.48,fract(uv.y*24.)));
  float downlight=step(.99,room.y)*step(abs(room.x),.56)*step(abs(room.z+.28),.13);
  float interior=(.09+.32*ceiling+.23*step(room.z,-.99)+downlight*2.2)*(1.-inside*max(desk,screen)*.92)*(1.-shades);
+ vec2 walker=section-vec2(sin(TIME*.68+r*47.),-.28);
+ float person=max(step(length(walker*vec2(2.8,1.)),.39),step(length(walker-vec2(0.,.43)),.115));
+ interior*=1.-person*.94*inside*step(.48,r);
  float streak=hash(vec2(floor(grid.x*46.),floor(grid.y*.25)))*pow(1.-uv.y,3.);
+ vec4 pane=vec4(.5,.5,.5,1.);
+ if(relief>.5 && length(VERTEX)<110.) pane=texture(micro,grid*1.2);
  float grazing=pow(1.-abs(dot(VIEW,NORMAL)),3.);
  float wash=pow(1.-fract(grid.y*.125),5.)*(.4+.6*cos(grid.x*1.57));
  float rib=step(.945,uv.x)-step(.976,uv.x)*2.;
  NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*((cross(wn,vec3(0.,1.,0.))*rib*.38+vec3(0.,step(.885,uv.y)*.22,0.))*(1.-farfade)));
  ALBEDO=mix(vec3(.015,.033,.049),mix(vec3(.07,.088,.12),vec3(.12,.098,.085),data.w),frame)*(1.-streak*.41);
- ROUGHNESS=.098+frame*.33+streak*.19;
+ AO=pane.a*(1.-frame*.34-streak*.14);
+ NORMAL=normalize(NORMAL+vec3(streak*.03,0.,0.)+vec3(pane.rg-.5,0.)*.18);
+ ROUGHNESS=.098+.23*(pane.b-.5)+frame*.33+streak*.19;
  METALLIC=.71-.25*frame;
  EMISSION=reflection*(.16+.64*grazing)*(1.-frame*.94)+lamp*lit*mix(interior,.21,farfade)*(1.-grazing*.72)+vec3(.16,.58,.85)*strip*.56+mix(vec3(.015,.1,.23),vec3(.32,.08,.015),data.w)*wash;
 }

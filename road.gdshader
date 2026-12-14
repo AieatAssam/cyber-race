@@ -2,13 +2,26 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D grain : repeat_enable,filter_linear_mipmap;
 
+uniform float line_hint;
+uniform float weather;
+uniform float detail=1.;
+uniform float planar;
+uniform sampler2D reflected : filter_linear;
+uniform sampler2D micro:repeat_enable,filter_linear_mipmap;
+uniform float relief=1.;
 void fragment(){
  float x=abs(UV.x),s=UV.y;
+ vec4 micro_map=vec4(.5,.5,.5,1.);
+ if(detail>.5 && length(VERTEX)<52.) micro_map=texture(micro,UV*.67);
+ vec2 slide=vec2(dot(VIEW,TANGENT),dot(VIEW,BINORMAL))*detail*.023*(micro_map.b-.5);
  float n=texture(grain,UV*.006).r;
  float pool=smoothstep(.43,.61,n*.64+.36*texture(grain,UV*.021).r);
- float fine=texture(grain,UV*vec2(1.15,.81)).r-.5;
+ float fine=texture(grain,(UV+slide)*vec2(1.15,.81)).r-.5;
  float aggregate=texture(grain,UV*.48).r-.5;
- pool*=1.-.22*smoothstep(4300.,4800.,s);
+ pool*=weather==1.?0.:(weather==2.?1.:1.-.88*smoothstep(4300.,4800.,s));
+ fine*=detail;
+ float oil=smoothstep(.68,.77,texture(grain,UV*.062).r);
+ float skid=step(abs(abs(UV.x-2.*sin(s*.05))-.85),.105)*smoothstep(.45,.63,n);
  float line=(1.-smoothstep(.058,.1,abs(x-3.45)))*step(5.,mod(s,12.));
  line=max(line,1.-smoothstep(.08,.14,abs(x-10.)));
  vec3 tar=vec3(.053,.064,.092)*(1.-.56*pool+.72*fine+.48*aggregate);
@@ -20,14 +33,20 @@ void fragment(){
  float drain=step(9.44,x)*step(x,9.82)*step(mod(s,16.),1.6);
  float slots=step(.37,fract(s*9.))*step(9.51,x)*step(x,9.75);
  float rut=1.-smoothstep(.21,.63,abs(mod(x+1.68,3.45)-1.68)-.87);
- tar*=1.-.105*rut-.76*joint;
+ tar*=(1.-.105*rut-.76*joint)*(1.-.52*skid-.36*oil);
+ AO=micro_map.a*clamp(1.-joint*.58-drain*slots*.35-abs(aggregate)*.23,.2,1.);
+ tar+=oil*vec3(.021,.006,.038);
  ALBEDO=mix(tar,vec3(.14-.136*slots),drain);
- ROUGHNESS=.42-.37*pool+.075*line+.09*fine;
+ ROUGHNESS=.42-.08*oil-.37*pool+.075*line+.09*fine;
  METALLIC=.34;
  NORMAL_MAP=vec3(.5+(.16*fine+.023*(coarse-.5))*(1.-pool),.5+(n-.5)*.021+.063*aggregate*(1.-pool)+joint*.13+drain*slots*.2,1.);
+ NORMAL_MAP.xy+=(micro_map.xy-.5)*.32*(1.-pool);
+ ROUGHNESS=clamp(ROUGHNESS+.12*(micro_map.b-.5),.035,1.);
  float starts[20]=float[20](410.,980.,1560.,2350.,2950.,3950.,4650.,5340.,6010.,6650.,7350.,8090.,8530.,9540.,10100.,10610.,11100.,11710.,12200.,12720.);
  float pad=0.;
  for(int i=0;i<20;i++){pad+=step(starts[i],s)*step(s,starts[i]+34.);}
  EMISSION=vec3(.07,2.,1.)*pad*step(x,2.3)*(.18+step(.68,fract((s+x*.75)*.31))+step(2.1,x));
+ EMISSION+=vec3(.08,1.45,.8)*line_hint*step(abs(mod(s+x,6.)-3.),.42)*step(x,.65);
+ if(planar>.0) EMISSION+=texture(reflected,vec2(1.-SCREEN_UV.x,SCREEN_UV.y)+slide*.28).rgb*pool*.29*planar;
  EMISSION+=mix(vec3(.01,.22,.4),vec3(.51,.03,.19),step(UV.x,0.))*pool*pow(x/11.5,3.)*(.45+.55*sin(s*.32));
 }

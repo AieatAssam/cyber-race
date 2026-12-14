@@ -7,6 +7,8 @@ var elapsed: float = 0.0
 var countdown: float = 3.0
 var finished: bool = false
 var paused: bool = false
+var controls=preload("res://controls.gd").new()
+var film=[]
 var opponents: Array[Node3D] = []
 
 
@@ -83,7 +85,7 @@ const NAMES = ["Vega", "Kestrel", "Oni", "Rook", "Nova"]
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_demo = "--demo" in OS.get_cmdline_user_args()
+	_demo = "--demo" in OS.get_cmdline_user_args() or "--ui-test" in OS.get_cmdline_user_args()
 	_make_cars()
 	_load_profile()
 	_make_camera()
@@ -132,7 +134,7 @@ func _unhandled_input(event):
 
 func _physics_process(dt):
 	if paused: return
-	var throttle_pressed = not _demo and (Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up") or Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT) > .1)
+	var throttle_pressed = not _demo and controls.gas()>.1 and (countdown<=0 or not controls.options.get("Auto accelerate",0) or controls.held("Gas"))
 	if finished:
 		result_time += dt
 		_update_camera(dt)
@@ -168,12 +170,18 @@ func _physics_process(dt):
 	if skill_timer == 0. and combo_score: _bank_skills()
 	var previous = distance
 	_drive_player(dt)
-	_drive_ai(dt)
-	_resolve_contacts(dt)
+	if not trial:
+		_drive_ai(dt)
+		_resolve_contacts(dt)
 	if not calibrating:
 		_update_transforms()
 		_update_camera(dt)
-		_update_place()
+		if not trial: _update_place()
+		else: place=1
+		if elapsed*10.>=film.size():
+			var sample=[distance,player.transform]
+			for rival in opponents: sample.append(rival.transform)
+			film.append(sample)
 		fastest = maxf(fastest,speed)
 		_record(elapsed,player.global_transform)
 	var next_sector: float = track.length_m*(checkpoint+1)/track.SECTORS
@@ -194,7 +202,7 @@ func _physics_process(dt):
 		boosting = false
 		_bank_skills()
 		if calibrating: return
-		_results(elapsed, place, barriers == 0, fastest,_finish_margin())
+		_results(elapsed, place, barriers == 0, fastest,0. if trial else _finish_margin())
 		_update_transforms()
 
 # Once the player crosses the line, gap correction is zero. Simulate the
@@ -250,6 +258,7 @@ func _make_camera() -> void:
 func _reset_race() -> void:
 	if track == null:
 		return
+	film.clear()
 	_ai_s.clear()
 	_ai_v.clear()
 	_ai_lane.clear()
@@ -347,20 +356,12 @@ func _drive_player(delta: float) -> void:
 		boost_input = boost > 0.2 and fposmod(elapsed, 9.0) < 3.2
 		drift_input = fposmod(elapsed, 7.0) > 4.4 and fposmod(elapsed, 7.0) < 6.3
 	else:
-		steer_input = Input.get_axis("ui_left", "ui_right")
-		if Input.is_key_pressed(KEY_A): steer_input -= 1.0
-		if Input.is_key_pressed(KEY_D): steer_input += 1.0
-		steer_input = clampf(steer_input, -1.0, 1.0)
-		throttle = Input.get_action_strength("ui_up")
-		if Input.is_key_pressed(KEY_W): throttle = 1.0
-		braking = Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
-		if Input.get_connected_joypads().size() > 0:
-			throttle = maxf(throttle, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT))
-			braking = braking or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.3
-		boost_input = Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
-		drift_input = Input.is_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
-		var joy_x := Input.get_joy_axis(0, JOY_AXIS_LEFT_X) if Input.get_connected_joypads().size() > 0 else 0.0
-		if absf(joy_x) > absf(steer_input): steer_input = joy_x
+		steer_input = controls.steer()
+		if controls.options.get("Steering assist",0): steer_input=clampf(steer_input-_lateral*.085,-1.,1.)
+		throttle = controls.gas()
+		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral)>6. and speed>90.)
+		boost_input = controls.held("Boost")
+		drift_input = controls.held("Drift")
 
 	_steer = move_toward(_steer, steer_input, delta * 4.0)
 	var flying: bool = distance >= track.GAP_START and distance < track.GAP_END
@@ -377,7 +378,7 @@ func _drive_player(delta: float) -> void:
 		turbo = maxf(turbo,[0.,.6,1.7,2.6][drift_tier])
 		drift_charge = 0.
 		drift_tier = 0
-	var hop = not _demo and (Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0,JOY_BUTTON_X))
+	var hop = not _demo and controls.held("Hop")
 	if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
 		hop_time = .75
 		_skill("Air")
@@ -584,7 +585,7 @@ func _update_camera(dt):
 	lag = lerpf(lag,_lateral,1.-exp(-dt*9.))
 	var intro = smoothstep(.28,3.,countdown) if not retry else 0.
 	var photo = smoothstep(0.,2.4,result_time)
-	var amplitude = .018*v*v + impact*.48 + kick*.48
+	var amplitude = (.018*v*v + impact*.48 + kick*.48)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
 	var height: float = track.air_height(_player_s)
 	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25,6.33+v*.63+zoom*.69)
@@ -608,7 +609,7 @@ func _update_camera(dt):
 		ghost.visible = false
 	_chase_camera.global_position = road * (offset+shake)
 	_chase_camera.look_at(target,road.basis.y)
-	_chase_camera.fov = lerpf(_chase_camera.fov,62.+v*25.+zoom*12.-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*25.+zoom*12.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)
@@ -616,6 +617,9 @@ func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 
 
 func _update_place() -> void:
+	if trial:
+		place=1
+		return
 	var ahead := 0
 	for rival_s in _ai_s:
 		if rival_s > _player_s or rival_s >= track.length_m: ahead += 1

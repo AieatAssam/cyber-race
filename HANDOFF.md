@@ -105,3 +105,49 @@ Godot 4.8 stable, Forward+ Metal 4.0, 1280×720 window. All five seeds finished 
 - `godot --headless --script tools/clearance.gd` reported zero corridor hits on all five seeds. All 34 gallery links resolve to distinct 1280×720 PNGs. The cockpit uses seed 247, all others use 2062.
 - `godot --path . -- --demo --verify` selected Ultra behind the cover, reached the grid in **1.566 s**, finished first in 82.486 s and exited 0. It averaged **117.65 FPS** with a 10.16 ms p99 and a 25.55 ms maximum racing interval. The previous 60 ms spike did not recur. The tier stayed at Ultra through the race, so a mid-race downgrade under heavy load remains unmeasured.
 - No warnings, script errors or shader errors appeared in the six final Metal verification logs. These timings describe this machine and cache state.
+
+## Fourth pass
+Generated a shared alpha wordmark and packaged the emblem for platform exports. Checked the 48 px silhouette. Custom HTML shell uses the exported splash and progress callback. Export packages need platform testing.
+
+Touch milestone. controls.gd unifies driving inputs. console.gd owns menus and touch hit testing. First emulation failed because injected window pixels were in canvas units. After applying the viewport transform, simultaneous gas and left asserted and both highlight in captures/touch.png. Checked title, display and photo screens. Physical devices untested.
+
+Graphics milestone. Metal fixed-step capture completed first, including wet streets, cloud crossing and glass deck. The bridge approach at 8580 still needs movement. weather.gd adds local precipitation, splash, dust, ember and fog volumes plus a reflected camera. First shader-compilation run took 10.2 s to grid. These are procedural shader materials, not photographic scans.
+
+District milestone. district.gd stages nine distance cues. Round one showed the escort occluded by a highway, the storm timing too narrow, and spectators too bright. Moved escort to 485 m, widened the strike interval, toned down crowds, and lowered the jump crossing. Round two revealed an extra scale factor in the fireworks radius. Normalized the ray axis. tools/ambience.py regenerates the crowd and siren WAVs.
+
+Gameplay milestone. Trial records are isolated from career runs. Five ladder courses unlock from stored two-star results. A 10 Hz six-car film supports three camera cuts. Results and replay ran end to end in a demo test. Removed duplicate retry prompts and lifted the side camera after a rival filled the foreground. A Mobile-renderer touch test passed on Metal. Added district highways, waterfalls and crane assemblies after the initial benchmarks.
+
+Surface and input review. tools/surfaces.gd bakes six packed slope, height and occlusion tiles in surfaces/. The materials derive roughness from height and wear. Touch settings now use two columns for long lists on wide screens. The second playback test used an emulated tap to select Replay and confirmed return to results. See captures/results.png and captures/replay.png.
+
+### Fourth-pass implementation and reproduction
+
+- `brand/` holds the shared wordmark, splash, platform icon sizes and custom Web loader. The Web exporter inserts its favicon through the head include. Preset names and output paths remain unchanged.
+- `console.gd` runs above the HUD, routes keyboard, D-pad and touch navigation, owns the camera and applies options from `user://display.cfg`. `controls.gd` combines held driving actions. `career.gd` keeps trial ghosts in a separate namespace in `user://strata.json`. Replay transforms stay in memory until restart.
+- `district.gd` uses the course frame at each anchor to choreograph vehicles and scenery. The escort, drone emblem, storm, crane, flock, arena, liner, express and fireworks start around 485, 2050, 3970, 6070, 7210, 8860, 10185, 11230 and 12890 metres. The collector uses slightly later frames for the flyby, flock and fireworks.
+- `weather.gd` drives local particle fields, undercity mist and the cloud crossing. The road reflection camera only updates on wet sections, limited to the starting stretch below Ultra. The original tower mirror has its own viewport. Use `godot --headless --script tools/surfaces.gd` and `python3 tools/ambience.py` to regenerate the new material tiles and loops, then reimport.
+- `sh tools/verify_desktop.sh` checks five Balanced desktop runs, including error and warning scans. `sh tools/bench.sh` samples the other preset routes. Run the two gallery commands above and collect with `python3 tools/captures.py` before running further capture commands, which reuse the /tmp filenames.
+- `godot -- --balanced --ui-test` injects touch events into the window, tests simultaneous gas and steer, opens photo mode, starts a trial, changes auto-accelerate, browses the garage, resumes, then pauses with an emulated controller. `godot --fixed-fps 10 -- --demo --balanced --playback-test` tests the replay transition, a simulated rival offer and banking. Both modes use disposable demo state. Inspect logs for assertions as well as process exit status.
+
+### Fourth-pass M5 measurements
+
+Godot 4.8 stable, Metal, 1280×720. High corresponds to the Balanced performance target. The real-time Balanced capture after the surface and highway pass averaged **118.51 FPS**, p99 **10.87 ms**, max **16.15 ms**, with a −1 dBFS master peak. The global contact-shadow switch was enabled after this capture. Fixed-step measurements below are wall throughput, not the FPS printed by the simulation. Preset samples use different seeds and include earlier iterations, so do not compare small differences between rows.
+
+| Preset | Seed | Wall FPS | Measurement |
+| --- | ---: | ---: | --- |
+| Low | 101 | 115.13 | Fixed 12 |
+| Medium | 1551 | 115.51 | Fixed 12 |
+| High / Balanced | 2062 | 118.51 | Real time with gallery and meter |
+| Ultra | 819 | 85.33 | Fixed 12 |
+| Cinematic | 247 | 15.99 | Fixed 12, SDFGI, p99 131 ms |
+| Mobile preset | 2062 | 110.18 | Fixed 12, Forward+ on Mac, not a phone measurement |
+
+Final Balanced fixed-step desktop suite, including the contact-shadow setting, passed with first-place finishes and exit 0 for 2062, 101, 1551, 819 and 247. Wall throughput ranged from 110.85 to 113.16 FPS and p99 intervals from 11.11 to 11.67 ms. No warnings or errors were logged. A fresh macOS copy without .godot passed the CI headless import and fixed-60 demo commands with a first-place 82.486 s finish. The desktop Compatibility renderer also reached the grid without warnings.
+
+### Known limits and follow-up
+
+- No local Linux Godot 4.8 runtime or container image was available. Only 4.7.2 export templates were installed. Linux CI, native platform icons, the exported HTML shell, HDR hardware and actual mobile performance remain unverified. Mobile was exercised on an M5 Mac. Verify thermal performance, safe areas, tilt and vibration on physical devices before claiming a sustained 30 FPS.
+- The city is stylised. Traffic uses reused meshes, some passengers and fans read as blocks, and the fireworks and storm are scripted effects. The moving cranes, water and radar shapes are simplified. No complete construction simulation, continuous station boarding sequence or independent party crowds. Aircraft can overlap scenery. The original clearance scanner excludes moving actors and the new district layer.
+- Ambient traffic uses positional stereo mixing with Doppler. Crowd and siren loops are synthesized approximations. The announcer uses optional platform speech synthesis outside the 3D sound bus. Browser motion sensors and speech depend on platform support. Key rebinding covers driving keys, with reserved menu shortcuts and fixed controller buttons.
+- Screen-space effects have edge artifacts. Road reflections use a local plane and the mirror camera is approximate. Contact, fog, GI, reflections and anti-aliasing depend on the renderer. Flare ghosts, glass distortion, decals and material relief are shader approximations. Some visual effects are tied to the preset or active race speed. SDFGI is too slow here for ordinary racing. Replay restores poses and uses live scenery, without recording the original audio mix or particle history.
+
+The final UI smoke test passed with the garage car fully framed, the affordability message visible and the controller taking over after touch. A run overlapping the Compatibility launch took 44.78 seconds to reach the grid. An isolated repeat took 1.302 seconds. Cold or concurrent launch latency remains a risk. The 51 gallery PNGs include a separate Mobile renderer preview. Local documentation links were checked.

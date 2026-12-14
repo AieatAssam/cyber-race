@@ -112,7 +112,7 @@ func _physics_process(delta):
 			trail.emitting=(race.boosting or race._drifting) and not race.finished
 			trail.color=color*(3. if race.boosting else 1.4)
 		for puff in vapor:
-			puff.emitting=v>.17 and (race.distance<4300 or race.impact>0 or race._drifting) and not race.finished
+			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished
 			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
 		for i in scales.size():
 			scales[i].rotation.x=lerpf(scales[i].rotation.x,(.55+.2*sin(race.elapsed*16+i)) if race.braking else 0.,delta*12.)

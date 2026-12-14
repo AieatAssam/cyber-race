@@ -6,6 +6,9 @@ from struct import unpack
 # Frame 295 catches the countdown on the 120 Hz reference display.
 # The rest use distance triggers so they survive changes in render speed.
 shots = {
+    "intercept": 505, "strata-fleet": 2050, "storm": 3970,
+    "freight": 6070, "aviary": 7240, "arena": 8860,
+    "aurora": 10185, "express": 11230, "fireworks": 12910,
     "rivals": 246, "undercity": 530, "tunnel": 1070, "whale": 1640,
     "atrium": 2220, "kinetic": 2780, "mirror": 3120, "guardian": 3550,
     "weather": 4270, "maglev": 4630, "aeroport": 5040, "amber-tunnel": 5410,

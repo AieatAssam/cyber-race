@@ -63,6 +63,8 @@ func metal(hex,energy=0.0):
 		var panel=ShaderMaterial.new()
 		panel.shader=load("res://cladding.gdshader")
 		panel.set_shader_parameter("metal_color",Color(hex))
+		var surface={"a39389":"concrete","262d39":"carbon","283344":"cladding"}.get(hex,"panel")
+		panel.set_shader_parameter("micro",load("res://surfaces/"+surface+".png"))
 		return panel
 	var m=StandardMaterial3D.new()
 	m.albedo_color=Color(hex)
@@ -100,7 +102,10 @@ func flush_batches():
 			mm.set_instance_custom_data(i,item[1])
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=mm
-		if key in ["air","drones","launch","lift"]: node.extra_cull_margin=180
+		if key.begins_with("Bay"):
+			node.set_meta("lod",key.right(1).to_int())
+		if key in ["air","fans","commuters"]: node.set_meta("traffic",true)
+		if key in ["air","drones","launch","lift","commuters","falls"]: node.extra_cull_margin=180
 		if mats.has(key): node.material_override=mats[key]
 		if key in ["ice","amber","red","white","pulse","lift","launch","drones","air"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=1250 if key=="glass" else 760
@@ -229,6 +234,8 @@ func district():
 		if (i+160)%312==0: flush_batches()
 	flush_batches()
 
+var glass_deck
+var road_material
 func road():
 	var deck=SurfaceTool.new()
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -265,10 +272,12 @@ func road():
 	st.generate_tangents()
 	var n=MeshInstance3D.new()
 	n.mesh=st.commit()
+	n.layers=4
 	var panel=MeshInstance3D.new()
 	panel.mesh=deck.commit()
 	panel.material_override=ShaderMaterial.new()
 	panel.material_override.shader=load("res://deck.gdshader")
+	glass_deck=panel.material_override
 	add_child(panel)
 	var body=StaticBody3D.new()
 	var shape=CollisionShape3D.new()
@@ -279,6 +288,7 @@ func road():
 	body.add_child(floor_shape)
 	add_child(body)
 	var m=ShaderMaterial.new()
+	road_material=m
 	m.shader=load("res://road.gdshader")
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
@@ -286,6 +296,7 @@ func road():
 	tex.noise=noise
 	tex.seamless=true
 	m.set_shader_parameter("grain",tex)
+	m.set_shader_parameter("micro",preload("res://surfaces/asphalt.png"))
 	var clouds=MeshInstance3D.new()
 	clouds.mesh=PlaneMesh.new()
 	clouds.mesh.size=Vector2(5600,5600)
@@ -368,6 +379,7 @@ func build(route_node):
 	track=route_node
 	rng.seed=track.course_seed
 	glass.shader=load("res://facade.gdshader")
+	glass.set_shader_parameter("micro",preload("res://surfaces/glass.png"))
 	mats={"glass":glass,"alloy":metal("8798a8"),"dark":metal("283344"),"ice":metal("46e3ff",4),"amber":metal("ff922f",5),"red":metal("ff3421",5),"white":metal("ffeeda",4)}
 	shell()
 	mats.leaf=ShaderMaterial.new()
@@ -375,7 +387,11 @@ func build(route_node):
 	mats.cabinLight=metal("ffe1aa",1.85)
 	mats.guide=metal("ee7719",1.45)
 	load_models()
+	kinetic("fans",6)
 	landmarks()
+	if DisplayServer.get_name()!="headless":
+		var weather=preload("res://weather.gd").new()
+		add_child(weather)
 	specials()
 	road()
 	transit()
@@ -403,7 +419,7 @@ func train(t,index):
 
 func _process(delta):
 	if get_tree().paused: return
-	transit_time+=delta
+	transit_time+=delta*(.32+.68*get_parent().race.controls.options.get("Animation",1))
 	update_specials()
 	whale.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*2.))
 	sentinel.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*1.5))
@@ -639,7 +655,7 @@ func landmarks():
 		probe.blend_distance=16
 		add_child(probe)
 	for s in range(50,13000,96):
-		var lamp=AreaLight3D.new() if s in [50,914] else OmniLight3D.new()
+		var lamp=AreaLight3D.new() if RenderingServer.get_current_rendering_method()=="forward_plus" and s in [50,914] else OmniLight3D.new()
 		if lamp is AreaLight3D:
 			hero_lights.append(lamp)
 			lamp.visible=get_parent().tier==2
@@ -667,6 +683,7 @@ func group_batch():
 	return n
 
 func mist(t,size,density):
+	if RenderingServer.get_current_rendering_method()!="forward_plus": return
 	var fog=FogVolume.new()
 	fog.transform=t
 	fog.size=size
@@ -806,7 +823,8 @@ func update_specials():
 	sentinel.visible=s>2760 and s<4090
 	if sentinel.visible:
 		sentinel.look_at(Vector3(cam.position.x,sentinel.position.y,cam.position.z),Vector3.UP,true)
-	var reflect_now=s>2700 and s<4050
+	var reflect_now=get_parent().race.controls.options.get("Planar",1) and s>2700 and s<4050
+	mats.mirror.set_shader_parameter("live",float(get_parent().race.controls.options.get("Planar",1)))
 	mirror_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS if reflect_now else SubViewport.UPDATE_DISABLED
 	if reflect_now:
 		var n=mirror_plane.normal

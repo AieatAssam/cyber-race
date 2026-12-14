@@ -20,6 +20,15 @@ void vertex(){
   light*=.24+2.*(1.-smoothstep(18.,118.,d))+.65*pow(.5+.5*cos(TIME*6.+MODEL_MATRIX[3].y*.24),4.);
  }else if(kind==4){
   VERTEX.y+=mod(TIME*7.+seed.a,240.)-120.;
+ }else if(kind==7){
+  VERTEX.z+=(mod(TIME*28.+abs(seed.a),196.)-98.)*sign(seed.a)/length(MODEL_MATRIX[2].xyz);
+ }else if(kind==8){
+  float drop=mod(TIME*12.+seed.a,21.);
+  VERTEX.y-=drop/length(MODEL_MATRIX[1].xyz);
+  light*=.28+.61*sin(drop*.4+seed.a)*sin(drop*.4+seed.a);
+ }else if(kind==6){
+  VERTEX.y+=.16*sin(TIME*8.+seed.a);
+  VERTEX.z+=.18*sin(TIME*5.+seed.a);
  }else if(kind==5){
   float t=launch_phase>0. && launch_phase<1. ? launch_phase*1.4 : mod(TIME,2.4);
   VERTEX.y+=min(t*t,6.)*1.2;

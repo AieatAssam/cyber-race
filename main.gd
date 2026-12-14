@@ -1,4 +1,6 @@
 extends Node3D
+var district
+var console
 var env=Environment.new()
 var track
 var race
@@ -9,7 +11,7 @@ var sun=DirectionalLight3D.new()
 var sample_time=0.
 var samples=0
 var started=0
-var shots=[35,202,220,246,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3970,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8860,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10630,11070,11160,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12890]
+var shots=[35,202,220,246,440,465,485,505,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3940,3970,3990,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8860,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10630,11070,11160,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12835,12865,12890,12910,12935]
 var warming=0
 var initial_tier=1
 var grid_start_usec=0
@@ -75,7 +77,7 @@ func _ready():
 	sun.look_at(Vector3(.36,-.15,.92))
 	sun.light_color=Color("ffdbb7")
 	sun.light_energy=1.2
-	sun.shadow_contact_shadows_allow=true
+	sun.shadow_contact_shadows_allow=RenderingServer.get_current_rendering_method()=="forward_plus"
 	sun.shadow_enabled=true
 	sun.shadow_bias=.055
 	quality(2 if "--ultra" in OS.get_cmdline_user_args() else 1)
@@ -104,14 +106,21 @@ func _ready():
 		layer.add_child(velocity)
 		velocity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if DisplayServer.get_name()!="headless":
+			district=preload("res://district.gd").new()
+			add_child(district)
+			district.build(city,race)
 			var hud=load("res://hud.gd").new()
 			hud.race=race
 			layer.add_child(hud)
+			console=load("res://console.gd").new()
+			console.game=self
+			console.hud=hud
+			layer.add_child(console)
 		layer.add_child(status)
 		status.position=Vector2(46,300)
 		if DisplayServer.get_name()!="headless":
 			initial_tier=tier
-			warming=9
+			warming=9 if console.forward and not console.mobile else 2
 			shutter=ColorRect.new()
 			layer.add_child(shutter)
 			shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -129,6 +138,11 @@ func _ready():
 
 func quality(level,resize=true):
 	tier=level
+	if RenderingServer.get_current_rendering_method()!="forward_plus":
+		tier=0
+		get_viewport().scaling_3d_scale=.55
+		sun.shadow_enabled=false
+		return
 	env.ssao_enabled=tier>=1
 	env.ssil_enabled=tier==2
 	env.ssil_normal_rejection=.45
@@ -141,8 +155,9 @@ func quality(level,resize=true):
 	if resize:
 		buffer_tier=tier
 		RenderingServer.environment_set_ssr_half_size(tier!=2)
-		if DisplayServer.get_name()!="headless":
-			get_viewport().scaling_3d_mode=3 if tier==0 else 4
+		if DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
+			var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
+			get_viewport().scaling_3d_mode=(3 if tier==0 else 4) if metal else (1 if tier==0 else 2)
 		get_viewport().screen_space_aa=2
 		get_viewport().scaling_3d_scale=[.62,.86,1.][tier]
 	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
@@ -160,14 +175,20 @@ func _unhandled_key_input(e):
 			await race.sound.shutdown()
 		if e.keycode==KEY_F:
 			seed_value=Time.get_date_string_from_system().hash()
+			Engine.set_meta("quick_start",true)
 			get_tree().reload_current_scene()
 		if e.keycode==KEY_N:
 			seed_value=randi()%100000
+			Engine.set_meta("quick_start",true)
 			get_tree().reload_current_scene()
 		if e.keycode==KEY_Q:
 			auto_quality=false
 			quality((tier+1)%3)
 			initial_tier=tier
+			if console:
+				console.preset([0,2,3][tier])
+				console.apply()
+				console.save()
 
 var writes=[]
 func snapshot(path):
@@ -198,6 +219,7 @@ func _process(delta):
 		if not warming:
 			print("Grid ready ms ",Time.get_ticks_msec()-load_start," tier ",tier)
 			race.set_physics_process(true)
+			console.start()
 			create_tween().tween_property(shutter,"modulate:a",0.,.36).finished.connect(shutter.queue_free)
 	if verify:
 		var now=Time.get_ticks_usec()
@@ -215,9 +237,10 @@ func _process(delta):
 		env.fog_light_color=Color("171940").lerp(Color("554058"),mid).lerp(Color("455777"),high)
 		env.fog_density=.0022-mid*.00065-high*.0006
 		sun.light_energy=.68+mid*.42+high*.32
-		blur.set_shader_parameter("rain",1.-mid)
-		blur.set_shader_parameter("boost",race.zoom)
-		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom)
+		var settings=race.controls.options
+		blur.set_shader_parameter("rain",[1.-mid,0.,1.][settings.get("Weather",0)])
+		blur.set_shader_parameter("boost",race.zoom*settings.get("Aberration",1))
+		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom*settings.get("Refraction",1))
 		blur.set_shader_parameter("draft",float(race.drafting))
 		var cam=get_viewport().get_camera_3d()
 		if cam:
@@ -225,11 +248,11 @@ func _process(delta):
 				cam.attributes=CameraAttributesPractical.new()
 				cam.attributes.dof_blur_far_distance=16.
 				cam.attributes.dof_blur_amount=.07
-			cam.attributes.dof_blur_far_enabled=tier>0 and (race.countdown>1. or race.finished)
+			cam.attributes.dof_blur_far_enabled=race.controls.options.get("Focus blur",1)>0 and tier>0 and (race.countdown>1. or race.finished)
 		velocity.visible=tier>0 and (warming or race.speed>15.0) and not race.paused and not race.finished
-		blur.set_shader_parameter("amount",smoothstep(45.,171.,race.speed)*(.95 if race.boosting else .075))
+		blur.set_shader_parameter("amount",settings.get("Motion blur",1)*(1-settings.get("Reduced motion",0))*smoothstep(45.,171.,race.speed)*(.95 if race.boosting else .075))
 	status_time-=delta
-	status.visible=status_time>0
+	status.visible=status_time>0 and not race.paused and not race.controls.touch
 	if auto_quality and not warming and race and race.countdown>0 and buffer_tier!=tier:
 		quality(tier)
 	if not warming and race and not race.paused and race.countdown<=0 and not race.finished:
