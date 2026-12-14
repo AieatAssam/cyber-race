@@ -14,9 +14,9 @@ void vertex(){
 void fragment(){
  if(lod_hidden(FRAGCOORD.xy,CAMERA_POSITION_WORLD))discard;
  vec3 up=mat3(VIEW_MATRIX)*vec3(0.,1.,0.);
- NORMAL=normalize((FRONT_FACING?NORMAL:-NORMAL)+.75*up);
+ NORMAL=normalize((FRONT_FACING?NORMAL:-NORMAL)+.36*up);
  ALBEDO=mix(vec3(.009,.057,.048),vec3(.24,.46,.083),hue*hue)*(.47+.7*sunward);
  ROUGHNESS=.79;
- BACKLIGHT=ALBEDO*vec3(.87,1.26,.42);
- EMISSION=ALBEDO*vec3(.35,.48,.56);
+ BACKLIGHT=ALBEDO*vec3(1.45,1.85,.72);
+ EMISSION=ALBEDO*vec3(.24,.35,.42)*(.58+sunward);
 }

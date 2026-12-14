@@ -8,7 +8,7 @@ passed = True
 print("| Preset | Run 1 | Run 2 | Run 3 | Mean FPS | Target |")
 print("| --- | ---: | ---: | ---: | ---: | ---: |")
 for tier, (name, target) in enumerate(zip(
-        ["Low", "Medium", "High / Balanced", "Ultra", "Cinematic"], [110, 90, 70, 40, 20])):
+        ["Low", "Medium", "High / Balanced", "Ultra", "Cinematic"], [110, 90, 70, 45, 24])):
     rates = []
     for run in range(1, 4):
         path = Path(f"/tmp/strata-tier-{tier}-{run}.log")

@@ -40,3 +40,4 @@ environment/volumetric_fog/volume_size=48
 environment/volumetric_fog/volume_depth=48
 occlusion_culling/use_occlusion_culling=true
 textures/vram_compression/import_etc2_astc=true
+environment/ssil/half_size=true

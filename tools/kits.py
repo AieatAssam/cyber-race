@@ -77,7 +77,7 @@ def spray(center,t,r,tilt):
     wing=Vector((-sin(t),.32*sin(3*t),cos(t)))*r*.38
     k=len(verts)
     verts.extend([base,base+axis*.38+wing,base+axis*.84+wing*.69,base+axis,
-                  base+axis*.84-wing*.69,base+axis*.38-wing,base+axis*.54+Vector((0,r*.16,0))])
+                  base+axis*.84-wing*.69,base+axis*.38-wing,base+axis*.54+Vector((0,r*.24,0))])
     for j in range(6):
         faces.append((k+j,k+(j+1)%6,k+6)); tags.append(L)
 
@@ -93,13 +93,13 @@ def tree(x,y,z,s,sprays=False):
         joint=root.lerp(tip,.52)-Vector((0,.14*s,0))
         tube(root,joint,.059*s,D,5,.036*s)
         tube(joint,tip,.038*s,D,5,.014*s)
-        for j in range(5 if sprays else 3):
+        for j in range(8 if sprays else 3):
             t=j*2.4+i
-            bud=tip+Vector((cos(t),.6*sin(4*t)+.31,sin(t)))*s*.39
+            bud=tip+Vector((cos(t),.6*sin(4*t)+.31,sin(t)))*s*.46
             if sprays: tube(tip,bud,.019*s,D,4,.006*s)
-            for k in range(10 if sprays else 5):
+            for k in range(17 if sprays else 6):
                 angle=k*2.4+t
-                spray(bud,angle,s*(.34+.19*sin(angle*7)**2)* (1 if sprays else 1.36),
+                spray(bud,angle,s*(.34+.19*sin(angle*7)**2)* ([.62,.54,.69][kind] if sprays else 1.13),
                       .24+.71*cos(k*3.7+t)+[0,.55,-.36][kind])
 def skin(stations,m=G,n=8):
     solid([[(x+r*cos(t+rot),y,z+r*sin(t+rot)) for t in angles(n)] for y,r,rot,x,z in stations],m)
@@ -456,33 +456,47 @@ for i in range(3): tube((-4,4.25+i*.46,0),(4,4.25+i*.46,0),.185,A,10)
 emit('Kiosk')
 
 # Local +Z faces the race. Different hand positions share a shoulder pivot.
-for pose in range(7):
-    width=[1,.94,1.07,.89,1.13,.97,1][pose]
+for pose in range(8):
+    width=[1,.94,1.07,.89,1.13,.97,1,.95][pose]
     for d in (-1,1):
         leg=(.081 if pose in (2,3,5) else .102)*d*width
-        solid([[(leg*(1+.24*(1-h))+r*cos(t),h,.021*sin(h*3)+r*sin(t)*(.78 if h>.53 else 1)) for t in angles(9)]
-               for h,r in [(.09,.065),(.14,.078),(.18,.069),(.4,.082),(.46,.076),(.49,.09),(.53,.082),(.77,.09),(.92,.08)]],'denim')
-        ball(leg*1.24,.072,.054,.078,.069,.146,'hair',8)
+        if pose==7:
+            tube((leg,.91,0),(leg,.91,.435),.106,'denim',10,.083)
+            tube((leg,.94,.43),(leg,.55,.38),.083,'denim',10,.061)
+            ball(leg,.51,.43,.077,.066,.148,'hair',10)
+        else:
+            solid([[(leg*(1+.24*(1-h))+r*cos(t),h,.021*sin(h*3)+r*sin(t)*(.78 if h>.53 else 1)) for t in angles(9)]
+                   for h,r in [(.09,.065),(.14,.078),(.18,.069),(.4,.082),(.46,.076),(.49,.09),(.53,.082),(.77,.09),(.92,.08)]],'denim')
+            ball(leg*1.24,.072,.054,.078,.069,.146,'hair',8)
         shoulder=(.188*d*width,1.37,0)
         raised=pose==1 or (pose==0 and d>0)
         elbow=(d*(.34 if raised else .247)*width,1.58 if raised else 1.10,.068)
-        hand=(d*.39,1.89,.15) if raised else [(d*.23,.89,.16),None,(d*.215,1.29,.26),(d*.075,1.21,.31),(d*.17,1.03,.34),(d*.24,.865,.04),(d*.24,.87,.05)][pose]
+        hand=(d*.39,1.89,.15) if raised else [(d*.23,.89,.16),None,(d*.215,1.29,.26),(d*.075,1.21,.31),(d*.17,1.03,.34),(d*.24,.865,.04),(d*.24,.87,.05),(d*.145,1.04,.33)][pose]
+        if pose==7: elbow=(d*.23,1.14,.13)
         for start,end,r,q in [(shoulder,elbow,.096,.073),(elbow,hand,.074,.049)]:
             a=Vector(start); b=Vector(end); u=(b-a).normalized()
             v=u.orthogonal().normalized(); w=u.cross(v)
             solid([[a.lerp(b,f)+(v*cos(t)+w*sin(t))*(r+(q-r)*f+fold)*width for t in angles(10)]
-                   for f,fold in [(-.07,-.014),(.1,.005),(.52,0),(.68,.008),(.74,-.005),(.84,.007),(.94,.001),(1,-.006)]],'jacket')
+                   for f,fold in [(-.07,-.014),(.1,.005),(.52,0),(.68,.008),(.74,-.005),(.84,.007),(.94,.001),(1,-.006)]],'denim' if pose in (0,3,6) else 'jacket')
         ball(*shoulder,.094*width,.094,.094,'jacket',8)
         u=(Vector(hand)-Vector(elbow)).normalized()
         palm=Vector(hand)+u*.042
-        ball(*palm,.039,.051,.044,'skin',8)
+        ball(*palm,.033,.044,.039,'skin',10)
         for k in range(4):
             knuckle=palm+Vector((0,0,(k-1.5)*.018)) if abs(u.y)>.65 else palm+Vector(((k-1.5)*.018,0,0))
-            tube(knuckle,knuckle+u*(.086-.009*abs(k-1.5))-Vector((d*.018,0,0)),.011,'skin',5,.008)
+            tube(knuckle,knuckle+u*(.069-.011*abs(k-1.5))-Vector((d*.018,0,0)),.011,'skin',5,.008)
         tube(palm,palm+Vector((-d*.048,.019,.04)),.018,'skin',6,.011)
-    hem=.59 if pose in (2,3,5) else .84
+    hem=[.87,.81,.52,.89,.79,.37,.85,.82][pose]
+    flare=[.215,.245,.283,.205,.25,.325,.22,.213][pose]
+    if pose in (0,3,6,7):
+        tube((0,.83,0),(0,.95,0),.193,'denim',16,.17)
+    if pose in (0,6):
+        tube((0,.85,0),(0,.91,0),.222,'silk',16)
+    if pose in (3,5,7):
+        tube((-.17,1.4,.132),(.171,.96,.157),.026,'hair',8)
+        ball(.18,.98,.153,.11,.094,.062,'silk',12)
     solid([[(w*width*cos(t),h+.013*sin(3*t+h*16),w*.75*sin(t)) for t in angles(16)] for h,w in
-           [(hem,.269),(hem+.043,.267),(.94,.232),(.99,.219),(1.022,.199),(1.064,.21),(1.13,.205),(1.31,.246),(1.38,.225),(1.43,.192),(1.47,.104)]],'jacket')
+           [(hem,flare),(hem+.043,flare-.006),(.94,.232),(.99,.219),(1.022,.199),(1.064,.21),(1.13,.205),(1.31,.246),(1.38,.225),(1.43,.192),(1.47,.104)]],'silk' if pose in (3,7) else 'jacket')
     tube((0,1.39,0),(0,1.57,0),.068,'skin')
     tube((0,1.395,0),(0,1.495,0),.126,'silk',12,.107)
     solid([[(w*cos(t),h,z+r*sin(t)) for t in angles(16)] for h,w,r,z in
@@ -491,13 +505,17 @@ for pose in range(7):
     ball(0,1.627,-.062,.104,.109,.077,'hair',10)
     if pose==3: ball(.047,1.757,-.104,.071,.072,.067,'hair')
     if pose in (2,3,6): ball(0,1.59,-.112,.118,.183,.089,'hair')
-    if pose in (1,4,5): ball(0,1.65,-.065,.146,.187,.168,'jacket',14)
+    if pose in (1,4): ball(0,1.65,-.065,.146,.187,.168,'jacket',14)
     for d in (-1,1):
         ball(.096*d,1.603,.004,.016,.031,.017,'skin',6)
         tube((.019*d,1.656,.122),(.077*d,1.65,.088),.008,'hair',6,.005)
-        ball(.043*d,1.63,.112,.022,.005,.006,'hair',8)
+        ball(.043*d,1.63,.111,.019,.004,.006,'hair',8)
     ball(0,1.604,.123,.015,.026,.019,'skin',8)
-    ball(0,1.554,.115,.021,.003,.004,'hair',6)
+    ball(0,1.558,.115,.022,.004,.005,'hair',10)
+    ball(0,1.551,.113,.018,.006,.006,'skin',10)
+    if pose in (5,7):
+        for d in (-1,1): ball(.098*d,1.568,-.047,.038,.158,.078,'hair',12)
+        ball(0,1.69,.063,.107,.04,.069,'hair',12)
     if pose in (0,1,4,6):
         ball(0,1.636,.059,.117,.046,.092,'hair',16)
         ball(0,1.645,.067,.118,.011,.089,'silk',16)

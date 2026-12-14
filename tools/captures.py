@@ -43,6 +43,7 @@ def check_gallery(since=0):
     screens = {"aa-before", "aa-after", "aa-settings", "grid", "cockpit", "title",
                "settings", "mobile", "touch", "paddles", "tilt", "layout", "photo",
                "driving", "garage", "pause", "results", "replay"}
+    screens.update("preset-" + key for key in "low medium high ultra cinematic".split())
     screens.update("detail-" + key for key in "beacon drone cars craft furniture people rear ribbons trees wing".split())
     files = set(folder.glob("*.png")) | {folder / f"{name}.png" for name in screens.union(shots)}
     seen = {}

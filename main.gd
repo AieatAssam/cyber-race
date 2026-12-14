@@ -38,7 +38,7 @@ func _ready():
 		RenderingServer.frame_post_draw.connect(record_courier)
 	shots.sort()
 	capture="--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
-	auto_quality=not "--balanced" in OS.get_cmdline_user_args()
+	auto_quality="--auto" in OS.get_cmdline_user_args()
 	get_tree().paused=false
 	var world=WorldEnvironment.new()
 	env.background_mode=Environment.BG_SKY
@@ -256,6 +256,16 @@ func _process(delta):
 			verification_frames.append((now-last_usec)*.001)
 		last_usec=now
 	if started==0: started=Time.get_ticks_msec()
+	if race and "--preset-shot" in OS.get_cmdline_user_args() and race._demo and race.distance>=510:
+		var preset=console.opt.Preset
+		var vp=get_viewport()
+		print("Preset camera ",Engine.get_process_frames()," ",race.distance," ",vp.get_camera_3d().global_transform," ",vp.get_camera_3d().fov)
+		print("Preset ",preset," MSAA ",vp.msaa_3d," SSAO ",env.ssao_enabled," SSIL ",env.ssil_enabled," GI ",env.sdfgi_enabled," contact ",sun.shadow_contact_shadows_allow," soft ",sun.light_angular_distance," SSR ",env.ssr_max_steps if env.ssr_enabled else 0," fog ",env.volumetric_fog_density if env.volumetric_fog_enabled else 0.)
+		snapshot("res://captures/preset-"+["low","medium","high","ultra","cinematic"][preset]+".png")
+		set_process(false)
+		await race.sound.shutdown()
+		get_tree().quit()
+		return
 	if race and sweep>=0 and race.countdown<=0:
 		if sweep<=13000 and (race.distance>=sweep or race.finished):
 			snapshot("/tmp/b7-%05d.png"%sweep)

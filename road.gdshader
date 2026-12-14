@@ -25,7 +25,7 @@ void fragment(){
  vec2 slide=vec2(dot(VIEW,TANGENT),dot(VIEW,BINORMAL))*detail*.023*(micro_map.b-.5);
  float n=texture(grain,UV*.006).r;
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
- vec2 ground=UV*vec2(.51,.29);
+ vec2 ground=UV*vec2(.91,.68);
  float contour=terrain(ground*2.63);
  float pool=.54*terrain(ground*.49+contour*.34)+.28*terrain(ground)+.12*contour+.06*terrain(ground*6.);
  pool+=.105*rut+.075*x/10.-.082;
@@ -36,7 +36,7 @@ void fragment(){
  float sheen=texture(grain,UV*vec2(.36,.018),.8).r;
  float basin=pool+.034*(sheen-.5)+.018*aggregate;
  float damp=smoothstep(-.12,.58,basin);
- pool=smoothstep(.32,.68,basin);
+ pool=smoothstep(.55,.645,basin);
  vec2 cell=UV*1.34;
  vec2 center=fract(cell)-.5;
  float age=fract(TIME*1.64+fract(dot(floor(cell),vec2(.3127,.7939)))*8.2);
@@ -65,8 +65,9 @@ void fragment(){
  AO=micro_map.a*clamp(1.-joint*.58-drain*slots*.35-abs(aggregate)*.23,.2,1.);
  tar+=oil*vec3(.021,.006,.038);
  ALBEDO=mix(tar,vec3(.14-.136*slots),drain);
- ROUGHNESS=.532-.12*rut-.086*damp-.045*oil-.32*pool+.075*line+.017*fine+.06*(sheen-.5);
- METALLIC=.34;
+ ROUGHNESS=.78-.074*rut-.096*damp-.035*oil-.49*pool+.075*line+.017*fine+.06*(sheen-.5);
+ METALLIC=.055+.24*pool;
+ SPECULAR=.19+.31*pool;
  NORMAL_MAP=vec3(.5+(.017*fine+.012*(coarse-.5))*(1.-pool),.5+(n-.5)*.021+.009*aggregate*(1.-pool)+joint*.044+drain*slots*.2,1.);
  NORMAL_MAP.xy+=center*ripple*.28;
  NORMAL_MAP.xy+=(micro_map.xy-.5)*.022*(1.-pool);
@@ -82,7 +83,7 @@ void fragment(){
   vec2 offset=center*ripple*.071+vec2(aggregate,sheen-.5)*.002;
   vec3 mirror=texture(reflected,vec2(1.-SCREEN_UV.x,SCREEN_UV.y)+offset).rgb;
   float fresnel=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),3.);
-  EMISSION+=mirror*(pool*(.31+.48*fresnel)+.065*damp)*planar;
+  EMISSION+=mirror*(pool*(.31+.48*fresnel)+.012*damp)*planar;
  }
  EMISSION+=mix(vec3(.01,.22,.4),vec3(.51,.03,.19),edge_aa(UV.x,0.))*pool*.24*pow(x/11.5,3.)*(.45+.55*sin(s*.32));
 }

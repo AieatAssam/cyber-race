@@ -443,3 +443,48 @@ The final gallery and touch and replay checks exited 0 with no warnings or error
 The review covered a high-contrast 300% crop for each 250 m marker, a full-route contact sheet and adjacent motion samples. I saw no recurring tree bands, rail flashes or new sustained shimmer in those samples. Thin diagonals can still step, rain streaks only last a few frames, and TAA softens distant people and leaves. This sampling cannot exclude every transient. At race distance the parcel drone sometimes reads as two lights. Its course-relative flight path keeps pace with the camera. Off-route actors can overlap, and the fixed corridor test excludes them.
 
 Faces and hand poses are stylised and shared across the crowd. The walker reverses at the end of a short path. Folded leaves have no fine cutouts or simulated self-shadowing. The wheel and light assemblies are shared among all three shells. Shelves, blinds and room depth are projected, and the wet road uses a local plane that can skew a reflection on bends. Rain rings do not track individual drops. See the earlier photographic limits for additional capture and platform caveats.
+
+## Iteration 5 · BRIEF10
+
+This section supersedes the earlier rendering defaults and reproduction notes. A new desktop Forward+ profile starts at High. Existing settings take precedence, so reselect the named preset to load the new defaults if a profile has saved the old individual values. The demo ignores saved settings. Use `-- --demo --preset=3` for Ultra, `-- --demo --balanced` for High or `-- --demo --auto` for adaptive quality.
+
+### Compare the presets
+
+Run `sh tools/gallery.sh > /tmp/gallery10.log 2>&1` from the project root. It renders the details, five locked preset views, cockpit, High race, touch controls and replay. The script compares the frame number, route distance, camera transform and field of view across the five launches. The preset views use the first 30 Hz simulation frame reaching 510 m on seed 2062. The gallery audit checks dimensions, freshness, duplicates and image links. The previous AA, sky and facade references remain unchanged. Run `python3 -B tools/sweep.py --courier-log /tmp/gallery10.log` for the route review.
+
+| View | Internal scale | MSAA | SSR | Shadow / camera range | Lighting |
+| --- | ---: | --- | --- | --- | --- |
+| [Low](captures/preset-low.png) | 55% | Off | Off | 60 / 550 m | Simplified towers, reduced traffic |
+| [Medium](captures/preset-medium.png) | 100% | Off | Off | 60 / 550 m | Sparse probes, bloom, temporal AA |
+| [High](captures/preset-high.png) | 100% | Off | 32 half | 100 / 950 m | Planar reflections, SSAO, contact shadows, full traffic |
+| [Ultra](captures/preset-ultra.png) | 100% | 2× | 64 full | 310 / 2200 m | Full probes, SSIL, soft shadows, lateral lights and volumetric fog |
+| [Cinematic](captures/preset-cinematic.png) | 100% | 4× | 96 full | 480 / 3200 m | SDFGI, highest directional filtering, shadowed spotlights and dense volumetric fog |
+
+SSAO and SSIL use half-size buffers with two blur passes on Ultra and Cinematic. High uses one SSAO blur pass. Cinematic increases sampling quality and uses a 64³ fog volume at density 0.007, up from Ultra's 36³ at 0.0035. Cinematic uses two SDFGI cascades with 2 m base cells for broad bounce with SSIL for local detail. The GI pass uses simplified tower shells and skips repeated reflection proxies, small props and moving traffic. Planar cameras use the shared sky, direct lighting and probes without allocating another SDFGI grid or tracing secondary screen-space reflections. The 800×450 road view uses a 3 px mesh LOD threshold. The main camera retains GI. The additional lamps fade out at 110 m.
+
+### Asset review
+
+Rebuild with `blender -b --factory-startup --python tools/kits.py` followed by `godot --headless --import`. No external assets are required.
+
+- [Grandstand](captures/detail-people.png) uses eight meshes. The new seated pose has bent knees, a seat and a shoulder bag. Walkers use the aisle, bridges and plazas. Sleeve materials, hems, bags, hair, faces and hand proportions vary across the set. The repeating sinusoidal fabric normal is gone. Sleeve folds come from the mesh.
+- [Garden](captures/detail-trees.png) uses three crown profiles with different leaf angles and sizes. The close model has eight sprays of seventeen folded leaves per branch, up from five sprays of ten. Two-sided backlight, varied normals and wind give the canopy depth.
+- [Undercity](captures/undercity.png) separates rough wet aggregate from smooth pools. The first trial still reflected the arrow boards across much of the road. The second uses shorter noise wavelengths, higher roughness and lower specularity away from pools. The ripples and reflected camera remain strongest inside the water mask.
+
+
+### Test procedure and iteration notes
+
+A clean temporary copy on macOS arm64 without the import cache passed Godot 4.8 headless import and the fixed-60 Dummy audio demo. Seed 2062 finished first in 82.486 s. The static clearance tool reported empty hit sets on 2062, 101, 247, 1551 and 819. The Linux CI job downloads its importer. No installed container image supplied Linux Godot 4.8, so Linux remains unverified under the no-download constraint. Export presets and paths are unchanged.
+
+Reproduce with `sh tools/bench.sh`. Each run launches the native Forward+ Metal 4.0 window on Apple M5, seed 2062, Dummy audio, VSync requested off via `--uncapped`, viewport 1920×1080. The fixed 12 Hz step controls simulation only. The table uses the game's WALL FPS for the complete demo including warm-up frames after scene construction. Means use unrounded numbers. `python3 -B tools/bench.py` reads the per-launch logs and returns nonzero if a mean misses its target or the first four tiers are out of order.
+
+The first pass averaged 69.58 on High and 44.91 on Ultra. Cinematic returned 23.01 with GI grids in the planar views and 24.54 and 22.06 after removing those duplicate grids. The last Ultra launch slowed to 37.32 from 49.80 on the first launch. To reduce the cost of secondary views I then limited reflections to one bounce, adjusted the reflected mesh budget, reduced High's AO blur and widened the GI cell spacing. Low and Medium have no active planar pass or GI and retain their original three runs. High through Cinematic were measured again in alternating order for three complete runs apiece.
+
+| Preset | Run 1 | Run 2 | Run 3 | Mean FPS | Target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 111.81 | 112.93 | 112.83 | 112.52 | 110 |
+| Medium | 108.05 | 105.31 | 97.73 | 103.70 | 90 |
+| High / Balanced | 69.16 | 62.17 | 55.47 | 62.27 | 70 |
+| Ultra | 44.06 | 42.05 | 32.60 | 39.57 | 45 |
+| Cinematic | 25.20 | 23.41 | 20.37 | 22.99 | 24 |
+
+The means decrease in preset order. Low and Medium met target. High, Ultra and Cinematic missed by 7.73, 5.43 and 1.01 FPS. The summary's target check therefore exits 1. Each measured race itself exited 0 and finished first. The third run was slower than the first on all three higher tiers. These measurements cannot identify the cause. Retaining native resolution, MSAA and the lighting passes took priority over reaching the target by reducing the feature set.

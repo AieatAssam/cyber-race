@@ -29,7 +29,7 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 | ![Sprint bodywork and dished aero wheels](captures/detail-cars.png) | ![Spectators in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
 | ![Twin fans and diffuser on the player car](captures/detail-rear.png) | ![Trees on the upper gantry](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
 
-The close-ups use fixed in-game cameras. Watch for pedestrians on the bridges, queues at transit stops and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
+The close-ups use fixed in-game cameras. Look for seated fans and walkers in the stands, pedestrians on the bridges, queues at transit stops and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
 
 ## Features
 
@@ -46,9 +46,23 @@ The close-ups use fixed in-game cameras. Watch for pedestrians on the bridges, q
 | ![Undercity glazing before](captures/facade-before.png) | ![Staggered suites and reflections](captures/kinetic.png) |
 | ![Jump sky before](captures/sky-before.png) | ![Cloud lighting above the jump](captures/apex.png) |
 
+## Graphics presets
+
+Compare the same chase camera at 510 m on seed 2062. All five frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt and pools](captures/undercity.png) and the light around the rival car.
+
+| Preset | What changes |
+| --- | --- |
+| [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
+| [Medium](captures/preset-medium.png) | Native resolution, temporal filtering, bloom, rain and more traffic |
+| [High · Balanced](captures/preset-high.png) | Full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
+| [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog and additional track lights |
+| [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI, denser fog and shadows out to 480 m |
+
+High is the desktop default for a new profile. Saved graphics settings take precedence. Use `-- --auto` for adaptive quality on an unsaved profile.
+
 ## Edge quality
 
-High uses native resolution with temporal AA, SMAA and 16× anisotropic filtering. It combines a reflected camera on wet roads with sparse reflection probes. Ultra adds screen-space reflections and volumetric fog. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
+High uses native resolution with temporal AA, SMAA and 16× anisotropic filtering. It combines a reflected camera on wet roads with sparse reflection probes. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
 
 | Previous High | Current High |
 | --- | --- |
@@ -66,7 +80,7 @@ Along the route, look for the [emergency escort](captures/intercept.png), [drone
 |---|---|
 | ![Preset, upscaling and frame controls](captures/settings.png) | ![A camera follows the pack](captures/replay.png) |
 
-Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. It adds soft shadows, ambient occlusion, dense fog and a longer view. SDFGI remains a separate lighting option. HDR appears on supported displays. Driving includes steering assist, automatic braking, racing line, camera and rival level. Under Audio, the optional announcer uses a device English voice when available. Captions also work independently under Accessibility.
+Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. You can adjust SDFGI separately under Lighting. HDR appears on supported displays. Driving includes steering assist, automatic braking, racing line, camera and rival level. Under Audio, the optional announcer uses a device English voice when available. Captions also work independently under Accessibility.
 
 ## Controls
 

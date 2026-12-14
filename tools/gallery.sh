@@ -9,6 +9,16 @@ native() {
     if grep -E 'ERROR|WARNING' "$log"; then exit 1; fi
 }
 native --fixed-fps 30 -- --demo --balanced --details
+camera=""
+for preset in 0 1 2 3 4; do
+    native --fixed-fps 30 -- --demo --preset="$preset" --preset-shot --seed=2062
+    current=$(grep '^Preset camera ' "$log")
+    if [ -n "$camera" ] && [ "$camera" != "$current" ]; then
+        echo "Camera or frame changed at preset $preset"
+        exit 1
+    fi
+    camera=$current
+done
 native --fixed-fps 30 -- --cabin-shot --demo --balanced --seed=247 --capture --cockpit
 python3 -B -c 'from tools.captures import check_png; from pathlib import Path; import sys; check_png(Path("/tmp/strata-s1070.png"), int(sys.argv[1]))' "$start"
 cp /tmp/strata-s1070.png /tmp/strata-cabin.png

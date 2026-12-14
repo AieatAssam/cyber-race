@@ -5,6 +5,7 @@ var particles=[]
 @onready var city=get_parent()
 func _ready():
 	pool.screen_space_aa=1
+	pool.mesh_lod_threshold=3.
 	pool.size=Vector2i(800,450) if get_viewport().size.y>900 else Vector2i(448,252)
 	pool.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(pool)

@@ -92,6 +92,7 @@ func assemble():
 		var proxy=MultiMeshInstance3D.new()
 		proxy.multimesh=get_child(-1).multimesh
 		proxy.layers=8
+		proxy.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		proxy.custom_aabb=bounds
 		proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		proxy.visibility_range_end=305
@@ -161,6 +162,10 @@ func flush_batches():
 			mm.set_instance_custom_data(i,item[1])
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=mm
+		# Voxelize one tower shell per plot. Small props and shader-driven
+		# vehicles would otherwise leave stale radiance in the moving GI grid.
+		if not (key in ["Lobby","Subdeck","marquee","ice","amber","pink","alloy","dark","glass"] or ((key.begins_with("Bay") or key.begins_with("Icon")) and key.ends_with("2"))):
+			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		if key.begins_with("Bay") or key.begins_with("Icon") or key in ["Garden","Roof0","Roof1","Roof2","Roof3","Barrier","RailFar","Fan0","Fan1","Fan2","Farm","Orchard","Gallery","Transfer","Spire"]:
 			node.layers=16
 		if key.begins_with("Bay"):
@@ -489,7 +494,7 @@ func build(route_node):
 
 	landmarks()
 	if DisplayServer.get_name()!="headless":
-		var weather=preload("res://weather.gd").new()
+		weather=preload("res://weather.gd").new()
 		add_child(weather)
 	specials()
 	road()
@@ -522,6 +527,11 @@ func train(t,index):
 
 func _process(delta):
 	if get_tree().paused: return
+	if reflection_environment:
+		var source=get_parent().env
+		reflection_environment.fog_light_color=source.fog_light_color
+		reflection_environment.fog_density=source.fog_density
+		reflection_environment.tonemap_exposure=source.tonemap_exposure
 	transit_time+=delta*(.32+.68*get_parent().race.controls.options.get("Animation",1))
 	update_specials()
 	whale.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*2.))
@@ -773,6 +783,18 @@ func landmarks():
 		lamp.distance_fade_enabled=true
 		lamp.distance_fade_begin=125
 		lamp.distance_fade_length=35
+		# A staggered second row of lateral pools lights the outer lane.
+		var fill=OmniLight3D.new()
+		fill.transform=track.frame(s+48).translated_local(Vector3(-8,4,0))
+		fill.light_color=Color("ff386b") if s%192==50 else Color("20ccff")
+		fill.light_energy=32
+		fill.light_volumetric_fog_energy=3.
+		fill.omni_range=22
+		fill.distance_fade_enabled=true
+		fill.distance_fade_begin=75
+		fill.distance_fade_length=35
+		hero_lights.append(fill)
+		add_child(fill)
 		lamp.transform=track.frame(s).translated_local(Vector3(7,6,0))
 		add_child(lamp)
 
@@ -837,6 +859,22 @@ func flood(t,c):
 	add_child(lamp)
 
 var sentinel=Node3D.new()
+var weather
+var reflection_environment:Environment
+
+func configure_bounce(source:Environment):
+	# The two planar views supply specular radiance. Reuse direct light,
+	# probes and sky there instead of building two extra SDFGI volumes.
+	reflection_environment=null
+	if source.sdfgi_enabled or source.ssr_enabled:
+		reflection_environment=source.duplicate()
+		reflection_environment.sdfgi_enabled=false
+		# Keep a single specular bounce. Tracing the main scene again
+		# inside the two small reflection textures adds unstable feedback.
+		reflection_environment.ssr_enabled=false
+	mirror_cam.environment=reflection_environment
+	if weather: weather.mirror.environment=reflection_environment
+
 var mirror_view=SubViewport.new()
 var mirror_cam=Camera3D.new()
 var mirror_plane:Plane

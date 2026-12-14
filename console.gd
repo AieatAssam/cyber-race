@@ -480,23 +480,24 @@ func preset(p):
 	opt.Resolution=[1,5,5,5,5,1][p]
 	opt.Upscaler=0
 	opt.AA=2
-	opt.MSAA=int(compatibility or p==5)
+	opt.MSAA=[0,0,0,1,2,1][p] if forward else int(compatibility or p==5)
 	opt.Temporal=int(forward and n>=1)
 	opt.Sharpening=0
 	opt.Anisotropy=[2,3,4,4,4,2][p]
 	opt.Shadows=mini(2,n)
-	opt["Shadow range"]=[0,0,1,2,3,0][p]
+	opt["Shadow range"]=[0,0,1,3,4,0][p]
 	opt.Fog=[0,0,0,1,2,0][p] if forward else 0
-	opt.SSR=maxi(0,n-2) if forward else 0
+	opt.SSR=[0,0,2,3,4,0][p] if forward else 0
 	opt.Probes=[0,1,1,2,2,0][p]
-	opt["View range"]=[0,0,1,1,2,0][p]
+	opt["View range"]=[0,0,1,3,4,0][p]
 	opt.Traffic=mini(2,n)
 	opt.Animation=int(n>0)
 	for a in ["Detail","Bloom","Particles"]: opt[a]=int(n>0)
 	for a in ["Planar","Motion blur","Focus blur","Aberration","Refraction"]: opt[a]=int(n>=2)
 	for a in ["Shafts","Flares"]: opt[a]=int(n>=3)
-	for a in ["Soft shadows","Hero lights","Grain","SSAO"]: opt[a]=int(n==4)
-	for a in ["GI","Contact","SSIL"]: opt[a]=0
+	for a in ["SSAO","Contact"]: opt[a]=int(forward and n>=2)
+	for a in ["Soft shadows","SSIL"]: opt[a]=int(forward and n>=3)
+	for a in ["GI","Hero lights","Grain"]: opt[a]=int(forward and n==4)
 func apply():
 	var vp=get_viewport()
 	var env=game.env
@@ -520,10 +521,11 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,1 if opt.Preset<=2 else 3][opt.Shadows])
+		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,[1,1,1,3,5,1][opt.Preset]][opt.Shadows])
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)
+		env.volumetric_fog_density=.007 if opt.Fog==2 else .0035
 		env.volumetric_fog_enabled=forward and opt.Fog>0
 		if forward: RenderingServer.environment_set_volumetric_fog_volume_size(64 if opt.Fog==2 else 36,64 if opt.Fog==2 else 36)
 		env.ssr_enabled=forward and opt.SSR>0
@@ -531,8 +533,15 @@ func apply():
 		if forward: RenderingServer.environment_set_ssr_half_size(opt.SSR<3)
 		env.ssao_enabled=forward and opt.SSAO>0
 		env.ssil_enabled=forward and opt.SSIL>0
+		# Coarse world bounce complements short-range SSIL at racing speed.
+		env.sdfgi_min_cell_size=2.
+		env.sdfgi_cascades=2
+		if forward:
+			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==2 else 2,50.,300.)
+			RenderingServer.environment_set_ssil_quality(3 if opt.Preset==4 else 1,true,.5,2,50.,300.)
 		env.sdfgi_enabled=forward and opt.GI>0
 		env.glow_enabled=bool(opt.Bloom)
+		city.configure_bounce(env)
 		var i=0
 		for node in city.get_children():
 			if node.has_meta("lod"):

@@ -167,6 +167,9 @@ func stands(s):
 	for d in [-1,1]:
 		for j in 8:
 			var t=track.frame(s+j*8)
+			if j%3==0:
+				var aisle=t.translated_local(Vector3(d*14.22,1,0))
+				c.batch("Fan6",aisle,Color(.76,.29,.055,-1.32-j*.022))
 			for h in 4:
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
 				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.12,.18,8))
@@ -176,6 +179,10 @@ func stands(s):
 					if i%4==3 and sin(j+h)>.0: continue
 					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
 					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
+					if (i+j+h)%4==0:
+						pose=7
+						p.origin-=p.basis.y*.44
+						c.box("dark",p,Vector3(0,.61,0),Vector3(.55,.37,.42))
 					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase),.36+.32*sin(phase*3.),phase))
 	c.flush_batches()
 func _process(dt):
