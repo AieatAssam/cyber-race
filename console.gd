@@ -16,7 +16,7 @@ var pages={
 	"Title":["Race","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
-	"Driving":["Auto accelerate","Tilt steering","Steering assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
+	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Announcer","Master","Music","Engine","SFX","Back"],
 	"Garage":["Previous","Next","Buy / equip","Back"],
@@ -50,8 +50,12 @@ func start():
 	apply()
 func open(next):
 	page=next
+	scroll=0.
+	limit=0.
+	velocity=0.
+	pointer=-1
 	index=0
-	pad.fingers.clear()
+	pad.reset()
 	r._set_paused(page!="" and page!="Results")
 	hud.visible=page in ["","Results"]
 	if page in ["Title","Pause","Results"]: parent_page=page
@@ -68,6 +72,7 @@ func open(next):
 func preview():
 	r.player.paint=Color(r.LIVERY[r.selection])
 func back():
+	if page=="Customise layout": save(); open("Driving"); return
 	if page=="Garage":
 		r.player.paint=Color(r.LIVERY[int(r.profile.active)])
 		cam.transform=garage_view[0]
@@ -84,6 +89,7 @@ func rows():
 		return ["Retry","Bank","Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
 func save():
+	config.set_value("touch","layout",pad.custom)
 	for key in opt: config.set_value("options",key,opt[key])
 	for key in pad.keys: config.set_value("keys",key,pad.keys[key])
 	if not testing and not r._demo: config.save(SAVE)
@@ -100,7 +106,12 @@ func activate(a,d=1):
 	elif a in pages: open(a)
 	else:
 		match a:
-			"Back": back()
+			"Customise layout":
+				selected="Brake" if opt["Auto accelerate"] else "Gas"
+				open(a)
+			"Done","Back": back()
+			"Reset layout": pad.custom.clear()
+			"Smaller","Larger": pad.adjust(selected,Vector2.ZERO,.1 if a=="Larger" else -.1)
 			"Resume": open("")
 			"Race","Time Trial","Retry","Restart","Daily","New course","Start stage":
 				if a in ["Daily","New course","Start stage"]:
@@ -131,13 +142,88 @@ func stage():
 	for i in stages.size():
 		if r.profile.runs.get("13km/"+str(stages[i]),{}).get("stars",0)<2: return i
 	return stages.size()-1
+var art=preload("res://touch_art.gd").new()
+var area=Rect2(0,0,1600,900)
+var selected="Gas"
+var pointer=-1
+var origin=Vector2.ZERO
+var last=Vector2.ZERO
+var pending=[]
+var moving=false
+var scroll=0.
+var limit=0.
+var velocity=0.
+var last_time=0
+const SLIDERS=["Size","Opacity","Sensitivity","Master","Music","Engine","SFX","FOV","Shadow range","View range","Resolution"]
+func _notification(what):
+	if what in [NOTIFICATION_APPLICATION_FOCUS_OUT,NOTIFICATION_WM_WINDOW_FOCUS_OUT,NOTIFICATION_APPLICATION_PAUSED] and pad:
+		pad.reset()
+		pointer=-1
+		if page=="" and not r._demo: open("Pause")
+
+func slider(p):
+	var a=pending[1]
+	var rect=pending[0]
+	var value=roundi(clampf((p.x-rect.position.x)/rect.size.x,0,1)*(choices[a].size()-1))
+	if opt[a]!=value: activate(a,value-opt[a])
+
+func menu_input(id,pos,down,up):
+	var p=pos/k
+	if down:
+		if pointer!=-1: return
+		pointer=id
+		origin=p
+		last=p
+		last_time=Time.get_ticks_msec()
+		moving=false
+		velocity=0.
+		pending=[]
+		for h in hits:
+			if h[0].has_point(pos):
+				pending=h
+				break
+		if page=="Customise layout" and not pending:
+			var a=pad.hit(p,true)
+			if a: selected=a; moving=true
+		if pending and pending[1] in SLIDERS: slider(pos)
+	elif id==pointer:
+		if up:
+			pointer=-1
+			if pending and not moving and pending[1] not in SLIDERS and pending[0].has_point(pos):
+				Input.vibrate_handheld(14)
+				activate(pending[1],pending[2])
+			return
+		if pending and pending[1] in SLIDERS: slider(pos)
+		elif page=="Customise layout":
+			if moving: pad.adjust(selected,p-last)
+		elif limit>0 and origin.distance_to(p)>10:
+			moving=true
+			scroll=clampf(scroll+last.y-p.y,0,limit)
+			var now=Time.get_ticks_msec()
+			velocity=clampf((last.y-p.y)*1000./maxi(8,now-last_time),-1900,1900)
+			last_time=now
+		last=p
+
 func _input(e):
 	if game.warming: return
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		pad.touch=true
+		if e is InputEventScreenTouch and e.canceled:
+			pad.drive(e.index,e.position/k,false,true)
+			if pointer==e.index: pointer=-1
+			return
 		if clean and page=="Photo" and e is InputEventScreenTouch and e.pressed: clean=false; return
 		if binding!="":
 			if e is InputEventScreenTouch and e.pressed: binding=""
+			return
+		var down=e is InputEventScreenTouch and e.pressed
+		var up=e is InputEventScreenTouch and (not e.pressed or e.canceled)
+		if page=="":
+			var action=pad.drive(e.index,e.position/k,down,up)
+			if action in ["Pause","Camera"]: activate(action)
+			return
+		if page!="Photo":
+			menu_input(e.index,e.position,down,up)
 			return
 		if e is InputEventScreenTouch and not e.pressed:
 			pad.fingers.erase(e.index)
@@ -146,24 +232,23 @@ func _input(e):
 			cam.rotate_y(-e.relative.x*.004)
 			cam.rotate_object_local(Vector3.RIGHT,-e.relative.y*.004)
 			return
-		if e is InputEventScreenDrag and page not in ["","Photo"]: return
 		pad.fingers.erase(e.index)
 		for h in hits:
 			if h[0].has_point(e.position):
 				if h[1] in pad.keys or h[1] in ["Up","Down","Forward","Reverse"]:
-					if page in ["","Photo"]: pad.fingers[e.index]=h[1]
-					else: activate(h[1])
+					pad.fingers[e.index]=h[1]
 				elif e is InputEventScreenTouch: activate(h[1],h[2])
 				if e is InputEventScreenTouch: Input.vibrate_handheld(18)
 				break
 		return
-	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		for h in hits:
-			if h[0].has_point(e.position): activate(h[1],h[2]); return
-	if e is InputEventJoypadMotion and absf(e.axis_value)>.35: pad.touch=false; pad.fingers.clear()
+	if page and e is InputEventMouseButton:
+		if e.button_index==1: menu_input(-2,e.position,e.pressed,not e.pressed)
+		elif e.pressed and e.button_index in [4,5]: velocity=0.; scroll=clampf(scroll+(91 if e.button_index==5 else -91),0,limit)
+	if e is InputEventMouseMotion and pointer==-2: menu_input(-2,e.position,false,false)
+	if e is InputEventJoypadMotion and absf(e.axis_value)>.35: pad.touch=false; pad.reset()
 	if not (e is InputEventKey or e is InputEventJoypadButton) or not e.pressed or e.is_echo(): return
 	pad.touch=false
-	pad.fingers.clear()
+	pad.reset()
 	if page=="Photo" and e is InputEventJoypadButton:
 		var map={JOY_BUTTON_A:"PNG",JOY_BUTTON_X:"Hide",JOY_BUTTON_Y:"DoF",JOY_BUTTON_RIGHT_SHOULDER:"F+",JOY_BUTTON_LEFT_SHOULDER:"F−",JOY_BUTTON_DPAD_LEFT:"EV−",JOY_BUTTON_DPAD_RIGHT:"EV+"}
 		if map.has(e.button_index):
@@ -191,7 +276,10 @@ func _input(e):
 	elif page=="Results" and key in [KEY_B,KEY_Y,KEY_X,KEY_LEFT,KEY_RIGHT]: r._shop(key); opt.Difficulty=r.level-1
 	elif rows():
 		index=mini(index,rows().size()-1)
-		if key in [KEY_DOWN,KEY_UP]: index=posmod(index+(1 if key==KEY_DOWN else -1),rows().size())
+		if key in [KEY_DOWN,KEY_UP]:
+			index=posmod(index+(1 if key==KEY_DOWN else -1),rows().size())
+			scroll=clampf(index*91.-273.,0,limit)
+			velocity=0.
 		elif key in [KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_SPACE]: activate(rows()[index],-1 if key==KEY_LEFT else 1)
 		elif page=="Results" and key in [KEY_R,KEY_N,KEY_F]: return
 	get_viewport().set_input_as_handled()
@@ -201,64 +289,139 @@ var frame_ms=0.
 var inset=0.
 func text(s,x,y,px=26,color=Color.WHITE):
 	draw_string(ThemeDB.fallback_font,Vector2(x,y),str(s),HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
-func tile(a,x,y,b,h,caption="",selected=false,d=1):
+func card(target,rect,c,rad,border=Color("b6f7ff30")):
+	var style=StyleBoxFlat.new()
+	style.bg_color=c
+	style.set_corner_radius_all(rad)
+	style.corner_detail=12
+	style.set_border_width_all(1)
+	style.border_color=border
+	target.draw_style_box(style,rect)
+
+func tile(a,x,y,b,h,caption="",selected_row=false,d=1):
 	var rect=Rect2(x,y,b,h)
 	hits.append([Rect2(rect.position*k,rect.size*k),a,d])
-	var active=selected or a in pad.fingers.values()
-	draw_rect(rect,CYAN if active else Color("06152ac9"))
-	draw_rect(rect,Color(CYAN,.58),false,2)
-	draw_string(ThemeDB.fallback_font,Vector2(x,y+h*.5+9),a.to_upper() if caption=="" else caption,HORIZONTAL_ALIGNMENT_CENTER,b,25,INK if active else Color.WHITE)
+	var active=selected_row or a in pad.fingers.values()
+	card(self,rect,CYAN if active else Color("112941df"),int(h*.42))
+	draw_string(hud.body,Vector2(x,y+h*.5+9),a.to_upper() if caption=="" else caption,HORIZONTAL_ALIGNMENT_CENTER,b,24,INK if active else Color.WHITE)
+
+func symbol(a,p,c):
+	match a:
+		"Race","Resume","Start stage":
+			draw_colored_polygon([p+Vector2(-9,-15),p+Vector2(15,0),p+Vector2(-9,15)],c)
+		"Daily":
+			draw_circle(p,9,c,false,3,true)
+			for i in 8:
+				var v=Vector2.UP.rotated(i*PI/4)
+				draw_line(p+v*13,p+v*18,c,3,true)
+		"Career":
+			for i in 3:
+				var q=p+Vector2(-12+12*i,15)
+				draw_line(q,q-Vector2(0,[18,32,12][i]),c,8,true)
+		"Time Trial","Restart":
+			draw_circle(p,15,c,false,3,true)
+			draw_polyline([p+Vector2.UP*10,p,p+Vector2(8,4)],c,3,true)
+		"Settings","Driving","Display","Lighting","Audio","Accessibility","World","Surfaces","Lens","Keys":
+			for j in 3:
+				var q=p+Vector2(0,(j-1)*11)
+				draw_line(q-Vector2(16,0),q+Vector2(16,0),c,2,true)
+				draw_circle(q+Vector2(7 if j==1 else -7,0),4,c,true,-1,true)
+		"Garage":
+			draw_polyline([p+Vector2(-17,12),p+Vector2(-17,-3),p+Vector2(-10,-13),p+Vector2(10,-13),p+Vector2(17,-3),p+Vector2(17,12)],c,3,true)
+			for y in [-2,8]: draw_line(p+Vector2(-17,y),p+Vector2(17,y),c,3,true)
+		"Photo","Camera":
+			draw_polyline([p+Vector2(-18,12),p+Vector2(-18,-9),p+Vector2(0,-16),p+Vector2(18,-9),p+Vector2(18,12),p+Vector2(-18,12)],c,3,true)
+			draw_circle(p,6,c,false,3,true)
+		_:
+			var dir=-1 if a in ["Back","Previous"] else 1
+			for offset in [-7,6]:
+				var q=p+Vector2(offset,0)
+				draw_polyline([q+Vector2(-5*dir,-11),q+Vector2(5*dir,0),q+Vector2(-5*dir,11)],c,3,true)
+
 func _draw():
 	hits.clear()
-	k=size.y/900.
+	k=minf(size.y/900.,size.x/1380.)
 	w=size.x/k
+	var screen=Vector2(DisplayServer.screen_get_size())
+	area=Rect2(Vector2.ZERO,size/k)
 	var safe=DisplayServer.get_display_safe_area() if mobile else Rect2i()
-	inset=30.+(maxf(safe.position.x,DisplayServer.screen_get_size().x-safe.end.x)*w/DisplayServer.screen_get_size().x if mobile and safe.has_area() else 0.)
+	if safe.has_area():
+		area=Rect2(Vector2(safe.position)*size/k/screen,Vector2(safe.size)*size/k/screen)
+	inset=30.+maxf(area.position.x,w-area.end.x)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
-	if page=="":
+	if page in ["","Customise layout"] and (pad.touch or page or not pad.layout):
+		var dpi=DisplayServer.screen_get_dpi()*5./screen.y if mobile else 1.
+		pad.arrange(area,dpi)
+		if page:
+			draw_rect(Rect2(Vector2.ZERO,size/k),Color("03132793"))
+			var cx=area.get_center().x
+			text("DRAG TO MOVE     /     "+selected.to_upper(),cx-192,area.position.y+65,25,CYAN)
+			var y=area.position.y+94
+			tile("Smaller",cx-351,y,99,82,"−")
+			tile("Larger",cx-240,y,99,82,"+")
+			tile("Reset layout",cx-122,y,223,82)
+			tile("Done",cx+120,y,189,82,"",true)
+		if pad.touch or page: art.paint(self,page!="")
+	if page in ["","Customise layout"]:
 		if opt.Subtitles and game.district.announcement!="": text(game.district.announcement.to_upper(),w*.5-96,240,25,CYAN)
 		if opt["Frame stats"]: text("%d FPS   %.1f ms"%[Engine.get_frames_per_second(),frame_ms],inset+18,284,22)
-		if pad.touch:
-			for i in 3: tile(["Pause","Restart","Camera"][i],w*.5-242+i*164,134,154,78)
-			for i in 2:
-				tile(["Left","Right"][i],inset+i*188,528,178,164,["◀","▶"][i])
-				tile(["Brake","Gas"][i],w-inset-368+i*188,528,178,164)
-			for i in 3: tile(["Hop","Drift","Boost"][i],w-inset-452+i*154,418,144,98)
 		return
 	if page=="Results":
 		index=mini(index,rows().size()-1)
 		for i in rows().size():
 			var a=rows()[i]
-			tile(a,w*.5-510+i%4*257,638+104*floori(i/4.),246,94,"Raise level" if a=="Raise" else "",i==index)
+			tile(a,w*.5-510+i%4*257,size.y/k*.5+188+96*floori(i/4.),246,83,"Raise level" if a=="Raise" else "",i==index)
 		return
 	if page in ["Photo","Replay"]:
 		camera_ui()
 		return
-	draw_rect(Rect2(0,0,w,900),Color("01061560"))
-	var x=inset+38
-	draw_rect(Rect2(x-32,0,706,900),INK)
-	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x,45,535,78),false)
+	draw_rect(Rect2(Vector2.ZERO,size/k),Color("01061540"))
+	var x=inset+39
+	var y0=area.get_center().y-416
+	var b=636 if page in ["Title","Garage","Pause","Career"] else 780
+	var step=91.
+	var list=rows()
+	limit=maxf(0,list.size()*step-637)
+	card(self,Rect2(x-28,y0,b+56,832 if limit>0 else (654 if page=="Garage" else 190+step*list.size())),Color("051329dc"),42)
+	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
 	var title={"Title":"CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %d CR   /   %d CR BANKED"%[r.cosmetic,r.price,r.credits]}.get(page,page.to_upper())
-	text("PRESS A KEY" if binding else title,x,176,25,CYAN)
-	var columns=pad.touch and rows().size()>7 and w>1470
-	if columns: draw_rect(Rect2(x+674,0,692,900),INK)
-	var step=111. if columns else minf(92,686./rows().size())
-	for i in rows().size():
-		var a=rows()[i]
-		if columns and i==5: x+=700
-		var y=198+(i%5 if columns else i)*step
+	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
+	if limit:
+		tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
+		card(self,Rect2(x+b+10,y0+177+scroll/limit*478,4,124),CYAN,2)
+	for i in list.size():
+		var a=list[i]
+		var y=y0+167+i*step-scroll
+		if y<y0+156 or y>y0+748: continue
+		var active=i==index
+		var c=INK if active else Color.WHITE
+		var rect=Rect2(x,y,b,80)
+		if active: card(self,rect,CYAN,29)
+		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
+		symbol(a,Vector2(x+43,y+40),INK if active else CYAN)
+		var caption=a
+		if a=="Buy / equip":
+			caption="Equipped" if r.equipped else ("Equip" if not r.price else ("Buy" if r.price<=r.credits else "Need %d CR"%(r.price-r.credits)))
+		draw_string(hud.body,Vector2(x+84,y+50),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
 		if a in choices or a in pad.keys:
 			var value=str(choices[a][opt[a]]) if a in choices else OS.get_keycode_string(pad.keys[a])
-			tile(a,x,y,394,step-6,a,i==index,-1)
-			tile(a,x+400,y,244,step-6,value+"%" if a in ["Resolution","Music","SFX","Engine","Master"] else value,false)
-		else:
-			var caption=""
-			if a=="Buy / equip":
-				caption="EQUIPPED" if r.equipped else ("EQUIP" if not r.price else ("BUY" if r.price<=r.credits else "NEED %d CR"%(r.price-r.credits)))
-			tile(a,x,y,644,step-6,caption,i==index)
+			if a in ["Resolution","Music","SFX","Engine","Master","Size","Opacity","Sensitivity"]: value+="%"
+			draw_string(hud.body,Vector2(x+b-215,y+49),value,HORIZONTAL_ALIGNMENT_RIGHT,176,25,c)
+			if a in SLIDERS:
+				var start=Vector2(x+327,y+40)
+				draw_line(start,start+Vector2(270,0),Color(c,.33),6,true)
+				var end=start+Vector2(270.*opt[a]/(choices[a].size()-1),0)
+				draw_line(start,end,c,6,true)
+				draw_circle(end,13,c,true,-1,true)
+				hits.append([Rect2(start.x*k,y*k,270*k,80*k),a,1])
+				continue
+			hits.append([Rect2(x*k,y*k,b*.5*k,80*k),a,-1])
+		elif a not in ["Back","Previous"]:
+			draw_polyline([Vector2(x+b-49,y+30),Vector2(x+b-39,y+40),Vector2(x+b-49,y+50)],Color(c,.6),3,true)
+		hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 	if page=="Garage":
-		draw_rect(Rect2(x,608,644,34),Color(r.LIVERY[r.selection]))
-		draw_rect(Rect2(x,658,644,8),Color(r.TRAIL[r.selection]))
+		card(self,Rect2(x,y0+570,b,34),Color(r.LIVERY[r.selection]),17)
+		card(self,Rect2(x,y0+620,b,8),Color(r.TRAIL[r.selection]),4)
 var cam
 var exposure=1.
 var focus=0.
@@ -274,16 +437,25 @@ func setup():
 	if DisplayServer.window_is_hdr_output_supported(): pages.Display.insert(7,"HDR")
 	choices={"Preset":["Low","Medium","High","Ultra","Cinematic","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","MSAA 2x","TAA"] if forward else ["Off","FXAA","MSAA 2x"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
 	for a in ["Master","Engine","SFX","Music"]: choices[a]=[0,10,20,30,40,50,60,70,80,90,100]
+	choices.Steering=["Floating","Paddles","Tilt"]
+	choices.Size=range(75,126,5)
+	choices.Opacity=range(30,101,5)
+	choices.Sensitivity=range(50,151,10)
 	for section in ["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio"]:
 		for a in pages[section]:
-			if a=="Back": continue
+			if a in ["Back","Customise layout"]: continue
 			if not a in choices: choices[a]=["Off","On"]
 			opt[a]=0
 	for a in ["Master","Music","Engine","SFX"]: opt[a]=10
+	opt.Size=5
+	opt.Opacity=12
+	opt.Sensitivity=5
 	opt.FOV=2
 	opt.VSync=1
 	preset(5 if mobile or not forward else [0,2,3][game.tier])
 	if not r._demo and not testing and config.load(SAVE)==OK:
+		pad.custom=config.get_value("touch","layout",{})
+		if config.get_value("options","Tilt steering",0): opt.Steering=2
 		for a in opt: opt[a]=clampi(config.get_value("options",a,opt[a]),0,choices[a].size()-1)
 		for a in pad.keys: pad.keys[a]=config.get_value("keys",a,pad.keys[a])
 		game.auto_quality=false
@@ -410,6 +582,13 @@ func camera_ui():
 		for i in 4: tile(["Left","Right","Forward","Reverse"][i],inset+172*i,740,164,110)
 		for i in 2: tile(["Up","Down"][i],w-inset-344+172*i,740,164,110)
 func _process(dt):
+	pad.tick(dt)
+	if pointer==-1:
+		scroll=clampf(scroll+velocity*dt,0,limit)
+		velocity*=exp(-8.*dt)
+		if absf(velocity)<40.:
+			velocity=0.
+			scroll=move_toward(scroll,roundf(scroll/91.)*91.,dt*450.)
 	frame_ms=lerpf(frame_ms,dt*1000.,.08)
 	if game.warming: return
 	if page=="Results" and not r.finished: open("")
@@ -450,7 +629,7 @@ func _process(dt):
 		if frame==26:
 			assert(page=="Results")
 			game.snapshot("res://captures/results.png")
-		if frame==28: tap(Vector2(w*.5+385,680),1)
+		if frame==28: click(Vector2(w*.5+385,680),1)
 		if frame==30: tap(Vector2.ZERO,1,false)
 		if frame==64:
 			assert(page=="Replay" and r.distance>0 and r.distance<13000)
@@ -459,10 +638,10 @@ func _process(dt):
 			back()
 			assert(page=="Results")
 			r.offer=true
-		if frame==69: tap(Vector2(w*.5+385,795),1)
+		if frame==69: click(Vector2(w*.5+385,795),1)
 		if frame==72:
 			assert(not r.offer and r.level==2)
-			tap(Vector2(w*.5-120,682),2)
+			click(Vector2(w*.5-120,682),2)
 		if frame==74:
 			assert(r.earned==0)
 			playback_test=false
@@ -474,54 +653,138 @@ func tap(pos,id,down=true):
 	e.index=id
 	e.pressed=down
 	Input.parse_input_event(e)
+func click(p,id):
+	tap(p,id)
+	tap(p,id,false)
+func drag(p,id):
+	var e=InputEventScreenDrag.new()
+	e.position=get_viewport().get_final_transform()*(p*k)
+	e.index=id
+	Input.parse_input_event(e)
 func test_ui():
 	frame+=1
+	var start=Vector2(240,677)
 	match frame:
-		30: game.snapshot("res://captures/title.png")
-		32: tap(Vector2(300,690),0)
-		36: tap(Vector2(300,348),0)
+		30:
+			if forward: game.snapshot("res://captures/title.png")
+		32: click(Vector2(300,690),0)
+		36: click(Vector2(300,335),0)
 		42:
 			assert(page=="Display")
-			game.snapshot("res://captures/settings.png")
-		45: open("Title"); activate("Race")
-		50: tap(Vector2(100,600),1); tap(Vector2(w-90,600),2)
-		56:
-			assert(pad.steer()<-.9 and pad.gas()>.9)
-			game.snapshot("res://captures/touch.png")
+			if forward: game.snapshot("res://captures/settings.png")
+		45: open("Title"); activate("Race"); pad.touch=true
+		50: tap(start,1); tap(pad.center("Gas"),2)
+		52: drag(start+Vector2(5,0),1)
+		54:
+			assert(is_zero_approx(pad.steer()))
+			drag(start-Vector2(72,0),1)
+		62:
+			assert(pad.steer()<-.4 and pad.steer()>-.7 and pad.gas()>.9)
+			game.snapshot("res://captures/touch.png" if forward else "res://captures/mobile.png")
+			drag(pad.center("Brake"),2)
+			drag(start-Vector2(170,0),1)
+		64:
+			assert(pad.brake() and not pad.gas() and pad.steer()==-1.)
+			drag(Vector2(w*.5,500),2)
+		66:
+			assert(not pad.brake() and pad.steer()==-1.)
 			tap(Vector2.ZERO,1,false); tap(Vector2.ZERO,2,false)
-		60: open("Pause"); activate("Photo")
-		66: game.snapshot("res://captures/photo.png")
-		69:
+		80:
+			assert(pad.wheel_id==-1 and absf(pad.steer())<1.)
+			pad.tick(.18)
+			assert(is_zero_approx(pad.steer()))
+			opt.Steering=1
+		84:
+			if forward: game.snapshot("res://captures/paddles.png")
+			opt.Steering=2
+			opt["Auto accelerate"]=1
+		88:
+			if forward: game.snapshot("res://captures/tilt.png")
+			assert(not "Gas" in pad.layout)
+			opt.Steering=0
+			opt["Auto accelerate"]=0
+			opt["Left handed"]=1
+		91:
+			assert(pad.center("Gas").x<w/3 and pad.center("Wheel").x>w*.67)
+			opt["Left handed"]=0
+			open("Pause")
+			activate("Customise layout")
+		95:
+			if forward: game.snapshot("res://captures/layout.png")
+			tap(pad.center("Gas"),1)
+		97: drag(pad.center("Gas")-Vector2(32,0),1)
+		99:
+			tap(Vector2.ZERO,1,false)
+			assert(pad.custom.Gas.x<0)
+			activate("Larger")
+			save()
+			var file="user://layout-test.cfg"
+			assert(config.save(file)==OK)
+			var check=ConfigFile.new()
+			assert(check.load(file)==OK and check.get_value("touch","layout")==pad.custom)
+			DirAccess.remove_absolute(file)
+			pad.custom.clear()
+			open("Pause")
+			activate("Photo")
+		105:
+			if forward: game.snapshot("res://captures/photo.png")
 			back()
 			open("Title")
 			activate("Time Trial")
 			assert(r.trial and not r.opponents[0].visible)
-		70:
 			open("Pause")
 			activate("Settings")
 			activate("Driving")
-		73: tap(Vector2(550,248),0)
-		75:
+		107:
+			if forward: game.snapshot("res://captures/driving.png")
+		108: click(Vector2(550,248),0)
+		111:
 			assert(opt["Auto accelerate"]==1)
-			tap(Vector2.ZERO,0,false)
 			open("Title")
 			activate("Garage")
-		78: tap(Vector2(310,340),0)
-		81:
+		114: click(Vector2(310,340),0)
+		119:
 			assert(page=="Garage" and r.selection==2)
-			game.snapshot("res://captures/garage.png")
+			if forward: game.snapshot("res://captures/garage.png")
 			back()
 			open("Pause")
-		84: tap(Vector2(300,242),1)
-		87:
+		121:
+			if forward: game.snapshot("res://captures/pause.png")
+		122: click(Vector2(300,242),1)
+		125:
 			assert(page=="")
-			tap(Vector2.ZERO,1,false)
 			var event=InputEventJoypadButton.new()
 			event.button_index=JOY_BUTTON_START
 			event.pressed=true
 			Input.parse_input_event(event)
-		90:
+		128:
 			assert(not pad.touch and page=="Pause")
+			open("Driving")
+		131: tap(Vector2(410,608),4)
+		133: drag(Vector2(664,608),4)
+		135:
+			tap(Vector2.ZERO,4,false)
+			assert(opt.Size==10)
+			open("")
+			pad.touch=true
+		138:
+			tap(pad.center("Brake"),3)
+		141:
+			assert(pad.brake())
+			_notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+			assert(not pad.brake() and pad.fingers.is_empty())
+			for viewport in [Rect2(65,12,1810,852),Rect2(0,0,1380,1035),Rect2(0,0,1600,900)]:
+				for mode in 3:
+					opt.Steering=mode
+					for mirror in 2:
+						opt["Left handed"]=mirror
+						pad.arrange(viewport,1.)
+						for a in pad.layout:
+							var center=pad.center(a)
+							var rad=pad.layout[a].z
+							assert(viewport.grow(-rad+.01).has_point(center))
+							if a not in ["Camera","Pause"]: assert(center.y-rad>=viewport.position.y+254.)
+			print("Touch checks complete")
 			set_process(false)
 			await r.sound.shutdown()
 			get_tree().quit()

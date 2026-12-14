@@ -60,10 +60,12 @@ func _draw():
 	var k := minf(size.x/1600.,size.y/900.)
 	width = size.x/k
 	height = size.y/k
-	if race.controls.touch and race.get_parent().console:
-		var edge=maxf(0.,race.get_parent().console.inset-30.)
-		width-=edge*2
-		draw_set_transform(Vector2(edge*k,0),0,Vector2.ONE*k)
+	if (race.controls.touch or race.finished) and race.get_parent().console:
+		var ui=race.get_parent().console
+		k=ui.k
+		width=ui.area.size.x
+		height=ui.area.size.y
+		draw_set_transform(ui.area.position*k,0,Vector2.ONE*k)
 	else: draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
 	if race.paused:
 		return
@@ -75,7 +77,7 @@ func _draw():
 		telemetry()
 		progress()
 		if race.bonnet: windscreen(k)
-		else: radar()
+		elif not race.controls.touch: radar()
 		power()
 		if race.countdown > 0 or race.elapsed < .48: grid()
 		elif race.launch_hint != "":
@@ -87,6 +89,18 @@ func logo(x:float,y:float):
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x,y-26,224,32),false)
 
 func telemetry():
+	if race.controls.touch:
+		var ui=race.get_parent().console
+		for x0 in [144,width-378]:
+			ui.card(self,Rect2(x0,29,234,120),Color("03112493"),31,Color.TRANSPARENT)
+		label("%02d" % race.place,158,96,65,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
+		label("TRIAL" if race.trial else "/ 06",253,94,22)
+		label(clock(race.elapsed),161,133,24)
+		label("%03d" % roundi(race.speed*3.6),width-155,96,69,ICE if race.boosting else WHITE,RIGHT,true)
+		label("KM/H",width-298,94,17,SOFT,RIGHT)
+		label("%.2f KM   /   %03d%%" % [(race.track.length_m-race.distance)/1000.,race.boost*100],width-156,133,20,ICE,RIGHT)
+		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,181,23,VOLT,RIGHT,true)
+		return
 	logo(48,57)
 	label("%02d" % race.place,44,135,72,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
 	label("TIME TRIAL" if race.trial else "/ 06",150,134,23,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -176,6 +190,7 @@ func windscreen(k:float):
 		label("DRAFT   %02d%%" % roundi(100.*minf(1.,race.draft_time)),width*.5,height*.745,16,VOLT,CENTER)
 
 func power():
+	if race.controls.touch: return
 	var x := width-50
 	var y := height-47
 	var tint := ICE if race.boosting else VOLT
@@ -222,7 +237,7 @@ func results():
 	draw_rect(Rect2(0,0,width,height),Color(BLACK,.60))
 	var x := width*.5-500
 	var y := height*.5-280
-	draw_rect(Rect2(x-40,y-44,1080,625),Color(BLACK,.88))
+	race.get_parent().console.card(self,Rect2(x-40,y-44,1080,747),Color(BLACK,.86),34)
 	logo(x,y)
 	var course := "DAILY" if daily else "SPRINT"
 	label("%s    /    %d      ·      RIVALS   %02d" % [course,race.track.course_seed,race.level],x+1000,y,18,SOFT,RIGHT)

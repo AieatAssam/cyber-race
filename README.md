@@ -23,7 +23,7 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 
 ## On the grid
 
-Choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. **Career** opens the first of five courses where you still need two stars. The **Garage** lets you preview, buy and equip liveries. After a race, bank your heat, retry or watch the replay.
+From the [title screen](captures/title.png), choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. **Career** opens the first of five courses where you still need two stars. The [Garage](captures/garage.png) lets you preview, buy and equip liveries. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
 
 Along the route, look for the [emergency escort](captures/intercept.png), [drone formation](captures/strata-fleet.png), [storm](captures/storm.png), [freight crane](captures/freight.png), [holographic flock](captures/aviary.png), [arena](captures/arena.png), [airship](captures/aurora.png), [jump express](captures/express.png) and [fireworks](captures/fireworks.png).
 
@@ -54,9 +54,23 @@ Remap driving keys under **Settings → Keys**. The arrow keys remain available.
 
 ### Touch
 
-Turn the phone sideways. Tap a menu item to select it. In settings, tap the option name to step back or the value to advance. Use the left thumb for steering and the right for gas and brake. Hold multiple pads together to drift, boost or hop while steering. Pause, restart and camera sit above the road. Keyboard or controller input hides the pads. **Settings → Driving** includes auto-accelerate and tilt steering where an accelerometer is available.
+In landscape, touch the left third and drag sideways to steer. The farther you drag, the harder you turn. Lift to recentre. Hold the tall pedal for gas and slide onto the wide pedal to brake. Sliding off releases the pedal.
 
-![Two pressed controls on the starting grid](captures/touch.png)
+![Floating steering wheel and accelerator held at the starting grid](captures/touch.png)
+
+- **Boost** with the lightning bolt. The ring shows stored charge and pulses when a segment is full.
+- **Drift** by holding the skidding car while turning. Release to spend the blue, orange or pink charge on a mini-turbo. The double chevron hops.
+- **Pause** in the top left to [restart or open settings](captures/pause.png). Tap the camera in the opposite corner to switch views. Keyboard and controller input hide the touch controls.
+
+Under **Settings → Driving**, choose floating steering, fixed paddles or tilt. Sensitivity adjusts the accelerometer response. Auto accelerate replaces the gas pedal with a larger brake. Left handed swaps sides. Swipe up for more options, drag sliders to change values, or tap either half of a choice to step back or forward.
+
+**Customise layout** lets you drag the controls for your current steering and pedal settings. Tap a control and use **−** or **+** to resize it. Moving the floating wheel adds a steering target at that location. The original steering third stays active. Tap **Done** to save locally.
+
+| Fixed paddles | Tilt with auto acceleration |
+|---|---|
+| ![Round steering arrows](captures/paddles.png) | ![Horizon indicator and enlarged brake](captures/tilt.png) |
+| **Driving settings** | **Customise layout** |
+| ![Steering, handedness and sliders](captures/driving.png) | ![Accelerator selected for resizing](captures/layout.png) |
 
 ### Photo mode
 

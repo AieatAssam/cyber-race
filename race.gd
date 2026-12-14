@@ -489,6 +489,7 @@ func _bank_skills():
 	multiplier = 1
 
 func _rumble(strength,duration):
+	if controls.touch and not _demo and strength>=.55: Input.vibrate_handheld(roundi(90*strength))
 	if not _demo and not Input.get_connected_joypads().is_empty():
 		Input.start_joy_vibration(0,strength,strength*.72,duration)
 

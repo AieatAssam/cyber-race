@@ -155,3 +155,43 @@ The final UI smoke test passed with the garage car fully framed, the affordabili
 ## Standing rule: README screenshots
 
 README.md embeds images from captures/ and brand/. After any visual rework, re-run the capture process (tools/captures.py after the two capture runs) so every embedded image shows the current build, keep the filenames README uses, and add or swap images when a pass adds or removes a set-piece or screen. Screenshots must come from the native Forward+ build. CI fails if README references a missing image.
+
+## Fifth pass · Android touch and shared menus
+
+The fifth pass supersedes the earlier button layout and two-column settings notes. Start in **Settings → Driving**. The default is a floating wheel in the left third. Drag horizontally through a 7.5% radius dead zone, with full lock at 89.5%. Release returns from full lock in about 167 ms. The wheel graphic stays inside the safe area and below telemetry even when the input starts closer to an edge. The original contact point remains the steering origin. The editor's wheel position is an additional activation target. Switch steering mode or auto acceleration before editing to expose the corresponding controls.
+
+- `controls.gd` combines device inputs and owns contact IDs, slide transfers, release, safe bounds, custom positions and press timers. Mirroring swaps the clusters and preserves the direction of the two paddles. Layout offsets use scaled canvas units, with a separate radius multiplier for each control. The top buttons are constrained to their corners. Settings and layout share `user://display.cfg`. Existing tilt users migrate to the new selector.
+- `touch_art.gd` paints the vector icons, charge rings, wheel and horizon in local radius units. The boost ring follows segment count. Drift arcs use the simulation thresholds of 0.9, 1.9 and 3 seconds. At speed the controls dim between three and four seconds after the last contact. The Android preset already permits vibration. `race.gd` sends the stronger pulses through its rumble events.
+- `console.gd` routes input, saves settings, runs the layout editor and draws the shared menu cards. Swipe vertically, use a mouse wheel or navigate with the D-pad. Long lists have a fixed Back target. `hud.gd` uses compact telemetry in touch mode. The desktop lower instruments and radar are omitted on touch to free the thumb zones.
+
+### Capture and review
+
+Use the earlier two gallery runs and collector for the race frames. These commands regenerate the additional screens on a native 1280×720 window. The Mobile run writes only mobile.png. Look for **Touch checks complete** and scan logs for assertions, since a Godot debug assertion alone can leave process status zero.
+
+```sh
+godot --fixed-fps 60 -- --balanced --ui-test
+godot --rendering-method mobile --fixed-fps 60 -- --balanced --preset=5 --ui-test
+godot --fixed-fps 10 -- --demo --balanced --playback-test
+sh tools/verify_desktop.sh
+```
+
+1. The first capture exposed disconnected garage swatches and a weak wheel position cue. Extended the card, added tick marks and a lime steering indicator. Changed the recentring test to exercise a known time interval after checking release.
+2. The second captures showed repeated menu glyphs and the risk of clipping near the screen edges. Added distinct calendar-day, career and garage symbols, constrained the wheel graphic, capped cluster scale by usable space and kept the arrows ordered under mirroring.
+3. The Mobile renderer's bright horizontal lights competed with the timer. Added dark translucent telemetry backing, a persistent Back button on scrolling menus and separate output paths so the Mobile test cannot overwrite Forward+ menu shots.
+4. Reviewed the resulting [Forward+](captures/touch.png), [Mobile](captures/mobile.png) and [settings](captures/settings.png) captures. The road remains clear between the two clusters. All 56 PNGs in captures are 1280×720 and all README image references resolve.
+
+Reference checks used the [GRID Autosport control descriptions](https://www.feralinteractive.com/en/faqs/gridautosport/1.6/android/) and [Asphalt input overview](https://www.gameloft.com/blog/players/asphalt-9-legends-in-one-minute). The visual review used STRATA captures. Image search was rate-limited and the browser host was unavailable, so direct comparison with competitor screenshots remains outstanding.
+
+### Verification and limits
+
+Godot 4.8 stable, macOS Metal. Forward+ and Mobile emulation passed dead zone, partial and full steering, simultaneous throttle, pedal transfer, slide-off, release, mirrored placement, auto acceleration layout, config round-trip, slider, focus and controller takeover checks. Additional geometry checks use three synthetic safe areas at maximum size. Replay, results, raise and bank passed. Balanced fixed-step desktop runs all exited 0 without logged errors or warnings.
+
+| Seed | Place | Seconds |
+| --- | --- | --- |
+| 2062 | 1 | 82.486 |
+| 101 | 1 | 81.680 |
+| 1551 | 1 | 82.099 |
+| 819 | 1 | 81.845 |
+| 247 | 1 | 81.904 |
+
+A clean temporary project copy without the import cache passed the CI headless import and fixed-60 demo commands on macOS. Linux execution remains unverified locally. No Linux Godot image was installed and the brief prohibits downloads. The Mobile preview is on Apple M5. Android hardware testing is still needed for accelerometer orientation, haptics, thumb reach, cutouts and actual frame pacing. The editor permits deliberately stacking controls. Reset layout restores all positions and per-control sizes.
