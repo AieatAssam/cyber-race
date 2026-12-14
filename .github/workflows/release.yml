@@ -48,6 +48,17 @@ jobs:
           (cd build/linux && zip -qr ../../dist/strata-2062-linux.zip .)
           cp build/strata-2062-macos.zip dist/
           (cd build/web && zip -qr ../../dist/strata-2062-web.zip .)
+      - name: Export Android (debug-signed APK, best effort)
+        continue-on-error: true
+        run: |
+          keytool -genkeypair -keystore "$HOME/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          mkdir -p ~/.config/godot
+          for v in 4 4.8; do
+            printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME_17_X64" "$HOME/debug.keystore" > ~/.config/godot/editor_settings-$v.tres
+          done
+          godot --headless --audio-driver Dummy --export-debug Android
+          test -f build/strata-2062-android.apk
+          cp build/strata-2062-android.apk dist/
       - uses: actions/upload-artifact@v4
         with:
           name: builds
@@ -59,7 +70,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --title "${GITHUB_REF_NAME}" --generate-notes
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes
 
   pages:
     needs: export

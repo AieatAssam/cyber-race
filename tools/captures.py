@@ -10,10 +10,10 @@ shots = {
     "atrium": 2220, "kinetic": 2780, "mirror": 3120, "guardian": 3550,
     "weather": 4270, "maglev": 4630, "aeroport": 5040, "amber-tunnel": 5410,
     "rotors": 6150, "farms": 6570, "vertiport": 7300, "wall-entry": 7690,
-    "wall": 8030, "skybridge": 8580, "skyline": 8860, "glass": 9180,
-    "orbital": 9580, "launch": 9610, "habitat": 10185, "upper-tunnel": 10630,
+    "wall": 7910, "skybridge": 8580, "skyline": 8860, "glass": 9180,
+    "orbital": 9690, "launch": 9650, "habitat": 10185, "upper-tunnel": 10630,
     "approach": 11070, "jump": 11230, "apex": 11270, "landing": 11310,
-    "elevator": 11860, "climbers": 12010, "drones": 12460, "finish": 12890,
+    "elevator": 11860, "climbers": 11980, "drones": 12460, "finish": 12890,
 }
 
 

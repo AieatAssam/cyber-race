@@ -52,7 +52,7 @@ godot --headless --import
 godot --headless --script tools/clearance.gd
 ```
 
-- `tools/kits.py` exports `kits.glb` in metres. It contains five eight-storey bay families, six landmark profiles, lobbies, transfer floors, crowns, gardens, galleries, farms, bridges, piers and transport parts, track furniture, mirror panels, habitat, lift base, reactor, holograms, cabin and steering yoke. Run just this generator and the import step to rebuild the environment.
+- `tools/kits.py` exports `kits.glb` in metres. Its 63 meshes include five eight-storey bay families, six landmark profiles, lobbies, transfer floors, crowns, gardens, galleries, farms, bridges, piers and transport parts, track furniture, mirror panels, habitat, lift base, reactor, holograms, cabin and steering yoke. Run just this generator and the import step to rebuild the environment.
 - `tools/car.py` exports `car.glb`, `Sprint.glb` and `Endurance.glb`. Run just this generator and import for vehicle changes. Keep the four supplied import presets. The meshes use procedural shading and do not require generated UV tangents.
 - `city.gd` assigns materials by Blender slot name at load time. Glass uses world-space room projections, view-dependent reflections and projected blinds. Metal, carbon, weathering and vegetation are shader detail. No external image maps or baked lightmaps. Inspect the shaders in the game, since a standalone GLB viewer shows placeholder materials for the environment.
 - Bay and icon meshes have L0, L1 and L2 suffixes. MultiMeshes group modules in 192 m spatial cells with shared bounds, switching at 161 and 340 m. The far skyline uses simplified landmark profiles out to 1320 m. Closed hulls cast shadows for modular towers. Visual kits add no physics bodies. The track retains its own collision.
@@ -76,9 +76,9 @@ The collector checks the PNG headers and dimensions before replacing the gallery
 | 1 | In the accelerated capture run, 46.2 wall FPS left too little margin. The upper skyline crowded the jump and elevator. Simplified distant glazing and roof visibility and lowered buildings around the jump. |
 | 2 | Cockpit captures exposed truncated pillars and seams across the dash. Extended the frame, built a continuous dash loft, added paddles, vents and yoke markings, and improved fill on carbon surfaces. |
 | 3 | The farms still looked like stacked slabs. Added hydroponic decks, recessed atrium galleries, transfer floors, cantilever pods and pyramid terraces. Replaced detailed tower shadows with hulls and synchronized the three LOD bounds. |
-| 4 | Balanced averaged 118.59 FPS. The guideway overwhelmed the train at 4630 m. Lowered and dimmed the guideway, lit the cabins, shaded the foliage and added articulated beacons, landing pads and a turning guardian morph. |
+| 4 | Balanced averaged 118.59 FPS. The guideway overwhelmed the train at 4630 m. Lowered and dimmed the guideway, lit the cabins, shaded the foliage and added modelled beacons, landing pads and a turning guardian morph. |
 | 5 | Balanced averaged 119.12 FPS. The first pad intruded on the train envelope and overhead routes ended abruptly in the drone shot. Raised the pad to 13 m, shifted it outward and added tapered piers with flared saddles. |
-| 6 | Rebuilt and imported the library. The updated five-seed clearance check passed. Repeating the driving and image checks on this build. |
+| 6 | Verified the platform clears the train in the 4590 m view and checked the bridge supports in the upper city. Refreshed all 34 frames after the five-seed clearance scan passed. |
 
 ## Photographic limits
 
@@ -88,8 +88,20 @@ The collector checks the PNG headers and dimensions before replacing the gallery
 - The clearance script samples the driving corridor every two metres, covering 20 m of width from 0.38 to 2.62 m above the surface or assisted flight path. It uses imported LOD0 bounds and separate support proxies for open gantries, masts and the reactor. It excludes moving traffic and does not test every pair of off-road props.
 - Grid warm-up cannot guarantee the same frame times with cold driver caches or manual Q changes. Physics uses track-relative adhesion and an assisted jump. Physical controller rumble and input latency remain unmeasured.
 
-## Final tests in progress
+## Final verification on Apple M5
 
-The current run writes /tmp/final{101,1551,819,247}, /tmp/round6 and /tmp/auto6. After the Balanced run finishes, review and collect its frames, then record the final results here.
+Godot 4.8 stable, Forward+ Metal 4.0, 1280×720 window. All five seeds finished first. The default seed ran at real speed. The other four used `godot --path . --fixed-fps 10 -- --demo --verify --balanced --seed=101` with the seed changed for each test. Seed 247 also used `--capture --cockpit`. Accelerated runs are excluded from the FPS measurement.
 
-Final Metal checks on the sixth build passed seeds 101, 1551, 819 and 247 with first-place finishes and exit code 0. Grid times ranged from 899 to 944 ms. Reviewed the 4590 m frame and confirmed separation between the train and the raised platform.
+| Seed | Race time | Place | Balanced grid ready | Exit |
+| --- | ---: | ---: | ---: | ---: |
+| 2062 | 82.486 s | 1 | 941 ms | 0 |
+| 101 | 81.680 s | 1 | 912 ms | 0 |
+| 1551 | 82.099 s | 1 | 899 ms | 0 |
+| 819 | 81.845 s | 1 | 926 ms | 0 |
+| 247 | 81.904 s | 1 | 944 ms | 0 |
+
+- Balanced with `--capture --audio-meter` averaged **119.07 FPS**. Racing frame intervals measured 10.04 ms at p99 and 14.46 ms maximum. Wall FPS starts at the first process frame and includes image readbacks. Grid time starts with the main scene and includes city generation and the rendering warm-up. Engine bootstrap and offline asset generation/import are outside that timer.
+- Stereo peaks in dBFS were Master −1.00, Engine −2.07, SFX −3.18 and Music −6.43. These are digital measurements.
+- `godot --headless --script tools/clearance.gd` reported zero corridor hits on all five seeds. All 34 gallery links resolve to distinct 1280×720 PNGs. The cockpit uses seed 247, all others use 2062.
+- `godot --path . -- --demo --verify` selected Ultra behind the cover, reached the grid in **1.566 s**, finished first in 82.486 s and exited 0. It averaged **117.65 FPS** with a 10.16 ms p99 and a 25.55 ms maximum racing interval. The previous 60 ms spike did not recur. The tier stayed at Ultra through the race, so a mid-race downgrade under heavy load remains unmeasured.
+- No warnings, script errors or shader errors appeared in the six final Metal verification logs. These timings describe this machine and cache state.
