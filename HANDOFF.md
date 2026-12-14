@@ -3,6 +3,44 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Resume here (state at 14 Dec 2026, commit 6c4139c)
+
+Written for whichever agent picks this up next (Gemini, Codex or other). Read this section first; later sections are the history of each pass, newest last.
+
+**Workflow**
+- The open task list is BRIEF10.md. Earlier BRIEF*.md files are done and kept for context only.
+- Constraints: Godot 4.8 only, fully procedural, no downloaded assets, no web target. Models come from `blender -b --factory-startup --python tools/kits.py` (and `tools/car.py`), audio from `tools/audio.py`. Keep export preset names and paths in export_presets.cfg.
+- Work in capture–review–improve rounds: change, regenerate captures, look at them at 100% and 300%, fix what is weak.
+- Standing rule: README screenshots come from the native 1080p build and must be regenerated whenever visuals change (see "Standing rule: README screenshots"). Every image README.md references must exist.
+- Git: repo is github.com/AieatAssam/cyber-race, branch main. CI (.github/workflows/ci.yml) runs a Linux headless import and demo; release.yml exports Windows, Linux, macOS and Android on `v*` tags. Commit only when the user asks.
+
+**Checks that must pass before calling a pass done**
+- `godot --path . -- --demo --verify --balanced --seed=N` prints `FINISH … position 1` and exits 0 for seeds 1, 7, 99, 2062 and one more.
+- `godot --headless --audio-driver Dummy --fixed-fps 60 -- --demo --verify` exits 0.
+- `sh tools/bench.sh && python3 tools/bench.py` — three 1080p runs per preset; presets must stay ordered Low > Medium > High > Ultra.
+- `sh tools/gallery.sh` regenerates captures/, including captures/preset-*.png.
+
+**Measured on Apple M5, 1080p, 14 Dec (three-run means)**
+Low 138 (noisy: 64–240), Medium 108, High/Balanced 69 (target 70 — just short), Ultra 49 (target 45), Cinematic 27 (target 24).
+
+**Done in BRIEF10 so far**
+- Preset ladder restored in console.gd: SSAO and contact shadows from High up; soft shadows, SSIL and MSAA 2× on Ultra; SDFGI, hero lights, grain and MSAA 4× on Cinematic; SSR steps rise per preset.
+- Wet road has distinct puddles again instead of a full mirror.
+
+**Still open (BRIEF10 plus reviewer notes)**
+1. Rule: never meet an FPS target by turning a feature off on High, Ultra or Cinematic. Optimise cost instead (half-resolution effects, LODs, culling, instance budgets), or report the real number.
+2. captures/preset-high.png and preset-ultra.png look almost identical. Each preset step must be visibly richer in the comparison captures.
+3. High is 1 FPS under target; recover headroom without removing features.
+4. People (captures/detail-people.png): all wear the same puffer coat with a wavy banded texture; faces and hands are doll-like. Vary outfits and silhouettes, remove banding, add seated and walking poses.
+5. Trees (captures/detail-trees.png): leaves are large and flat-shaded. Smaller, denser leaves, translucency, three or more species.
+6. Puddle edges are blocky and stair-stepped; make the masks smooth with a soft wet-to-dry transition and rain ripples.
+7. Car wheels and rear details (captures/detail-cars.png, detail-rear.png) were asked for in BRIEF9 and not reviewed since: no saw-tooth rims, no tacked-on glow rods.
+8. Aliasing: re-run `python3 tools/sweep.py` on High and review at 300%; foliage, railings and rain are the likely shimmer sources.
+9. Rewrite "Photographic limits" below for the current state — it still describes an older pass.
+
+**Not yet verified by anyone**
+Touch controls on a real phone, launching the packaged builds, audio by ear, Linux run locally (CI covers it).
+
 ## Driving and rewards
 
 - WASD or arrows drive and brake. Shift uses stored boost, Space plus steering charges a drift, E hops and C switches to the cockpit camera. On a pad use the left stick, triggers, right shoulder, A for drift and X for hop.
