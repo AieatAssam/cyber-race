@@ -7,6 +7,12 @@ void vertex(){
  vec4 seed=INSTANCE_CUSTOM;
  float d=distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
  light=seed.rgb;
+ if(kind!=2){
+  vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+  vec3 expand=max(vec3(1.),min(.83,2.5*d/(VIEWPORT_SIZE.y*PROJECTION_MATRIX[1][1]))/max(size,vec3(.001)));
+  VERTEX*=expand;
+  light/=max(expand.x,max(expand.y,expand.z));
+ }
  if(kind==0){
   VERTEX.x+=mod(TIME*2.2+seed.a,26.)-13.;
  }else if(kind==1){
@@ -27,7 +33,7 @@ void vertex(){
   VERTEX.y-=drop/length(MODEL_MATRIX[1].xyz);
   light*=.28+.61*sin(drop*.4+seed.a)*sin(drop*.4+seed.a);
  }else if(kind==6){
-  VERTEX.y+=.16*sin(TIME*8.+seed.a);
+  VERTEX.y+=.12*sin(TIME*5.+seed.a);
   VERTEX.z+=.18*sin(TIME*5.+seed.a);
  }else if(kind==5){
   float t=launch_phase>0. && launch_phase<1. ? launch_phase*1.4 : mod(TIME,2.4);

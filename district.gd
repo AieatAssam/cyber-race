@@ -24,7 +24,9 @@ func mesh(parent,shape,mat,pos,dimensions):
 	parent.add_child(n)
 	return n
 func block(parent,mat,pos,dimensions):
-	return mesh(parent,c.cube,mat,pos,dimensions)
+	var part=mesh(parent,c.cube,mat,pos,dimensions)
+	if c.filaments.has(mat): part.material_override=c.filaments[mat]
+	return part
 func label(parent,caption,pos,px):
 	var n=Label3D.new()
 	n.position=pos
@@ -40,14 +42,23 @@ func build(city,driver):
 	track=c.track
 	race=driver
 	infrastructure()
+	vistas()
+	c.mats.storm=ShaderMaterial.new()
+	c.mats.storm.shader=preload("res://storm.gdshader")
+	horizon()
+	var halo=QuadMesh.new()
+	halo.size=Vector2(1.85,1.85)
+	halo.material=ShaderMaterial.new()
+	halo.material.shader=preload("res://corona.gdshader")
+	halo.material.set_shader_parameter("tint",Color("36daff"))
 	for i in 76:
 		var n=Node3D.new()
 		add_child(n)
 		fleet.append(n)
 		var kind=i%4
 		if i<4:
-			mesh(n,c.models.Drone,"",Vector3.ZERO,Vector3.ONE*1.35)
-			block(n,"red",Vector3(0,-.16,.47),Vector3(.19,.16,.16))
+			mesh(n,c.models.Drone,"",Vector3.ZERO,Vector3.ONE*.83)
+			mesh(n,halo,"",Vector3(0,0,.4),Vector3.ONE)
 		else:
 			mesh(n,c.models.Shuttle if kind==0 else c.models.Train,"",Vector3.ZERO,Vector3.ONE*[.41,.29,.48,.21][kind])
 			for d in [-1,1]:
@@ -154,10 +165,12 @@ func stands(s):
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
 				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.12,.18,8))
 				for i in 9:
-					var p=t.translated_local(Vector3(d*(15+h*2),h*1.4+1.8,i*.88-3.6))
-					c.batch("fans",p.scaled_local(Vector3(.41,1.32,.38)),Color(.03+i*.025,.08,h*.095,.3+i+j+h))
-					c.batch("fans",p.translated_local(Vector3(0,.83,0)).scaled_local(Vector3(.33,.34,.32)),Color(.43,.27,.22,.3+i+j+h))
-					c.batch("fans",p.translated_local(Vector3(-d*.26,.69,0)).rotated_local(Vector3.RIGHT,.5).scaled_local(Vector3(.085,.83,.085)),Color(.14,.4+i*.08,1.4,.3+i+j+h))
+					var phase=i*1.94+j*11.32+h*2.57+d
+					if cos(phase*13.)>.91: continue
+					var p=t.translated_local(Vector3(d*(15+h*2)+.3*cos(phase),h*1.4+1.8+.17*sin(phase),i*.88-3.6)).rotated_local(Vector3.UP,phase*.3)
+					c.batch("fans",p.scaled_local(Vector3(.41,1.32,.38)),Color(.15+.13*sin(phase),.088+.057*cos(phase),.21+.13*sin(phase*3.),phase))
+					c.batch("fans",p.translated_local(Vector3(0,.83,0)).scaled_local(Vector3(.33,.34,.32)),Color(.43,.27,.22,phase))
+					c.batch("fans",p.translated_local(Vector3(-d*.26,.69,0)).rotated_local(Vector3.RIGHT,.5).scaled_local(Vector3(.085,.83,.085)),Color(.28+.26*sin(phase),.56+.38*sin(phase),1.+.42*cos(phase),phase))
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -168,6 +181,7 @@ func _process(dt):
 		if board.position.distance_squared_to(race.player.position)<160000:
 			board.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][(j+int(clock*.44))%4]
 	animate_industry(s)
+	animate_vistas(s)
 	var count=[12,42,76][opt.get("Traffic",2)]
 	for i in fleet.size():
 		var n=fleet[i]
@@ -175,12 +189,12 @@ func _process(dt):
 		if not n.visible: continue
 		var d=1 if i%2 else -1
 		if i<4:
-			n.transform=track.frame(s+14+i*2+sin(clock*2+i)*4).translated_local(Vector3(d*(7+i*.78),5+sin(clock*3+i)+track.air_height(s),0))
-			n.look_at(race.player.position)
+			n.transform=track.frame(s+14+i*2+sin(clock*2+i)*4).translated_local(Vector3(d*(10+i*.67),2.7+.38*sin(clock*3+i)+track.air_height(s),0))
+			n.look_at(race.player.position,Vector3.UP,true)
 		else:
 			var at=fposmod(i*91.+clock*(31.+i%4*7.)*d-s,510.)-64.
 			var t=track.frame(clampf(s+at,0.,13000.))
-			n.transform=t.translated_local(Vector3(d*(16+i%6*4)+sin(clock+i)*3,5+i%7*3,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
+			n.transform=t.translated_local(Vector3(d*(18+i%6*5)+sin(clock+i)*3,6+i%7*3+(1.-smoothstep(24.,92.,absf(fposmod(s+at+105,210)-105)))*22,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
 	for pair in lights:
 		var a=pair[1]
 		pair[0].visible=a.origin.distance_squared_to(race.player.position)<210000
@@ -188,6 +202,7 @@ func _process(dt):
 			pair[0].transform=a.rotated_local(Vector3.BACK,pair[2]*(.5+.45*sin(clock+a.origin.z))).translated_local(Vector3(0,35,0)).scaled_local(Vector3(.11,70,.11))
 	active=""
 	var reduced=opt.get("Reduced flash",0)
+	c.mats.storm.set_shader_parameter("reduced",bool(reduced))
 	for anchor in shows:
 		var show=shows[anchor]
 		var phase=(s-anchor)/95.
@@ -257,7 +272,7 @@ func infrastructure():
 					c.batch("commuters",car.translated_local(Vector3.UP*.66).scaled_local(Vector3(1.78,.58,2.68)),Color(.024,.057,.091,phase))
 					for end in [-1,1]:
 						var lamp=car.translated_local(Vector3(0,.12,end*2.31))
-						c.batch("commuters",lamp.scaled_local(Vector3(1.85,.24,.2)),Color(3,.03,.02,phase) if end==lane else Color(1,2,3,phase))
+						c.batch("commuters",lamp.scaled_local(Vector3(1.85,.24,.2)),Color(3,.03,.02,phase) if end!=lane else Color(1,2,3,phase))
 		c.flush_batches()
 	for s in [1370,2390,4710,6610,8720,9320,10480,12090]:
 		var t=track.frame(s).translated_local(Vector3(-24,8,0))
@@ -296,3 +311,204 @@ func animate_industry(s):
 		if line!="" and race.controls.options.get("Announcer",0) and not race._demo and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
 			var voices=DisplayServer.tts_get_voices_for_language("en")
 			if voices.size()>0: DisplayServer.tts_speak(line,voices[0],race.controls.options.Master*6,1.,1.12)
+
+var pods=[]
+var carrier
+var venue_audio=[]
+var fins=[]
+var sculpture=[]
+func vistas():
+	# Bioluminescent medusae above a row of tide pools.
+	var bell=SphereMesh.new()
+	bell.radial_segments=32
+	bell.rings=14
+	bell.is_hemisphere=true
+	bell.material=ShaderMaterial.new()
+	bell.material.shader=preload("res://medusa.gdshader")
+	c.models.Bell=bell
+	for j in 9:
+		var t=track.frame(1370+j*11)
+		var d=1 if j%2 else -1
+		var jelly=t.translated_local(Vector3(9*d,14+5*sin(j*1.3),0))
+		c.batch("Bell",jelly.scaled_local(Vector3(14,8,14)))
+		c.hoop(jelly.rotated_local(Vector3.RIGHT,PI/2),6.8,"pink",.24)
+		for k in 14:
+			var tendril=jelly.rotated_local(Vector3.UP,TAU*k/14)
+			var a=tendril*Vector3(5,0,0)
+			for h in range(1,9):
+				var b=tendril*Vector3(5+sin(h*.7+k),-h*(.58+.32*cos(k)),sin(h*.67))
+				c.beam("ice" if k%3 else "pink",a,b,.115,.115)
+				a=b
+		c.box("water",t,Vector3(19*d,.45,0),Vector3(13,.9,23))
+		if j%3==0: c.flood(t,Color("a439ff"))
+	c.flush_batches()
+	# Mirror-side open-air stage. Animated equalizer reflected across the road.
+	stands(3260)
+	for j in 50:
+		var t=track.frame(3220+j*2)
+		c.box("dark",t,Vector3(23,8,0),Vector3(1,36,2.1))
+		for k in 11:
+			var p=t.translated_local(Vector3(22.2,4+k*1.6,0))
+			c.batch("wave",p.scaled_local(Vector3(.57,1.38,1.78)),Color(.1,.3,1.,j*.31+k*.47))
+		if j%5==0:
+			if j<15: c.beam("pink",t*Vector3(21,19,0),t*Vector3(-16,17+sin(j)*2,5),.17,.17)
+			if j%20==0: c.flood(t,Color("bf2683"))
+	var stage=track.frame(3280).translated_local(Vector3(3,15,0))
+	for k in 5: c.hoop(stage.translated_local(Vector3.BACK*k*1.7),6+k*.7,"pink" if k%2 else "ice",.43)
+	label(self,"E C H O",Vector3.ZERO,.042).transform=stage.translated_local(Vector3.BACK*4)
+	c.flush_batches()
+	# Pneumatic freight crossings, with transparent pressure tubes.
+	var pipe=CylinderMesh.new()
+	pipe.top_radius=3.7
+	pipe.bottom_radius=3.7
+	pipe.height=196
+	pipe.material=StandardMaterial3D.new()
+	pipe.material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	pipe.material.albedo_color=Color(.15,.67,.86,.19)
+	pipe.material.roughness=.18
+	for at in [850,2010,4850,4880,4910,6000,7380,9460,10430,12310]:
+		var t=track.frame(at).translated_local(Vector3(0,13+at%3*4,0)).rotated_local(Vector3.UP,.24-at%3*.23)
+		mesh(self,pipe,"",Vector3.ZERO,Vector3.ONE).transform=t.rotated_local(Vector3.BACK,PI/2)
+		for i in range(-8,9):
+			var cuff=t.translated_local(Vector3(i*12,0,0)).rotated_local(Vector3.UP,PI/2)
+			c.hoop(cuff,3.8,"alloy",.54,20)
+			c.hoop(cuff.translated_local(Vector3.BACK*.45),3.8,"amber",.19,20)
+		for d in [-1,1]:
+			c.box("alloy",t,Vector3(d*66,-31,0),Vector3(5,58,7))
+			c.box("ice",t,Vector3(0,d*3.7,0),Vector3(196,.21,.4))
+		for j in 5:
+			var pod=mesh(self,c.models.Train,"",Vector3.ZERO,Vector3.ONE)
+			pods.append([pod,t,j,1 if at%4 else -1])
+		c.flush_batches()
+	# A heavy lift carrier descends to a pair of runway lights.
+	carrier=Node3D.new()
+	add_child(carrier)
+	mesh(carrier,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE*4)
+	for d in [-1,1]:
+		block(carrier,"dark",Vector3(d*16,0,0),Vector3(6,4,30))
+		for k in 5:
+			block(carrier,"amber",Vector3(d*16,k*.58-1.3,15.1),Vector3(4.8,.22,.18))
+		block(carrier,"red",Vector3(d*16,2.2,13),Vector3(1,.6,2))
+		block(carrier,"ice",Vector3(d*16,-2.1,0),Vector3(2,.28,12))
+		for z in [-10,10]:
+			var engine=Vector3(d*16,-2,z)
+			mesh(carrier,CylinderMesh.new(),"alloy",engine,Vector3(3.7,1.4,3.7))
+			mesh(carrier,CylinderMesh.new(),"ice",engine-Vector3.UP*1.5,Vector3(3,.23,3))
+		for j in 16:
+			var t=track.frame(6340+j*7)
+			c.box("amber",t,Vector3(d*13,1.8,0),Vector3(2,.25,3))
+			c.box("dark",t,Vector3(d*16,0,0),Vector3(8,3,7.1))
+			if j%4==0: c.mist(t.translated_local(Vector3(d*14,3,0)),Vector3(8,9,26),.107)
+	c.flush_batches()
+	# A wave of hinged bridge leaves locks overhead.
+	for j in 25:
+		var at=9940+j*5
+		var t=track.frame(at)
+		for d in [-1,1]:
+			var hinge=Node3D.new()
+			add_child(hinge)
+			fins.append([hinge,t.translated_local(Vector3(14*d,9,0)),at,d])
+			block(hinge,"alloy",Vector3(-7*d,0,0),Vector3(14,1,3))
+			block(hinge,"amber" if j%4 else "ice",Vector3(-7*d,-.6,1.42),Vector3(14,.31,.36))
+			c.box("dark",t,Vector3(14*d,1,0),Vector3(3,18,3))
+			c.box("ice",t,Vector3(12.4*d,5,0),Vector3(.33,8,.53))
+	c.flush_batches()
+	# Reflecting plaza, orbital sculpture and fans of water.
+	for j in 6:
+		var t=track.frame(11630+j*17)
+		for d in [-1,1]:
+			c.box("water",t,Vector3(d*21,.62,0),Vector3(17,1,17.2))
+			c.batch("Garden",t.translated_local(Vector3(d*29,1,0)))
+			for k in range(-3,4):
+				var a=t*Vector3(d*24,1,k*1.4)
+				for h in range(1,14):
+					var u=h/13.
+					var b=t*Vector3(d*(24-10*u),1+(33-k*k*2)*u*(1-u),k*1.4)
+					c.beam("spill",a,b,.39,.36)
+					a=b
+		var crown=t.translated_local(Vector3(0,18,0))
+		var ring=TorusMesh.new()
+		ring.inner_radius=8.2
+		ring.outer_radius=9
+		sculpture.append([mesh(self,ring,"amber" if j%2 else "ice",Vector3.ZERO,Vector3.ONE),crown,j])
+	c.flush_batches()
+	for cue in [[632,"crowd",.82],[1540,"drive",.86],[2780,"crowd",1.24],[3920,"plasma",.39],[10960,"air",.75],[12210,"air",.69],[1410,"air",1.72],[3260,"crowd",1.02],[4870,"drive",1.5],[6390,"plasma",.52],[10000,"drive",.68],[11670,"air",2.1]]:
+		var sound=AudioStreamPlayer3D.new()
+		sound.stream=race.sound._read(cue[1],true)
+		sound.pitch_scale=cue[2]
+		sound.bus="SFX"
+		sound.unit_size=36
+		sound.max_distance=185
+		sound.volume_db=-9
+		sound.position=track.frame(cue[0])*Vector3(5,12,0)
+		add_child(sound)
+		venue_audio.append(sound)
+	quays()
+
+func animate_vistas(s):
+	for cue in venue_audio:
+		var near=cue.position.distance_squared_to(race.player.position)<40000
+		if near!=cue.playing: cue.playing=near
+	for p in pods:
+		var x=fposmod(clock*39+p[2]*39,195)-97.5
+		p[0].transform=p[1].translated_local(Vector3(x*p[3],0,0)).rotated_local(Vector3.UP,-PI*.5*p[3])
+	carrier.transform=track.frame(6410).translated_local(Vector3(0,34-20*smoothstep(6160.,6390.,s),0)).rotated_local(Vector3.UP,.27).rotated_local(Vector3.RIGHT,-.14)
+	for f in fins:
+		f[0].visible=abs(s-f[2])<520
+		if f[0].visible: f[0].transform=f[1].rotated_local(Vector3.BACK,-f[3]*1.44*smoothstep(25.,91.,f[2]-s))
+	for part in sculpture:
+		part[0].transform=part[1].rotated_local(Vector3.BACK,clock*.56+part[2]*.67).rotated_local(Vector3.RIGHT,.61)
+
+func quays():
+	for at in [620,1520,2780,3950]:
+		for d in [-1,1]:
+			var t=track.frame(at).translated_local(Vector3(d*17,0,0))
+			c.box("dark",t,Vector3(0,-1,0),Vector3(10,3,38))
+			c.batch("Shuttle",t.translated_local(Vector3(0,2,9)).scaled_local(Vector3.ONE*.61))
+			for j in 5:
+				var unit=t.translated_local(Vector3(0,2,j*-2))
+				c.box("alloy",unit,Vector3.ZERO,Vector3(2,3,1.9))
+				c.box("pink" if j%2 else "ice",unit,Vector3(-d,0,0),Vector3(.15,1.8,1.46))
+				for k in 4: c.box("dark",unit,Vector3(-1.1*d,k*.39-.89,0),Vector3(.18,.08,1.6))
+			for k in 4: c.box("alloy",t,Vector3(d*4,k*.6+1,0),Vector3(.54,.54,38))
+		c.flush_batches()
+	for at in [9390,10960,12210]:
+		var t=track.frame(at)
+		for d in [-1,1]:
+			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,244))
+			for j in 4:
+				var ship=t.translated_local(Vector3(d*(27+14*j),-3,j*49-75))
+				c.box("dark",ship,Vector3.ZERO,Vector3(9,4,36))
+				c.box("alloy",ship,Vector3(0,4,9),Vector3(7,6,7))
+				c.box("amber",ship,Vector3(0,5,9),Vector3(7.2,.74,7.3))
+				for k in 5: c.box("red" if k%2 else "alloy",ship,Vector3(0,3.5,k*4-14),Vector3(8,3,3.8))
+		c.flush_batches()
+
+# Approach strobes converge on the high docks. The front of each storm
+# lies hundreds of metres beyond the foreground crossing.
+func horizon():
+	for at in [1190,3960,5580,8340,9710,11900]:
+		var t=track.frame(at)
+		var sky=Transform3D(Basis.IDENTITY,t.origin)
+		for d in [-1,1]:
+			var tower=sky.translated_local(Vector3(d*386,36,-425))
+			for k in range(-2,3):
+				var f=tower.translated_local(Vector3(37*k,19*sin(k*2.),0))
+				c.box("dark",f,Vector3(0,-118,0),Vector3(25,310,55))
+				c.box("alloy",f,Vector3(0,42,0),Vector3(14,24,32))
+				c.box("red",f,Vector3(0,56,0),Vector3(5,4,8))
+			c.box("alloy",tower,Vector3(0,20,0),Vector3(233,12,74))
+			for h in [15,25]: c.box("amber",tower,Vector3(0,h,38),Vector3(228,2,1))
+			for j in 18:
+				var b=tower.translated_local(Vector3(-d*j*6,29+j*2,11*j+42))
+				c.batch("pulse",b.scaled_local(Vector3(2.5,1.5,2.5)),Color(.32,1.45,2.7,j))
+		c.flush_batches()
+	for at in [2010,3900,7080,11700]:
+		var base=track.frame(at).origin
+		for i in 3:
+			var p=base+Vector3(-138+i*53,160,-484)
+			for j in 14:
+				var q=p+Vector3(14*sin(i*7+j*3.9),-10,3*cos(j))
+				c.beam("storm",p,q,1.65,1.65)
+				p=q
+		c.flush_batches()

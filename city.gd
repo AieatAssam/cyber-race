@@ -12,8 +12,16 @@ var modules={}
 func load_models():
 	var distant=ShaderMaterial.new()
 	distant.shader=load("res://distant.gdshader")
+	mats.rotorLamp=ShaderMaterial.new()
+	mats.rotorLamp.shader=preload("res://rotor.gdshader")
+	var insets={}
+	for key in ["ice","pink","amber","white","red","guide","cabinLight"]:
+		var inset=ShaderMaterial.new()
+		inset.shader=preload("res://inset.gdshader")
+		inset.set_shader_parameter("tint",mats[key].albedo_color)
+		inset.set_shader_parameter("power",mats[key].emission_energy_multiplier*.69)
+		insets[key]=inset
 	var library=load("res://kits.glb").instantiate()
-	mats.pink=metal("ff3684",3.35)
 	mats.stone=metal("a39389")
 	mats.stone.set_shader_parameter("concrete",true)
 	mats.carbon=metal("262d39")
@@ -25,7 +33,10 @@ func load_models():
 		var mesh=item.mesh.duplicate()
 		for i in mesh.get_surface_count():
 			var slot=mesh.surface_get_material(i).resource_name
-			mesh.surface_set_material(i,distant if slot=="glass" and item.name.ends_with("L2") else mats[slot])
+			if slot=="ice" and item.name in ["Barrier","RailFar"]:
+				mesh.surface_set_material(i,mats.dark)
+				continue
+			mesh.surface_set_material(i,distant if slot=="glass" and item.name.ends_with("L2") else insets.get(slot,mats[slot]))
 		models[str(item.name)]=mesh
 	models.Shade=models.Bay0L2
 	library.free()
@@ -50,7 +61,21 @@ func assemble():
 			flush_batches()
 			# Identical bounds keep LOD switches synchronized across different silhouettes.
 			get_child(-1).custom_aabb=bounds
+			set_cell(get_child(-1),bounds.get_center(),level+1)
+		# Low-poly glazing in the road camera and static probes. The
+		# driving and wall cameras retain all three dithered levels.
+		var proxy=MultiMeshInstance3D.new()
+		proxy.multimesh=get_child(-1).multimesh
+		proxy.layers=8
+		proxy.custom_aabb=bounds
+		proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		proxy.visibility_range_end=305
+		add_child(proxy)
 	modules.clear()
+
+func set_cell(node,center,index):
+	node.set_meta("cell",Vector4(center.x,center.y,center.z,index))
+	node.set_instance_shader_parameter("lod_cell",node.get_meta("cell"))
 
 func actor(key):
 	var n=MeshInstance3D.new()
@@ -102,13 +127,17 @@ func flush_batches():
 			mm.set_instance_custom_data(i,item[1])
 		var node=MultiMeshInstance3D.new()
 		node.multimesh=mm
+		if key.begins_with("Bay") or key.begins_with("Icon") or key in ["Garden","Roof0","Roof1","Roof2","Roof3","Barrier","RailFar","fans","Farm","Orchard","Gallery","Transfer","Spire"]:
+			node.layers=16
 		if key.begins_with("Bay"):
 			node.set_meta("lod",key.right(1).to_int())
 		if key in ["air","fans","commuters"]: node.set_meta("traffic",true)
 		if key in ["air","drones","launch","lift","commuters","falls"]: node.extra_cull_margin=180
 		if mats.has(key): node.material_override=filaments.get(key,mats[key])
-		if key in ["ice","amber","red","white","pulse","lift","launch","drones","air"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key in ["ice","pink","amber","red","white","pulse","lift","launch","drones","air","fans","cascade","falls","wave","spill","marquee","storm","Kiosk","Farm","Gallery","commuters"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=1250 if key=="glass" else 760
+		if key in ["fans","Kiosk","commuters","falls","cascade","Gallery","wave","Lantern"]:
+			node.visibility_range_end=395
 		if key=="Mirror":
 			node.layers=2
 			node.visibility_range_end=1500
@@ -121,20 +150,22 @@ func flush_batches():
 		if key=="Shade":
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			node.visibility_range_end=650
-		if key=="Barrier": node.visibility_range_end=244
+		if key=="Barrier": node.visibility_range_end=220
 		if key=="RailFar":
-			node.visibility_range_begin=244
+			node.visibility_range_begin=160
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key.begins_with("Bay") or key.begins_with("Icon"):
 			var level=key.right(1).to_int()
-			node.visibility_range_begin=[0,161,340][level]
-			node.visibility_range_end=[161,340,1300][level]
+			node.visibility_range_begin=[0,112,250][level]
+			node.visibility_range_end=[161,318,1300][level]
 			node.visibility_range_begin_margin=18 if level else 0
 			if level>0 or key.begins_with("Bay"): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if RenderingServer.get_current_rendering_method()=="forward_plus" and key!="Shade":
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			node.visibility_range_end_margin=18 if node.visibility_range_end<=340 else 42
-			if key=="RailFar": node.visibility_range_begin_margin=18
+			node.visibility_range_end_margin=0 if node.visibility_range_end<=378 else 42
+			node.visibility_range_begin_margin=0
+			if key in ["RailFar","Barrier"]:
+				set_cell(node,mm.get_aabb().get_center(),4 if key=="Barrier" else 5)
 		add_child(node)
 	batches.clear()
 
@@ -162,13 +193,16 @@ func tower(p,w,h,rot):
 	tower_id+=1
 	var color=Color(w,h,rng.randf(),kind*.2+.07)
 	var k=w/40.
+	if tower_id%4==0 and h>65 and tower_id%7!=0 and h<=810:
+		var sign_t=t.translated_local(Vector3(0,h*.71,20.5*k))
+		batch("marquee",sign_t.scaled_local(Vector3(13*k,26,.85)),Color(.18,1.08,1.68,kind) if kind%2 else Color(1.78,.16,.33,kind))
 	if h>128 and (tower_id%7==0 or h>810):
 		module("Icon"+str(5 if h>=1000 else (tower_id/7)%6),t.scaled_local(Vector3(k,h/200.,k)),color)
 		return
 	# A closed, low-poly shadow hull per tower avoids shadowing thousands of individual fins.
 	batch("Shade",t.scaled_local(Vector3(k,h/32.,k)))
 	batch("Lobby",t.scaled_local(Vector3(k,1,k)),color)
-	var count=maxi(1,roundi((h-10)/32.))
+	var count=maxi(1,roundi((h-10)/(28.+8.*color.b)))
 	var step=(h-10)/count
 	var setback=floori(count*.68)+1
 	if setback<count and kind in [0,2,4]:
@@ -272,7 +306,7 @@ func road():
 			box("alloy",Transform3D(Basis.IDENTITY,a.origin),Vector3(0,-a.origin.y*.5-4,0),Vector3(5,a.origin.y+2,5))
 			for d in [-1,1]:
 				beam("dark",a*Vector3(0,-14,0),a*Vector3(d*10,-1,0),2,2)
-				batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0))
+				if s%210>18 and s%210<142: batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0))
 		if s%144==0 and not protected_span(s) and not (s>9000 and s<9400):
 			gantry(mid,s)
 		if s%400==0: flush_batches()
@@ -389,10 +423,13 @@ func build(route_node):
 	glass.shader=load("res://facade.gdshader")
 	glass.set_shader_parameter("micro",preload("res://surfaces/glass.png"))
 	mats={"glass":glass,"alloy":metal("8798a8"),"dark":metal("283344"),"ice":metal("46e3ff",4),"amber":metal("ff922f",5),"red":metal("ff3421",5),"white":metal("ffeeda",4)}
+	mats.marquee=ShaderMaterial.new()
+	mats.marquee.shader=preload("res://marquee.gdshader")
 	shell()
 	mats.leaf=ShaderMaterial.new()
 	mats.leaf.shader=load("res://foliage.gdshader")
 	mats.cabinLight=metal("ffe1aa",1.85)
+	mats.pink=metal("ff3684",3.35)
 	mats.guide=metal("ee7719",1.45)
 	load_models()
 	for key in ["ice","pink","red","amber","white"]:
@@ -408,11 +445,13 @@ func build(route_node):
 		add_child(weather)
 	specials()
 	road()
+	rail_ribbons()
 	transit()
 	habitats()
 	district()
 	promenades()
 	spectacles()
+	orbital()
 	assemble()
 	guidance()
 	box("dark",Transform3D.IDENTITY,Vector3(0,-15,-2200),Vector3(15000,4,15000))
@@ -439,6 +478,8 @@ func _process(delta):
 	update_specials()
 	whale.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*2.))
 	sentinel.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*1.5))
+	whale.get_child(1).set_blend_shape_value(0,whale.get_child(0).get_blend_shape_value(0))
+	sentinel.get_child(1).set_blend_shape_value(0,sentinel.get_child(0).get_blend_shape_value(0))
 	for lamp in hero_lights: lamp.visible=get_parent().tier==2
 	var s=get_parent().race.distance
 	mats.launch.set_shader_parameter("launch_phase",clampf((s-9600.)/110.,0.,1.))
@@ -530,7 +571,7 @@ func landmarks():
 			mist(flat.translated_local(Vector3(-16,2,0)),Vector3(14,22,27),.11)
 		if (s<2450 or s>4300) and (s<5900 or s>7020) and (s<7400 or s>8700):
 			var side=1 if s%420==0 and (s<4420 or s>5750) else -1
-			var sign_t=flat.translated_local(Vector3(24*side,15,0)).rotated_local(Vector3.UP,-side*.62)
+			var sign_t=flat.translated_local(Vector3(24*side,16,0)).rotated_local(Vector3.UP,-side*.62)
 			var label=Label3D.new()
 			label.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][int(s/210)%4]
 			label.font_size=96
@@ -663,7 +704,7 @@ func landmarks():
 	make_whale()
 	for s in range(0,13100,155):
 		var probe=ReflectionProbe.new()
-		probe.cull_mask=1
+		probe.cull_mask=9
 		probe.position=track.frame(s).translated_local(Vector3(0,8,0)).origin
 		probe.box_projection=true
 		probe.size=Vector3(196,126,196)
@@ -722,6 +763,7 @@ func make_whale():
 	n.material_override=mat
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	whale.add_child(n)
+	hologram_depth(whale,n,"21daff",Vector3(34,8,9))
 
 func gantry(t,s):
 	var tone="amber" if s>=4300 and s<8700 else "ice"
@@ -739,7 +781,7 @@ func flood(t,c):
 	lamp.spot_range=24
 	lamp.spot_angle=49
 	lamp.light_color=c
-	lamp.light_energy=86
+	lamp.light_energy=66
 	lamp.light_volumetric_fog_energy=2.1
 	lamp.distance_fade_enabled=true
 	lamp.distance_fade_begin=94
@@ -757,6 +799,7 @@ func mask():
 	head.mesh.surface_set_material(0,face)
 	head.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	sentinel.add_child(head)
+	hologram_depth(sentinel,head,"ff5822",Vector3(18,19,15))
 
 func specials():
 	# The guardian's ears, cheek plates, muzzle pivot as a unit.
@@ -784,8 +827,8 @@ func specials():
 	mirror_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(mirror_view)
 	mirror_view.add_child(mirror_cam)
-	mirror_cam.cull_mask=1
-	mirror_cam.far=1600
+	mirror_cam.cull_mask=17
+	mirror_cam.far=760
 	mats.mirror.set_shader_parameter("reflection",mirror_view.get_texture())
 	for j in range(-490,500,20):
 		reserve(t*Vector3(-8,0,j),12)
@@ -865,6 +908,16 @@ func promenades():
 					flood(t.translated_local(Vector3(0,-3,6)),Color("ff9955") if side<0 else Color("ff447a"))
 				if start<4300 and (j+side+start)%4!=0:
 					batch("Kiosk",t)
+					var storefront=t.translated_local(Vector3(0,5.74,.6))
+					box("dark",storefront,Vector3.ZERO,Vector3(7.4,1.71,.39))
+					var menu=Label3D.new()
+					menu.text=["NOODLE  88","KAI  /  FM","NITE  OWL","SODA  LAB","LUMA"][(j+start+side)%5]
+					menu.pixel_size=.009
+					menu.font_size=98
+					menu.modulate=Color("ff915f") if side<0 else Color("74eef7")
+					menu.transform=storefront.translated_local(Vector3.BACK*.23)
+					menu.visibility_range_end=172
+					add_child(menu)
 					if j%4==0: mist(t.translated_local(Vector3(0,2,3)),Vector3(5,8,4),.085)
 				elif j%3==0:
 					batch("Garden",t.scaled_local(Vector3(.67,1,.52)))
@@ -959,3 +1012,77 @@ func spectacles():
 			var anchor=track.frame(10988+d*30+i*8)*Vector3(13*d,0,0)
 			beam("ice" if i%3 else "white",anchor,peak-Vector3.UP*abs(i)*1.4,.47,.47)
 	flush_batches()
+
+func hologram_depth(parent,outer,tone,radii):
+	var inner=outer.duplicate()
+	inner.scale*=.78
+	parent.add_child(inner)
+	var dust=CPUParticles3D.new()
+	dust.amount=690
+	dust.local_coords=true
+	dust.lifetime=3.
+	dust.emission_shape=CPUParticles3D.EMISSION_SHAPE_SPHERE
+	dust.emission_sphere_radius=1.
+	dust.scale=radii
+	dust.gravity=Vector3.ZERO
+	dust.direction=Vector3.UP
+	dust.initial_velocity_max=.16
+	dust.mesh=SphereMesh.new()
+	dust.mesh.radial_segments=6
+	dust.mesh.rings=3
+	dust.mesh.radius=.011
+	dust.mesh.height=.022
+	dust.mesh.material=metal(tone,3.)
+	dust.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(dust)
+	var spill=OmniLight3D.new()
+	spill.light_color=Color(tone)
+	spill.light_energy=62
+	spill.omni_range=88
+	spill.distance_fade_enabled=true
+	spill.distance_fade_begin=180
+	spill.distance_fade_length=70
+	spill.position=Vector3.DOWN*17
+	parent.add_child(spill)
+
+func orbital():
+	# World-fixed inclined orbital track, double hull with transfer stations.
+	var hub=Transform3D(Basis(Vector3.BACK,.19),track.frame(10100).origin+Vector3.UP*349)
+	for j in 192:
+		var t=hub.rotated_local(Vector3.UP,j*TAU/192.)
+		var a=t*Vector3(0,0,-1260)
+		var b=hub.rotated_local(Vector3.UP,(j+1)*TAU/192.)*Vector3(0,0,-1260)
+		beam("dark",a,b,54,44)
+		for d in [-1,1]:
+			beam("alloy",a+hub.basis.y*24*d,b+hub.basis.y*24*d,66,11)
+			beam("amber",a+hub.basis.y*31*d,b+hub.basis.y*31*d,67,4)
+		if j%9==0:
+			box("alloy",t,Vector3(0,0,-1260),Vector3(74,98,78))
+			box("ice",t,Vector3(0,-32,-1260),Vector3(76,7,80))
+	# Default city cull range is shorter than the orbital radius.
+	var start=get_child_count()
+	flush_batches()
+	for i in range(start,get_child_count()):
+		get_child(i).visibility_range_end=3000
+
+# Join adjacent luminous faces with shared endpoints, even through the bank.
+func rail_ribbons():
+	var ribbon=SurfaceTool.new()
+	for s in range(-200,13520,4):
+		if posmod(s,400)==200: ribbon.begin(Mesh.PRIMITIVE_TRIANGLES)
+		if not in_gap(s):
+			for d in [-1,1]:
+				for j in [0,2,1,2,3,1]:
+					var t=track.frame(s+4 if j>=2 else s)
+					var edge=1 if j%2 else -1
+					ribbon.set_normal(t.basis.y)
+					ribbon.set_uv(Vector2(edge,0))
+					ribbon.add_vertex(t*Vector3(10.72*d,.84+.088*edge,0))
+		if s%400==196 or s==13516:
+			var n=MeshInstance3D.new()
+			n.mesh=ribbon.commit()
+			n.material_override=ShaderMaterial.new()
+			n.material_override.shader=preload("res://rail.gdshader")
+			n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.visibility_range_end=850
+			add_child(n)

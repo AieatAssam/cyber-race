@@ -20,6 +20,7 @@ window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 [rendering]
+limits/global_shader_variables/buffer_size=524288
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/screen_space_aa=2

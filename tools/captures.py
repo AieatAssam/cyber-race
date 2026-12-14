@@ -8,6 +8,8 @@ from struct import unpack
 # Frame 78 catches the countdown at --fixed-fps 30.
 # The rest use distance triggers so they survive changes in render speed.
 shots = {
+    "medusae": 1390, "echo": 3240, "freight-tubes": 4840,
+    "carrier": 6380, "folding-bridge": 9950, "fountains": 11625,
     "lanterns": 330, "tram-hall": 2555, "evaporators": 5765,
     "aqueduct": 6910, "solar": 8610, "harbour": 10925,
     "intercept": 505, "strata-fleet": 2050, "storm": 3970,

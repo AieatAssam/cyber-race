@@ -5,14 +5,16 @@ varying vec3 wp;
 void vertex(){
  wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  vec3 n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
- grid=vec3(dot(wp.xz,normalize(vec2(n.z,-n.x)+.0001))*.36,wp.y/3.85,INSTANCE_CUSTOM.z);
+ grid=vec3(dot(wp.xz,normalize(vec2(n.z,-n.x)+.0001))*(.235+.125*INSTANCE_CUSTOM.w+.096*INSTANCE_CUSTOM.z),wp.y/(3.5+INSTANCE_CUSTOM.z),INSTANCE_CUSTOM.z);
 }
 float hash(vec2 p){
  vec3 q=fract(p.xyx*.1031);
  q+=dot(q,q.yzx+33.33);
  return fract((q.x+q.y)*q.z);
 }
+#include "res://lod.gdshaderinc"
 void fragment(){
+ if(lod_hidden(FRAGCOORD.xy,CAMERA_POSITION_WORLD))discard;
  vec2 id=floor(grid.xy);
  vec2 uv=fract(grid.xy);
  float suite=hash(floor(id/vec2(5.,1.))+grid.z*61.);
@@ -22,7 +24,9 @@ void fragment(){
  ALBEDO=mix(vec3(.021,.044,.072),vec3(.062,.069,.085),grid.z);
  METALLIC=.61;
  ROUGHNESS=.24;
+ vec3 ray=mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+ vec3 neon=mix(vec3(.012,.15,.29),vec3(.3,.028,.087),grid.z)*band(atan(ray.x,ray.z)*4.,.16)*band(ray.y*9.,.39);
  float rim=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
  vec3 lamp=mix(vec3(.48,.261,.12),vec3(.096,.23,.38),smoothstep(.72,.92,suite));
- EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+vec3(.026,.057,.098)*rim;
+ EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+mix(neon,vec3(.064,.115,.19),smoothstep(.01,.32,ray.y))*(.35+rim);
 }

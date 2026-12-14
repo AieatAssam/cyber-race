@@ -6,6 +6,7 @@ uniform bool finish_edges;
 uniform float flares;
 uniform float amount=0.0;
 uniform float rain;
+uniform float cab;
 uniform float boost;
 uniform float heat;
 uniform float draft;
@@ -17,11 +18,27 @@ void fragment(){
  vec2 uv=SCREEN_UV;
  vec2 plume=(abs(v)-vec2(.055,.254))*vec2(31.,14.);
  uv.x+=heat*.0025*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
+ float bead=0.;
+ if(cab*rain>0.) {
+  for(int i=0;i<2;i++){
+   vec2 cells=uv*vec2(51.,29.)*(1.+float(i)*.75);
+   vec2 id=floor(cells);
+   vec3 h=fract(id.xyx*vec3(.1031,.11369,.13787));
+   h+=dot(h,h.yzx+19.19);
+   vec2 jitter=fract((h.xx+h.yz)*h.zy);
+   float age=fract(.78*TIME+jitter.x*17.);
+   vec2 q=(fract(cells)-.2-.6*jitter)+vec2(0.,.19*(age-.5));
+   float r=length(q);
+   float drop=(1.-smoothstep(.105,.156,r))*smoothstep(.61,.74,jitter.y)*sin(age*3.14159)*rain;
+   uv-=q*.043*drop;
+   bead+=drop*(.07-.95*q.y);
+  }
+ }
  vec3 col=textureLod(screen_texture,uv,0.).rgb;
  for(int i=1;i<=5;i++){
   col+=textureLod(screen_texture,uv-step_uv*float(i),0.).rgb;
  }
- col/=6.;
+ col=col/6.+bead*vec3(.64,.84,1.);
  if(finish_edges || sharpening>0.){
   vec2 dx=vec2(SCREEN_PIXEL_SIZE.x,0.),dy=vec2(0.,SCREEN_PIXEL_SIZE.y);
   vec3 a=texture(screen_texture,uv-dx).rgb,b=texture(screen_texture,uv+dx).rgb;
@@ -35,7 +52,11 @@ void fragment(){
    float contrast=length(g);
    vec2 offset=vec2(-g.y,g.x)*SCREEN_PIXEL_SIZE*(1.12/max(contrast,.001));
    vec3 along=.5*(textureLod(screen_texture,uv-offset,0.).rgb+textureLod(screen_texture,uv+offset,0.).rgb);
-   col=mix(col,mix(along,mean,.49),.68*smoothstep(.045,.23,contrast));
+   // Keep flat gradients intact. Suppress isolated reflection noise and
+   // checkerboard residuals before following coherent edges.
+   float residual=length(mean-col);
+   col=mix(col,mean,.46*smoothstep(.013,.074,residual)*(1.-smoothstep(.04,.19,contrast)));
+   col=mix(col,mix(along,mean,.49),.77*smoothstep(.025,.19,contrast));
   }
   vec3 delta=col-mean;
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
@@ -44,6 +65,7 @@ void fragment(){
  col.b=mix(col.b,texture(screen_texture,uv-v*.0025).b,boost*mask);
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
+ streak*=1.-smoothstep(.16,.48,length(fwidth(p)));
  col+=vec3(.37,.64,.92)*streak*mask*(.035*rain+.48*boost+.08*draft);
  col+=grain*.028*(fract(sin(dot(FRAGCOORD.xy+TIME,vec2(12.9898,78.233)))*43758.54)-.5);
  if(flares>.0){

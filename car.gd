@@ -20,8 +20,7 @@ func _ready() -> void:
 	hero=name=="PlayerCar"
 	skin.shader=load("res://paint.gdshader")
 	skin.set_shader_parameter("tint",paint)
-	plasma.emission_enabled=true
-	plasma.emission_energy_multiplier=2.2
+	plasma.shader=preload("res://vehicle_light.gdshader")
 	_apply_paint(_vehicle)
 	_add_rear_glow()
 	if hero:
@@ -52,9 +51,11 @@ func _apply_paint(node: Node) -> void:
 			var source := mesh_instance.get_active_material(surface) as StandardMaterial3D
 			if source != null and (source.resource_name.contains("ceramic titanium") or source.resource_name.contains("continuous ceramic")):
 				mesh_instance.set_surface_override_material(surface,skin)
-			elif source and "plasma vermilion" in source.resource_name and not hero:
-				var sig=source.duplicate()
-				sig.emission=paint
+			elif source and "plasma vermilion" in source.resource_name:
+				var sig=ShaderMaterial.new()
+				sig.shader=plasma.shader
+				sig.set_shader_parameter("radius",.029)
+				sig.set_shader_parameter("tint",Color(2.1,.24,.29) if hero else paint*1.73)
 				mesh_instance.set_surface_override_material(surface,sig)
 			elif source and "ion cyan" in source.resource_name:
 				mesh_instance.set_surface_override_material(surface,plasma)
@@ -91,7 +92,7 @@ var wheels=[]
 var trails=[]
 var jet=ShaderMaterial.new()
 var vapor=[]
-var plasma=StandardMaterial3D.new()
+var plasma=ShaderMaterial.new()
 var hero=false
 var suspension:=0.0
 func _physics_process(delta):
@@ -125,7 +126,7 @@ func _physics_process(delta):
 	if extension: extension.position=tail_rest+Vector3.FORWARD*lengthening
 	for trail in trails: trail.position.z=2.68+lengthening
 	contact.visible=race.track.air_height(s)==0 and (not hero or race.hop_height<.2)
-	plasma.emission=color
+	plasma.set_shader_parameter("tint",color*1.55)
 	skin.set_shader_parameter("velocity",v)
 	var up=global_basis.y
 	var sum=0.

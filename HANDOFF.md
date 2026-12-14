@@ -265,3 +265,75 @@ The other presets used fixed 12 and different seeds, also at 1280×720. Mobile h
 Cinematic's SDFGI is too slow for sustained racing here. The Mobile preset also had a single 233 ms maximum interval despite high average throughput. Avoid inferring phone performance from this sample. A previous development benchmark overlapping a filesystem search fell to 22 FPS. The table uses separate launches after stopping that search.
 
 **Real-time Balanced benchmark** on Apple M5, Forward+ Metal 4.0, 1280×720, seed 2062, without captures. `godot --resolution 1280x720 -- --demo --verify --balanced --seed=2062` averaged **92.42 FPS** with a 16.30 ms p99 and 21.00 ms maximum racing interval. The grid was ready in 990 ms. The demo finished first in 82.486 seconds and exited 0. The lowest six-second racing sample was 73.42 FPS.
+
+## Seventh pass · City, reflections and race sweep
+
+Use Godot 4.8 stable on Metal Forward+. This section supersedes the sixth-pass city, LOD and gallery notes. The driving controls, course, save format and export presets are unchanged.
+
+### New sights
+
+| District | Metres | Subject and movement |
+| --- | ---: | --- |
+| Undercity | 1370–1458 | [Tide pools](captures/medusae.png). Pulsing jellyfish cross the sightline between the shop roofs. |
+| Undercity | 3220–3318 | [Echo](captures/echo.png). The mirror doubles the stage, moving light wall and crowd. |
+| Aéroport | 4850–4910 | [Freight tubes](captures/freight-tubes.png). Pods cross at three heights over the express. |
+| Aéroport | 6340–6450 | [Heavy lift](captures/carrier.png). A landing craft sinks towards runway lights over the pack. |
+| Skyline | 9940–10060 | [Folding bridge](captures/folding-bridge.png). Each pair of overhead leaves swings shut between 91 and 25 metres ahead. |
+| Skyline | 11630–11715 | [Fountain plaza](captures/fountains.png). Water fans flank six turning rings at the foot of the elevator. |
+
+The new sequences live in `district.gd`. Local 3D sound sources use the existing air, crowd, plasma and drive recordings at different speeds. Six crossing accents in `audio.gd` add reverb and duck the score. The promenade has shop names, vending bays, pipes and parked shuttles. New crossings carry moving pods. The distant docks have approach lights and storm forks. Reduced flash holds the new forks at steady brightness.
+
+### Rendering and rebuild
+
+- `tools/kits.py` now writes the centre offsets of lit solids into two UV channels. The Blender export and its imported meshes must match `inset.gdshader`. Keep the existing GLB import settings. The ring rotors have connected topology. Rebuild with `blender -b --factory-startup --python tools/kits.py` followed by `godot --headless --import`.
+- `lod.gdshaderinc` uses a shared bounds centre, a pixel hash and complementary coverage in the two tower transitions and the near/far barrier transition. The project reserves room for the extra instance data. Other distance culling still uses Godot visibility ranges. The luminous guardrail is a separate continuous ribbon with shared road-frame endpoints. Boxes, imported lights, kinetic strips, car lights and rotors use separate width and energy calculations.
+- Window spacing and floor height vary by tower. Projected rooms, glass streaks, neon reflection bands and distant lights fade with projected size. The cladding and road use coarser texture mips, slope-dependent roughness and reduced high-frequency normal amplitude. High enables the local wet reflection camera through the undercity. It runs at 640×360 above 900 lines and 448×252 at smaller sizes. Layer 4 excludes the road, layer 8 supplies inexpensive reflection proxies and layer 16 holds the full tower modules and fine scenery for the driving and wall cameras. The wall mirror sees layers 1 and 16. The wet camera and probes see 1 and 8.
+- The sky has two procedural cloud layers, a moon, filtered stars and a city glow. The inclined orbital track uses lit world geometry with stations. The elevator has its existing modelled supports, collars and moving cars. The whale and fox have linked inner morphs, particles and local light spill. Wind and backlighting affect the new canopy clusters. Rain uses two depth ranges of feathered streaks, a splash field and a cockpit refraction pass.
+
+### Capture and review
+
+Run `sh tools/gallery.sh` from the project root. It checks image dimensions and freshness, captures the cockpit with seed 247, drives 2062 with High at 1920×1080, then exercises touch, menus, results and replay. The original comparison frame `aa-before.png` stays fixed. The other 70 PNGs come from the current native game. The filenames in `tools/captures.py` are distance triggers, except for the grid, cockpit and comparison frames.
+
+For a sweep alone, run the first command below. The collector in the gallery script checks the same 53 files and eight consecutive chase frames. The PNGs in /tmp are replaced on subsequent sweeps. The optional analysis step uses locally installed NumPy and FFmpeg.
+
+```sh
+godot --resolution 1920x1080 --fixed-fps 30 -- --demo --balanced --verify --sweep
+python3 -B tools/sweep.py
+python3 -B tools/captures.py --check
+godot --headless --script tools/clearance.gd
+sh tools/verify_desktop.sh
+godot --resolution 1280x720 -- --demo --verify --balanced --seed=2062 --audio-meter
+```
+
+Frames run from `/tmp/b7-00000.png` to `/tmp/b7-13000.png` in 250 m steps. The start is the countdown release and the end is the finish crossing. Readback uses the last rendered image, so a marker can be off by about a frame. The motion strip is `/tmp/motion7-179.png` through `/tmp/motion7-186.png`. The review tool reports full-frame luminance and highlights, including the white HUD. It ranks fine contrast away from the HUD and writes four 300% crop sheets in route order as `/tmp/review7-0.png` through `/tmp/review7-3.png`.
+
+| Round | Finding and response |
+| --- | --- |
+| 1 | Following drones obscured ORBIT. Lowered the drones, shrank the cores and added coloured falloff. Filtered the panel and road detail. The first instance-buffer allocation failed, then a larger project buffer cleared the error. |
+| 2 | The panel bands cleared, but the rails stepped at segment joins and the road highlights were grainy. Joined the rail, reduced slope noise, adjusted wet reflection strength and reduced the stage wash. |
+| 3 | Raised passing aircraft near billboards, added store and tower markings, varied spectator poses and tested alternate carrier and fountain approaches. Close review of the escort exposed a row of bright beads on each rotor. |
+| 4 | Rebuilt the shuttles with welded circular ducts and a separate falloff shader. The earlier five-seed run fell to 48.67 wall FPS on seed 819 after several consecutive captures. The real-time run averaged 65.76 FPS but started at 47.26. Shortened the wet camera range, used reflection proxies, reduced shadow filtering by one step on High and moved the detailed LOD transitions closer. Repeated the gallery, race sweep and performance checks. |
+
+### Review results and remaining gaps
+
+- The final High sweep finished first in 82.486 seconds. The 1080p capture run averaged 42.93 wall FPS including readbacks. Touch and playback tests passed. The gallery audit found 71 distinct 1920×1080 PNGs and all documentation links resolved. The first cockpit run after shader changes needed 16.94 seconds to reach the grid. The next exterior run took 1.69 seconds.
+- Reviewed the whole-route contact sheet and a 300% crop per marker, plus additional road, skyline and car crops. Mean full-frame luma ranged from 37.6 at 8500 m to 106.7 at 11000 m on a 0–255 scale. The largest share below luma 10 was 15.21%. No empty or broadly overexposed views appeared. Near-white UI text remains. The ORBIT board is legible, the curved panel no longer shows the conspicuous interference bands, and the escort rotor lights read as continuous hoops.
+- A crop review is not an exhaustive visual inspection of every pixel at 300%. Small steps on narrow diagonals, stipple in some shaded surfaces and texture in specular reflections remain. Eight adjacent frames showed some soft edges but no persistent doubled silhouette on the player or rivals. This does not establish absence of shimmer, ghosting, contact clipping or aliasing throughout a race. The dithered changes cover tower and barrier LOD pairs. Other props, moving actors and engine-generated mesh LODs can still appear or disappear abruptly. The width treatment covers the main light families, without a universal guarantee for all angles, labels and particle effects.
+- Glazing and furniture are projected. Rain and hologram volume use layers, and several water features use animated surfaces over fixed arches. The two reflection cameras have limited range, use approximate planes and can miss or misplace geometry. The orbital track can be hidden behind the skyline. The crowd, aircraft routes, lamps, sound loops and distant waterfront are stylised. There is no exhaustive test of off-road overlap, traffic against signs on every seed or individual sound sources for every prop.
+- A fresh project copy without the import cache passed the CI headless import and fixed-60 Dummy audio demo on macOS, finishing first in 82.486 seconds. The clearance script reported empty hit lists on all five seeds. It tests the fixed city corridor and excludes the district actors. Linux is unverified. This machine has no local Linux Godot 4.8 importer or matching container image. The installed 4.7.2 export templates cannot run that import. No downloads, release exports or web build were performed.
+
+### Final M5 measurements
+
+All five native Forward+ Metal runs used locked High / Balanced at 1280×720, finished first and exited 0 without logged errors or warnings. Fixed 10 is the simulation rate. Wall FPS measures actual throughput. The 720p performance target is a race average.
+
+| Seed | Finish seconds | Wall FPS | Racing p99 ms |
+| --- | ---: | ---: | ---: |
+| 2062 | 82.486 | 78.56 | 18.36 |
+| 101 | 81.680 | 74.20 | 20.02 |
+| 1551 | 82.099 | 79.37 | 20.01 |
+| 819 | 81.845 | 73.18 | 21.27 |
+| 247 | 81.904 | 77.03 | 18.72 |
+
+The separate real-time Balanced run on seed 2062 reached the grid in 1.19 seconds, averaged **78.55 FPS** at 1280×720 and finished first in 82.486 seconds, exit 0. The lowest six-second sample was 62.59 FPS. Racing frame intervals were 17.99 ms at p99 and 21.20 ms maximum. The master peak was −1.00 dBFS. No warnings or errors appeared in the final desktop or gallery logs. These are single-machine observations, without a guarantee of minimum instantaneous FPS.
+
+For full-size enlarged review copies, use `python3 -B tools/sweep.py --zoom-dir /tmp/strata7-300`. This writes nearest-neighbour 5760×3240 copies of all 53 markers outside the gallery. The original native sweep, magnifications and crop sheets in /tmp are temporary.

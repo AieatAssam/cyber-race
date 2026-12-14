@@ -12,11 +12,20 @@ void sky(){
  vec3 col=mix(horizon,vec3(.009,.018,.094),1.-exp(-y*10.));
  vec2 p=d.xz/(y+.035)*vec2(1.7,4.);
  float f=noise(p)*.56+noise(p*2.2)*.25+noise(p*5.3)*.13+noise(p*12.)*.06;
- col=mix(col,mix(vec3(.09,.075,.23),vec3(1.65,1.15,.91),a*a),smoothstep(.49,.78,f)*smoothstep(.015,.15,y)*.75);
- float arc=abs(d.y-.30-.25*d.x+.07*d.z);
- col=mix(col,vec3(.09,.095,.16),1.-smoothstep(.041,.043,arc));
- col+=vec3(.84,.49,.22)*(1.-smoothstep(.001,.003,abs(arc-.037)));
- col+=vec3(1.,2.,3.)*band(-atan(d.x,d.z)*24.-TIME*.35,.09)*(1.-smoothstep(.001,.003,arc));
- col+=edge_aa(arc,.04)*(.18*band(-atan(d.x,d.z)*142.,.52)+vec3(.55,.32,.14)*band(-arc*156.,.09));
- COLOR=mix(vec3(.064,.13,.31),vec3(1.),daybreak)*(col+vec3(1.,.57,.27)*(pow(a,28.)*.9+pow(a,480.)*3.+smoothstep(.99987,.99991,a)*18.));
+ // Two decks, with an underlit base and a displaced sun-facing cap.
+ vec2 stars=d.xy/(.7+abs(d.z))*184.;
+ vec2 cell=floor(stars);
+ float star=(1.-smoothstep(.015,.22,length(fract(stars)-.5)))*smoothstep(.969,1.,hash(cell));
+ star=mix(star,.0008,smoothstep(.26,.75,length(fwidth(stars))));
+ col+=vec3(1.4,1.8,2.)*star*smoothstep(.04,.22,y);
+ float moon=distance(d,normalize(vec3(.29,.206,-1.)));
+ col+=vec3(.72,1.,1.38)*(.27*exp(-moon*11.)+(1.-smoothstep(.046,.048,moon))*(1.6+.45*noise(d.xy*149.)));
+ col+=vec3(.35,.096,.18)*exp(-y*6.)*(.3+noise(d.xz*12.));
+ vec2 q=p*.59+vec2(6.7,.29);
+ float cap=.58*noise(q)+.28*noise(q*2.4)+.14*noise(q*6.1);
+ float light=clamp(.44+2.7*(cap-noise(q+vec2(.07,.15))),0.,1.);
+ col=mix(col,mix(vec3(.22,.12,.26),vec3(1.8,1.04,.74),light*a),smoothstep(.52,.8,cap)*smoothstep(.03,.17,y));
+ vec3 base=mix(vec3(.13,.09,.24),vec3(1.49,.68,.44),a*a)+vec3(.32,.076,.18)*(1.-smoothstep(.46,.72,f));
+ col=mix(col,base,smoothstep(.46,.74,f)*smoothstep(.02,.14,y)*.82);
+ COLOR=mix(vec3(.064,.13,.31),vec3(1.),daybreak)*(col+vec3(1.,.57,.27)*(pow(a,28.)*.68+pow(a,480.)*3.+smoothstep(.99987,.99991,a)*5.));
 }

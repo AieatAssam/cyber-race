@@ -33,6 +33,27 @@ def emit(name,bevel=0,sub=0):
     if sub: ob.modifiers.new('Sculpt','SUBSURF').levels=sub
     bpy.context.view_layer.objects.active=ob
     for mod in list(ob.modifiers): bpy.ops.object.modifier_apply(modifier=mod.name)
+    # Encode each luminous solid's distance to its centre in metres.
+    # UV pairs keep the offset continuous across split normals and bevels.
+    if any(m in slots for m in ('ice','pink','white','amber','red','guide','cabinLight')):
+        bm=bmesh.new(); bm.from_mesh(mesh)
+        xy=bm.loops.layers.uv.new('offset_xy')
+        zw=bm.loops.layers.uv.new('offset_z')
+        for v in bm.verts:
+            if v.tag: continue
+            connected=[v]; v.tag=True
+            for a in connected:
+                for edge in a.link_edges:
+                    b=edge.other_vert(a)
+                    if not b.tag: b.tag=True; connected.append(b)
+            lo=Vector([min(a.co[i] for a in connected) for i in range(3)])
+            hi=Vector([max(a.co[i] for a in connected) for i in range(3)])
+            for a in connected:
+                x,z,y=a.co-(lo+hi)*.5
+                for loop in a.link_loops:
+                    loop[xy].uv=(x,1-y)
+                    loop[zw].uv=(-z,1)
+        bm.to_mesh(mesh); bm.free()
     verts.clear(); faces.clear(); tags.clear()
     return ob
 
@@ -51,7 +72,10 @@ def box(x,y,z,w,h,d,m,rot=0):
 A,D,G,I,W,L='alloy','dark','glass','ice','amber','leaf'
 def tree(x,y,z,s):
     tube((x,y,z),(x,y+3*s,z),s*.17,D,5)
-    for i in range(3): ball(x+cos(i*2)*s*.6,y+(2+i*.64)*s,z+sin(i*2)*s*.6,s,s*1.34,s,L,5)
+    for i in range(8):
+        a=i*2.4; h=1.9+i*.29
+        ball(x+cos(a)*s*.81,y+h*s,z+sin(a)*s*.81,s*.88,s*(.81+.22*cos(a)),s*.83,L,6)
+        if i%2==0: ball(x+cos(a)*s*1.37,y+(h-.84)*s,z+sin(a)*s*1.37,s*.32,s*1.1,s*.33,L,5)
 def skin(stations,m=G,n=8):
     solid([[(x+r*cos(t+rot),y,z+r*sin(t+rot)) for t in angles(n)] for y,r,rot,x,z in stations],m)
 
@@ -205,12 +229,23 @@ ball(0,.58,-1,1.7,1.27,3.2,D)
 for d in [-1,1]:
     tube((d,0,0),(6*d,0,0),.47,A)
     tube((d,0,2),(2*d,2.4,3.3),.49,A,6,.14)
-    for t in angles(24):
-        def hub(a): return (6*d+2.2*cos(a),0,2.2*sin(a))
-        tube(hub(t),hub(t+tau/24),.24,I)
+    # Weld the two cycles before subdivision. Separate capped segments
+    # pinch down to a string of bright beads at the joins.
+    def hub(a): return (6*d+2.2*cos(a),0,2.2*sin(a))
+    start=len(verts)
+    for a in angles(40):
+        for b in angles(8):
+            r=2.2+.21*cos(b)
+            verts.append((6*d+r*cos(a),.21*sin(b),r*sin(a)))
+    for j in range(40):
+        for k in range(8):
+            faces.append(tuple(start+(row%40)*8+col%8 for row,col in
+                               [(j,k),(j+1,k),(j+1,k+1),(j,k+1)]))
+            tags.append('rotorLamp')
     for t in angles(4): tube((6*d,0,0),hub(t),.12,D)
 emit('Shuttle',0,1)
-ball(0,0,0,.5,.32,.41,I)
+ball(0,0,0,.49,.26,.4,D)
+ball(0,0,.37,.16,.105,.08,I)
 for d in [-1,1]: tube((d*.52,-.12,0),(d*.52,.08,0),.29,D)
 emit('Drone')
 ball(0,0,0,.42,.26,1.18,D)
@@ -241,7 +276,8 @@ for d in [-1,1]:
 tube((-12,11,0),(12,11,0),.82,D,8)
 emit('Portal',.09)
 tube((0,0,0),(0,9,0),.27,A,8,.11)
-tube((0,9,0),(-4,8.8,0),.19,'white')
+tube((0,9,0),(-4,8.8,0),.13,A)
+tube((-2,8.77,0),(-4,8.67,0),.078,I)
 emit('Mast')
 box(0,0,-.56,22,14,.84,D)
 for x in [-11,11]: tube((x,-8,0),(x,8,0),.25,A)

@@ -11,8 +11,11 @@ native() {
 native --fixed-fps 30 --quit-after 400 -- --demo --balanced --seed=247 --capture --cockpit
 python3 -B -c 'from tools.captures import check_png; from pathlib import Path; import sys; check_png(Path("/tmp/strata-s1070.png"), int(sys.argv[1]))' "$start"
 cp /tmp/strata-s1070.png /tmp/strata-cabin.png
-native --fixed-fps 30 -- --demo --balanced --capture --verify
+native --fixed-fps 30 -- --demo --balanced --capture --verify --sweep
 grep -q '^FINISH' "$log"
+python3 -B -c 'from tools.captures import check_png; from pathlib import Path; import sys
+for metre in range(0,13001,250): check_png(Path(f"/tmp/b7-{metre:05}.png"), int(sys.argv[1]))
+for frame in range(179,187): check_png(Path(f"/tmp/motion7-{frame}.png"), int(sys.argv[1]))' "$start"
 python3 tools/captures.py --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"

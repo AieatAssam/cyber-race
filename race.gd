@@ -249,6 +249,7 @@ func _make_cars() -> void:
 func _make_camera() -> void:
 	_chase_camera = Camera3D.new()
 	_chase_camera.name = "ChaseCamera"
+	_chase_camera.set_cull_mask_value(4, false) # Reflection proxies only.
 	_chase_camera.current = true
 	_chase_camera.fov = 62.0
 	_chase_camera.far = 2200.

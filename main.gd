@@ -11,7 +11,7 @@ var sun=DirectionalLight3D.new()
 var sample_time=0.
 var samples=0
 var started=0
-var shots=[35,202,220,246,286,310,330,440,465,485,505,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2555,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3940,3970,3990,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,5730,5765,5790,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,6930,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8610,8640,8860,8960,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10240,10630,10870,10925,10960,11070,11160,11205,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12835,12865,12890,12910,12935]
+var shots=[1310,1340,1360,1390,3180,3210,3240,3260,4780,4810,4840,4860,6280,6310,6340,6370,6380,6390,9870,9920,9950,9990,11560,11600,11615,11625,11640,11670,35,202,220,246,286,310,330,440,465,485,505,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2555,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3940,3970,3990,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,5730,5765,5790,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,6930,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8610,8640,8860,8960,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10240,10630,10870,10925,10960,11070,11160,11205,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12835,12865,12890,12910,12935]
 var warming=0
 var initial_tier=1
 var grid_start_usec=0
@@ -22,6 +22,8 @@ var shutter
 var verification_frames=PackedFloat32Array()
 var last_usec=0
 var verify=false
+var sky_phase=-1.
+var sweep=-1
 var capture=false
 var auto_quality=true
 var status=Label.new()
@@ -30,6 +32,8 @@ static var seed_value=2062
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	verify="--verify" in OS.get_cmdline_user_args()
+	if "--sweep" in OS.get_cmdline_user_args(): sweep=0
+	shots.sort()
 	capture="--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	auto_quality=not "--balanced" in OS.get_cmdline_user_args()
 	get_tree().paused=false
@@ -64,7 +68,7 @@ func _ready():
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
 	env.ambient_light_energy=.46
 	env.glow_enabled=true
-	env.glow_intensity= .32
+	env.glow_intensity=.245
 	env.glow_bloom=.015
 	env.fog_enabled=true
 	env.fog_density=.00138
@@ -237,18 +241,27 @@ func _process(delta):
 			verification_frames.append((now-last_usec)*.001)
 		last_usec=now
 	if started==0: started=Time.get_ticks_msec()
+	if race and sweep>=0 and race.countdown<=0:
+		if sweep<=13000 and (race.distance>=sweep or race.finished):
+			snapshot("/tmp/b7-%05d.png"%sweep)
+			sweep+=250
+		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
 		if not race.bonnet or point==1070: snapshot("/tmp/strata-s%d.png"%point)
 	if race:
 		var mid=smoothstep(4030.,4370.,race.distance)
 		var high=smoothstep(8400.,8800.,race.distance)
-		env.sky.sky_material.set_shader_parameter("daybreak",mid*.57+high*.43)
-		env.tonemap_exposure=.94-.075*mid-.21*high-.11*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
+		var phase=mid*.57+high*.43
+		if phase!=sky_phase:
+			env.sky.sky_material.set_shader_parameter("daybreak",phase)
+			sky_phase=phase
+		env.tonemap_exposure=.92-.09*mid-.19*high-.048*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
 		env.fog_light_color=Color("171940").lerp(Color("554058"),mid).lerp(Color("455777"),high)
 		env.fog_density=.0022-mid*.00065-high*.0006
 		sun.light_energy=.68+mid*.42+high*.32
 		var settings=race.controls.options
+		blur.set_shader_parameter("cab",float(race.bonnet))
 		blur.set_shader_parameter("rain",[1.-mid,0.,1.][settings.get("Weather",0)])
 		blur.set_shader_parameter("boost",race.zoom*settings.get("Aberration",1))
 		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom*settings.get("Refraction",1))

@@ -6,7 +6,7 @@ float band_area(float p,float duty){
 float band(float p,float duty){
  float w=max(fwidth(p),.0001);
  float v=(band_area(p+.5*w,duty)-band_area(p-.5*w,duty))/w;
- return mix(clamp(v,0.,1.),duty,smoothstep(.45,1.,w));
+ return mix(clamp(v,0.,1.),duty,smoothstep(.21,.57,w));
 }
 float edge_aa(float threshold,float p){
  float w=max(fwidth(p-threshold)*.65,.0001);

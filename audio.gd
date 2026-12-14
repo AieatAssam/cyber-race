@@ -29,6 +29,8 @@ func _ready():
 	var track = race.track
 	# Crossings lead the landmark a little. Pitch ratios are in semitones.
 	moments = {
+		1340: ["skill", 9], 3220: ["tier", 3], 4840: ["pass", -5],
+		6350: ["surge", -15], 9920: ["impact", -11], 11620: ["skill", 11],
 		300: ["skill", 7], 1630: ["pass", -19], 2170: ["impact", -8],
 		2600: ["tier", -5], 3000: ["surge", -7], 3510: ["finish", 5],
 		3750: ["skill", 3], track.MID: ["finish", 0], 4550: ["pass", -8],

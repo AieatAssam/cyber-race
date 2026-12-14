@@ -20,11 +20,13 @@ void fragment(){
  if(!curtain){
   float throat=smoothstep(-.5,4.,-local.y)*smoothstep(-8.,7.,local.x);
   float gills=pow(.5+.5*cos(atan(local.z,-local.y)*29.),6.)*throat;
+  gills=mix(gills,.226*throat,smoothstep(.62,2.8,fwidth(atan(local.z,-local.y)*29.)));
   float eye=length((local.xy-vec2(12.,.52))*vec2(.77,1.));
   float mouth=abs(local.y+1.3-.015*pow(abs(local.x-11.),2.));
   float pulse=pow(.5+.5*sin(local.x*.58+TIME*2.+local.y*.3),8.);
+  pulse=mix(pulse,.196,smoothstep(.5,1.7,fwidth(local.x)));
   ALBEDO=mix(vec3(.008,.054,.55),vec3(.05,2.6,3.9),rim+.12*line+.23*pulse+.28*throat+.52*gills);
   ALBEDO+=vec3(1.,.28,.58)*(1.-smoothstep(.24,.62,eye)+edge_aa(9.,local.x)*(1.-smoothstep(.04,.16,mouth)));
-  ALPHA=.54+.09*line+.33*rim;
+  ALPHA=.32+.09*line+.39*rim;
  }
 }

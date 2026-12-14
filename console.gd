@@ -516,7 +516,7 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,4][opt.Shadows])
+		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,3 if opt.Preset==2 else 4][opt.Shadows])
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)
@@ -534,7 +534,8 @@ func apply():
 			if node.has_meta("lod"):
 				var lod=node.get_meta("lod")
 				node.visible=opt.Preset!=5 or lod==2
-				node.visibility_range_begin=0 if opt.Preset==5 else [0,161,340][lod]
+				node.visibility_range_begin=0 if opt.Preset==5 else [0,112,250][lod]
+				node.set_instance_shader_parameter("lod_cell",Vector4.ZERO if opt.Preset==5 else node.get_meta("cell"))
 			if node is ReflectionProbe:
 				node.visible=opt.Probes==2 or (opt.Probes==1 and i%3==0)
 				i+=1

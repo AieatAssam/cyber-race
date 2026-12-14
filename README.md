@@ -10,13 +10,15 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 
 | | |
 |---|---|
-| ![Electro-adhesion wall ride with the city turned sideways](captures/wall.png) | ![Sky city above the cloud deck with the orbital ring](captures/skyline.png) |
+| ![Electro-adhesion wall ride with the city turned sideways](captures/wall.png) | ![The ORBIT sign and sky city above the cloud deck](captures/skyline.png) |
 | ![Maglev pacing the cars through the Aeroport tier](captures/maglev.png) | ![Cockpit view with AR range markers on rivals](captures/cockpit.png) |
 
-## Six new drive-bys
+## Along the route
 
 | Undercity | Aéroport | Skyline |
 | --- | --- | --- |
+| ![Holographic jellyfish floating over a wet market street](captures/medusae.png) | ![Cargo pods in transparent transit tubes above the race](captures/freight-tubes.png) | ![Illuminated bridge leaves closing overhead](captures/folding-bridge.png) |
+| ![The Echo stage reflected in the mirror wall](captures/echo.png) | ![A heavy lift carrier descending over the pack](captures/carrier.png) | ![Rotating sculpture above the fountain plaza](captures/fountains.png) |
 | ![Strings of lanterns above the wet market road](captures/lanterns.png) | ![Evaporator towers with amber collars](captures/evaporators.png) | ![Tilted solar collectors cresting the cloud deck](captures/solar.png) |
 | ![Pink rib vault over the tram hall](captures/tram-hall.png) | ![Planted aqueduct and spillways](captures/aqueduct.png) | ![Cable stays at the cloud harbour](captures/harbour.png) |
 
@@ -36,7 +38,7 @@ High uses native resolution with temporal AA, 2× MSAA, SMAA and 16× anisotropi
 | --- | --- |
 | ![Earlier neon rails and tail lights](captures/aa-before.png) | ![Filtered rails and tail lights](captures/aa-after.png) |
 
-Both frames show seed 2062 at simulation frame 182 at fixed 30 FPS. Compare the pink rail above the street and the red edge of the rear wing. The city and lighting also changed between builds.
+Both frames show seed 2062 at simulation frame 182 at fixed 30 FPS. Compare the continuous cyan guardrail and the rear light strip. The city and lighting also changed between builds.
 
 ## On the grid
 
