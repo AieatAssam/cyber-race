@@ -19,7 +19,8 @@ void fragment(){
  // Group windows in staggered suites with occasional double-height lobbies.
  float storey=floor(grid.y);
  float suite=hash(vec2(floor(storey*.25),data.w*71.+data.z*49.));
- grid.x*=.79+floor(suite*4.)*.14;
+ grid.x*=(.72+floor(suite*4.)*.16)*mix(1.,.52,step(.76,suite));
+ grid.y+=data.z*4.;
  grid.x+=floor(storey*.25)*step(.55,data.z)*.5;
  grid.y-=.28*sin(grid.y*.785+data.w*6.);
  vec2 id=floor(grid);
@@ -42,6 +43,7 @@ void fragment(){
  frame=mix(frame,.18,farfade);
  vec3 viewdir=normalize(wp-CAMERA_POSITION_WORLD);
  vec3 dir=vec3(dot(viewdir,cross(wn,vec3(0,1,0))),viewdir.y,-abs(dot(viewdir,wn)))+vec3(.00001);
+ dir.z*=.56+.87*suite;
  vec3 room=vec3(uv*2.-1.,1.);
  vec3 hit=(sign(dir)-room)/dir;
  room+=dir*min(hit.x,min(hit.y,hit.z));
@@ -62,6 +64,9 @@ void fragment(){
  float interior=(.09+.42*ceiling+.32*edge_aa(room.z,-.99)+downlight*2.2)*(1.-inside*max(desk,screen)*.92)*(1.-shades);
  vec2 walker=section-vec2(sin(TIME*.68+r*47.),-.28);
  float person=max(edge_aa(length(walker*vec2(2.8,1.)),.39),edge_aa(length(walker-vec2(0.,.43)),.115));
+ float alcove=edge_aa(abs(room.x),.74)*edge_aa(abs(room.y-.12),.52)*edge_aa(room.z,-.985);
+ float shelf=band(room.y*3.,.14)*edge_aa(.985,abs(room.x));
+ interior+=.32*alcove*step(.43,r)+.22*shelf*(1.-farfade);
  interior+=.19*curtain*pleat+.38*inside*screen*edge_aa(.62,r);
  interior*=1.-person*.94*inside*edge_aa(.48,r);
  float streak=hash(vec2(floor(grid.x*46.),floor(grid.y*.25)))*pow(1.-uv.y,3.);

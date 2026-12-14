@@ -24,6 +24,7 @@ var last_usec=0
 var verify=false
 var sky_phase=-1.
 var sweep=-1
+var courier_pixel=Vector2.ZERO
 var capture=false
 var auto_quality=true
 var status=Label.new()
@@ -32,7 +33,9 @@ static var seed_value=2062
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	verify="--verify" in OS.get_cmdline_user_args()
-	if "--sweep" in OS.get_cmdline_user_args(): sweep=0
+	if "--sweep" in OS.get_cmdline_user_args():
+		sweep=0
+		RenderingServer.frame_post_draw.connect(record_courier)
 	shots.sort()
 	capture="--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	auto_quality=not "--balanced" in OS.get_cmdline_user_args()
@@ -204,6 +207,14 @@ func _unhandled_key_input(e):
 				console.apply()
 				console.save()
 
+# Save the projection with its rendered frame. The next physics tick moves
+# the chase camera before snapshot() reads this image.
+func record_courier():
+	if not district or district.fleet.is_empty(): return
+	var vp=get_viewport()
+	var pixel=vp.get_camera_3d().unproject_position(district.fleet[0].global_position)
+	courier_pixel=vp.get_final_transform()*pixel
+
 var writes=[]
 func snapshot(path):
 	var img=get_viewport().get_texture().get_image()
@@ -248,11 +259,18 @@ func _process(delta):
 	if race and sweep>=0 and race.countdown<=0:
 		if sweep<=13000 and (race.distance>=sweep or race.finished):
 			snapshot("/tmp/b7-%05d.png"%sweep)
+			if district:
+				print("Courier ",sweep," ",roundi(courier_pixel.x)," ",roundi(courier_pixel.y))
 			sweep+=250
 		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
 		if not race.bonnet or point==1070: snapshot("/tmp/strata-s%d.png"%point)
+		if point==1070 and race.bonnet and race._demo and "--cabin-shot" in OS.get_cmdline_user_args():
+			set_process(false)
+			await race.sound.shutdown()
+			get_tree().quit()
+			return
 	if race:
 		var mid=smoothstep(4030.,4370.,race.distance)
 		var high=smoothstep(8400.,8800.,race.distance)

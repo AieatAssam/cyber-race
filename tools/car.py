@@ -112,7 +112,7 @@ for sign in [-1,1]:
         curve('Gill',[(sign*.41,1.93+j*.069,.81-j*.029),(sign*.91,1.92+j*.069,.85-j*.019)],dark,.031)
     uv_sphere('Motor',(x,2.49,.422),(.089,.071,.089),dark)
     for j in range(3):
-        bevel_cube('Keel',(sign*(.13+.081*j),2.39,.212),(.028,.59,.18),dark,.009)
+        bevel_cube('Keel',(sign*(.13+.081*j),2.39,.212),(.032,.69,.21),dark,.009)
     curve('Spine',[(sign*.55,1.36,1.042),(sign*.43,1.86,.92),(sign*.32,2.24,.819),(sign*.12,2.61,.686)],pearl,.028)
     for y in [-1.49,1.48]:
         x=sign*1.048
@@ -120,33 +120,28 @@ for sign in [-1,1]:
         o=bpy.context.object;o.name='Tyre | full slick';o.data.materials.append(rubber)
         mod=o.modifiers.new('Rounded tyre','BEVEL');mod.width=.05;mod.segments=4
         curve('Wheel arch | flush lip',[(sign*1.204,y+.477*math.cos(j*math.pi/24),.45+.477*math.sin(j*math.pi/24)) for j in range(25)],dark,.027)
-# Four realistic turbine wheels; axle follows X, front wheel set back from nose.
-for y,label in [(-1.49,'front'),(1.48,'rear')]:
-    for side in [-1,1]:
-        x=side*1.015; z=.46
-        bpy.ops.mesh.primitive_torus_add(major_radius=.315,minor_radius=.112,major_segments=48,minor_segments=16,location=(x,y,z),rotation=(0,math.pi/2,0))
-        tire=bpy.context.object;tire.name='Wheel | '+label+' carbon tyre';tire.data.materials.append(rubber)
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48,radius=.308,depth=.20,location=(x+side*.085,y,z),rotation=(0,math.pi/2,0))
-        rim=bpy.context.object;rim.name='Wheel | palladium barrel';rim.data.materials.append(metal)
-        # Concentric turbine rings and 10 swept spokes on outer face.
-        outer=x+side*.221
-        for j in range(32):
-            a=j*math.tau/32
-            curve('Airless lattice',[(outer,y+r*math.sin(a+b),z+r*math.cos(a+b)) for r,b in [(.296,0),(.395,.11),(.296,.196)]],metal,.008)
-        for rr,minor,ma in [(.255,.018,metal),(.10,.021,dark),(.064,.025,accent)]:
-            bpy.ops.mesh.primitive_torus_add(major_radius=rr,minor_radius=minor,major_segments=40,minor_segments=8,location=(outer,y,z),rotation=(0,math.pi/2,0))
+# Revolved shoulders and dished aero covers share the exact tyre axis.
+for y in (-1.49,1.48):
+    for side in (-1,1):
+        def lathe(profile,material):
+            n=80
+            verts=[(side*x,y+r*math.cos(t*math.tau/n),.45+r*math.sin(t*math.tau/n)) for x,r in profile for t in range(n)]
+            faces=[]
+            for j in range(len(profile)-1):
+                for i in range(n):
+                    a=j*n+i; b=j*n+(i+1)%n
+                    faces.append((a,b,b+n,a+n)[::side])
+            mesh_obj('Wheel | aero',verts,faces,material)
+        lathe([(1.214,.323),(1.231,.342),(1.234,.367),(1.23,.385),(1.218,.41),(1.201,.43)],rubber)
+        lathe([(1.237,.28),(1.242,.306),(1.241,.318),(1.236,.326),(1.217,.336)],metal)
+        lathe([(1.252,.02),(1.253,.10),(1.245,.155),(1.232,.264),(1.234,.293),(1.24,.302)],dark)
+        for r,depth,thick,ma in [(.369,1.233,.004,rubber),(.396,1.226,.004,rubber),(.286,1.237,.006,accent),(.104,1.253,.009,metal),(.066,1.26,.006,accent)]:
+            bpy.ops.mesh.primitive_torus_add(major_radius=r,minor_radius=thick,major_segments=80,minor_segments=8,location=(side*depth,y,.45),rotation=(0,math.pi/2,0))
             bpy.context.object.name='Wheel | precision ring';bpy.context.object.data.materials.append(ma)
-        for j in range(10):
-            a=2*math.pi*j/10
-            # swept blade shown on near and far faces
-            p1=(outer,y+math.cos(a)*.085,z+math.sin(a)*.085)
-            p2=(outer,y+math.cos(a+.23)*.265,z+math.sin(a+.23)*.265)
-            p3=(outer,y+math.cos(a+.43)*.235,z+math.sin(a+.43)*.235)
-            p4=(outer,y+math.cos(a+.20)*.13,z+math.sin(a+.20)*.13)
-            # thin extruded polygon
-            blade=mesh_obj('Wheel | swept turbine vane',[p1,p2,p3,p4],[(0,1,2,3)],accent if j%2 else metal,False)
-            sol=blade.modifiers.new('Vane depth','SOLIDIFY');sol.thickness=.025
-        uv_sphere('Wheel | centre lock',(outer+side*.018,y,z),(.035,.09,.09),dark)
+        uv_sphere('Wheel | lock',(side*1.248,y,.45),(.022,.072,.072),metal)
+        for j in range(6):
+            a=j*math.tau/6
+            curve('Wheel | flute',[(side*(1.264-r*.10),y+r*math.cos(a+r*1.6),.45+r*math.sin(a+r*1.6)) for r in (.124,.17,.23,.265)],metal,.007)
 
 # Seat shell, driver and coaming under the tinted continuous canopy.
 uv_sphere('Seat',(0,.29,.91),(.35,.19,.24),dark)
@@ -157,20 +152,14 @@ for d in (-1,1):
     curve('Roof seal',[(d*x,y,h) for x,y,h in [(.61,-1.39,.86),(.78,-.62,1.11),(.72,.46,1.09),(.59,1.54,.993)]],dark,.019)
     for y in (-.84,.83):
         curve('Door shut line',[(d*x,y+dy,h) for x,dy,h in [(.76,0,.781),(1.02,0,.82),(1.105,.05,.71),(1.086,.08,.51),(1.012,.18,.29)]],dark,.012)
-    for j in range(4):
-        x=d*(.38+.093*j)
-        bevel_cube('Blade pixel bezel',(x,2.714,.545+.023*j),(.087,.073,.061),dark,.019)
-        bevel_cube('Blade pixel',(x,2.753,.545+.023*j),(.066,.012,.027),red,.005)
+    bevel_cube('Blade recess',(d*.32,2.702,.542),(.65,.095,.105),dark,.032)
+    bevel_cube('Blade ribbon',(d*.32,2.754,.545),(.64,.018,.021),red,.008)
     for j in range(3):
         x=d*(.373+.259*j)
-        loft('Keel vane',[(y,[(x-.022,.086),(x+.022,.086),(x+.018,h),(x-.018,h)]) for y,h in [(2,.18),(2.44,.21),(2.73,.122)]],metal)
+        loft('Keel vane',[(y,[(x-.022,.086),(x+.022,.086),(x+.018,h),(x-.018,h)]) for y,h in [(2,.18),(2.44,.21),(2.79,.147)]],metal)
     for j in range(8):
         a=math.tau*j/8
         uv_sphere('Fan stud',(d*.665+.318*math.cos(a),2.532,.422+.318*math.sin(a)),(.014,.011,.014),metal)
-    for y in (-1.49,1.48):
-        for r,ma in [(.289,metal),(.413,dark)]:
-            bpy.ops.mesh.primitive_torus_add(major_radius=r,minor_radius=.009,major_segments=64,minor_segments=6,location=(d*1.225,y,.45),rotation=(0,math.pi/2,0))
-            bpy.context.object.name='Wheel | bead'; bpy.context.object.data.materials.append(ma)
 for o in bpy.context.scene.objects:
     if o.type=='MESH' and o.name.startswith(('Torus','Tyre','Wheel | precision','Wheel | bead','Wheel | front','Wheel | rear')):
         for f in o.data.polygons: f.use_smooth=True
@@ -226,7 +215,7 @@ for variant in ('Sprint','Endurance'):
     for d in (-1,1):
         if fast:
             extras.append(loft('Dorsal',[(y,[(d*.84,.77),(d*.93,.77),(d*.91,h),(d*.88,h)]) for y,h in [(.62,.93),(1.85,1.29),(2.53,1.21)]],pearl))
-            extras.append(bevel_cube('Marker',(d*.89,2.53,1),(.043,.04,.39),red,.01))
+
         else:
             extras.append(loft('Wing mount',[(y,[(d*.68,.74),(d*.85,.74),(d*.77,1.32),(d*.64,1.32)]) for y in (1.67,1.91,2.21,2.3)],pearl))
             extras.append(bevel_cube('Endplate',(d*1.17,2.13,1.27),(.07,.62,.29),pearl,.03))

@@ -406,7 +406,8 @@ func _draw():
 		if a in choices or a in pad.keys:
 			var value=str(choices[a][opt[a]]) if a in choices else OS.get_keycode_string(pad.keys[a])
 			if a in ["Resolution","Music","SFX","Engine","Master","Size","Opacity","Sensitivity"]: value+="%"
-			draw_string(hud.body,Vector2(x+b-215,y+49),value,HORIZONTAL_ALIGNMENT_RIGHT,176,25,c)
+			var value_width=386 if a=="Preset" else 176
+			draw_string(hud.body,Vector2(x+b-39-value_width,y+49),value,HORIZONTAL_ALIGNMENT_RIGHT,value_width,25,c)
 			if a in SLIDERS:
 				var start=Vector2(x+327,y+40)
 				draw_line(start,start+Vector2(270,0),Color(c,.33),6,true)
@@ -435,7 +436,7 @@ func setup():
 	cam.attributes=CameraAttributesPractical.new()
 	cam.attributes.dof_blur_far_distance=16.
 	if DisplayServer.window_is_hdr_output_supported(): pages.Display.insert(7,"HDR")
-	choices={"Preset":["Low","Medium","High","Ultra","Cinematic","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
+	choices={"Preset":["Low","Medium","High","Ultra","Cinematic · Photo/Replay","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
 	for a in ["Master","Engine","SFX","Music"]: choices[a]=[0,10,20,30,40,50,60,70,80,90,100]
 	choices.Steering=["Floating","Paddles","Tilt"]
 	choices.Size=range(75,126,5)
@@ -451,7 +452,7 @@ func setup():
 	opt.Opacity=12
 	opt.Sensitivity=5
 	opt.FOV=2
-	opt.VSync=1
+	opt.VSync=int(not "--uncapped" in OS.get_cmdline_user_args())
 	preset(5 if mobile or not forward else [0,2,3][game.tier])
 	if not r._demo and not testing and config.load(SAVE)==OK:
 		pad.custom=config.get_value("touch","layout",{})
@@ -462,7 +463,7 @@ func setup():
 	opt.Difficulty=r.level-1
 	if not config.has_section_key("options","MSAA") and not r._demo and not testing:
 		opt.AA=2
-		opt.Temporal=int(forward and opt.Preset in [2,3,4])
+		opt.Temporal=int(forward and opt.Preset in [1,2,3,4])
 	if compatibility: pages.Display.erase("AA")
 	if not forward: pages.Display.erase("Temporal")
 	if not forward:
@@ -474,30 +475,28 @@ func setup():
 func preset(p):
 	opt.Preset=p
 	var n=0 if p==5 else p
-	opt.Resolution=[2,3,5,5,5,1][p]
-	opt.Upscaler=int(forward and n<2)
+	# Keep cost increases cumulative. Medium used to turn on contact shadows,
+	# SSAO, a longer view and more shadow taps than High.
+	opt.Resolution=[1,5,5,5,5,1][p]
+	opt.Upscaler=0
 	opt.AA=2
-	opt.MSAA=int(compatibility or n>=3 or p==5)
-	opt.Temporal=int(forward and n>=2)
+	opt.MSAA=int(compatibility or p==5)
+	opt.Temporal=int(forward and n>=1)
 	opt.Sharpening=0
 	opt.Anisotropy=[2,3,4,4,4,2][p]
-	opt.Shadows=0 if p==5 else mini(2,n+1)
-	opt["Shadow range"]=n
-	opt.Fog=(1 if n==2 else mini(2,n)) if forward else 0
-	opt.SSR=n if forward else 0
-	opt.Probes=mini(2,n)
-	opt["View range"]=mini(4,n+1) if p!=5 else 0
+	opt.Shadows=mini(2,n)
+	opt["Shadow range"]=[0,0,1,2,3,0][p]
+	opt.Fog=[0,0,0,1,2,0][p] if forward else 0
+	opt.SSR=maxi(0,n-2) if forward else 0
+	opt.Probes=[0,1,1,2,2,0][p]
+	opt["View range"]=[0,0,1,1,2,0][p]
 	opt.Traffic=mini(2,n)
 	opt.Animation=int(n>0)
-	for a in ["Contact","Shafts","Planar","SSAO","Detail","Bloom","Motion blur","Focus blur","Aberration","Particles","Refraction"]: opt[a]=int(n>0)
-	for a in ["Soft shadows","Hero lights","SSIL","Grain","Flares"]: opt[a]=int(n>=3)
-	opt["Soft shadows"]=int(n>=3)
-	if n==2:
-		opt.Contact=0
-		opt.SSAO=0
-		opt.SSR=1
-		opt["View range"]=1
-	opt.GI=int(n==4 and forward)
+	for a in ["Detail","Bloom","Particles"]: opt[a]=int(n>0)
+	for a in ["Planar","Motion blur","Focus blur","Aberration","Refraction"]: opt[a]=int(n>=2)
+	for a in ["Shafts","Flares"]: opt[a]=int(n>=3)
+	for a in ["Soft shadows","Hero lights","Grain","SSAO"]: opt[a]=int(n==4)
+	for a in ["GI","Contact","SSIL"]: opt[a]=0
 func apply():
 	var vp=get_viewport()
 	var env=game.env
@@ -521,7 +520,7 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,1 if opt.Preset==2 else 4][opt.Shadows])
+		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,1 if opt.Preset<=2 else 3][opt.Shadows])
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)
@@ -538,9 +537,9 @@ func apply():
 		for node in city.get_children():
 			if node.has_meta("lod"):
 				var lod=node.get_meta("lod")
-				node.visible=opt.Preset!=5 or lod==2
-				node.visibility_range_begin=0 if opt.Preset==5 else [0,112,250][lod]
-				node.set_instance_shader_parameter("lod_cell",Vector4.ZERO if opt.Preset==5 else node.get_meta("cell"))
+				node.visible=opt.Preset not in [0,5] or lod==2
+				node.visibility_range_begin=0 if opt.Preset in [0,5] else [0,112,250][lod]
+				node.set_instance_shader_parameter("lod_cell",Vector4.ZERO if opt.Preset in [0,5] else node.get_meta("cell"))
 			if node is ReflectionProbe:
 				node.visible=opt.Probes==2 or (opt.Probes==1 and i%3==0)
 				i+=1
@@ -549,6 +548,7 @@ func apply():
 				node.light_volumetric_fog_energy=2.8*opt.Shafts
 			if node is MultiMeshInstance3D and node.has_meta("traffic"):
 				node.multimesh.visible_instance_count=roundi(node.multimesh.instance_count*[.25,.65,1.][opt.Traffic])
+	vp.mesh_lod_threshold=[4.,2.5,1.55,1.,.8,4.][opt.Preset]
 	cam.far=choices["View range"][opt["View range"]]
 	cam.attributes.auto_exposure_enabled=forward and opt["Auto exposure"]>0
 	env.adjustment_saturation=[1.,.91,1.12,.08][opt.Grade]

@@ -13,6 +13,8 @@ var track
 var clock=0.
 var active=""
 var lights=[]
+var deliveries=[]
+var service=[]
 
 func mesh(parent,shape,mat,pos,dimensions):
 	var n=MeshInstance3D.new()
@@ -58,6 +60,10 @@ func build(city,driver):
 		var kind=i%4
 		if i<4:
 			mesh(n,c.models.Drone,"",Vector3.ZERO,Vector3.ONE*.83)
+			if i==0:
+				block(n,"amber",Vector3(0,-.25,0),Vector3(.57,.19,.43))
+				for side in [-1,1]:
+					block(n,"dark",Vector3(.29*side,-.29,0),Vector3(.045,.34,.47))
 			mesh(n,halo,"",Vector3(0,0,.4),Vector3.ONE)
 		else:
 			mesh(n,c.models.Shuttle if kind==0 else c.models.Train,"",Vector3.ZERO,Vector3.ONE*[.41,.29,.48,.21][kind])
@@ -169,7 +175,7 @@ func stands(s):
 					if cos(phase*13.)>.91: continue
 					if i%4==3 and sin(j+h)>.0: continue
 					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
-					var pose=2 if s<4300 and i%4==1 else (i+j+h)%2
+					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
 					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase),.36+.32*sin(phase*3.),phase))
 	c.flush_batches()
 func _process(dt):
@@ -182,6 +188,17 @@ func _process(dt):
 			board.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][(j+int(clock*.44))%4]
 	animate_industry(s)
 	animate_vistas(s)
+	for unit in service:
+		var bot=unit[0]
+		bot.visible=absf(unit[2]-s)<122.
+		if bot.visible:
+			bot.transform=unit[1].translated_local(Vector3(2.6*sin(clock*1.2),.9*sin(clock*2.4),0))
+	for stop in deliveries:
+		var craft=stop[0]
+		craft.visible=absf(stop[2]-s)<184.
+		if craft.visible:
+			var lift=smoothstep(-.64,.92,cos(clock*.47+stop[2]))
+			craft.transform=stop[1].translated_local(Vector3(0,.73+lift*12.,lift*7.)).scaled_local(Vector3.ONE*.58)
 	var count=[12,42,76][opt.get("Traffic",2)]
 	for i in fleet.size():
 		var n=fleet[i]
@@ -189,7 +206,9 @@ func _process(dt):
 		if not n.visible: continue
 		var d=1 if i%2 else -1
 		if i<4:
-			n.transform=track.frame(s+14+i*2+sin(clock*2+i)*4).translated_local(Vector3(d*(10+i*.67),2.7+.38*sin(clock*3+i)+track.air_height(s),0))
+			var lead=25.+sin(clock*.73)*6. if i==0 else 14.+i*2.+sin(clock*2+i)*4.
+			var lane=7.3+sin(clock*.94) if i==0 else 10.+i*.67
+			n.transform=track.frame(s+lead).translated_local(Vector3(d*lane,3.64+.38*sin(clock*3+i)+track.air_height(s+lead),0))
 			n.look_at(race.player.position,Vector3.UP,true)
 		else:
 			var at=fposmod(i*91.+clock*(31.+i%4*7.)*d-s,510.)-64.
@@ -258,6 +277,35 @@ func infrastructure():
 	# the same travel phase, regardless of mesh scale.
 	c.kinetic("commuters",7)
 	c.kinetic("falls",8)
+	for at in [384,1540,2790,4120,5030,6040,6870,8910,9570,10400,11780,12550]:
+		var deck=track.frame(at).translated_local(Vector3(-21,3.7,0))
+		c.box("alloy",deck,Vector3(0,-.5,0),Vector3(14,1,13))
+		for edge in [-1,1]:
+			c.box("amber",deck,Vector3(edge*5.7,.04,0),Vector3(.17,.09,11))
+		var craft=mesh(self,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE)
+		deliveries.append([craft,deck,at])
+		var wall=deck.translated_local(Vector3(-6.5,4,0)).rotated_local(Vector3.UP,PI/2)
+		c.box("alloy",wall,Vector3.ZERO,Vector3(12,8,.52))
+		for j in range(-3,4):
+			c.box("dark",wall,Vector3(0,j,.28),Vector3(11.7,.88,.1))
+		var bot=Node3D.new()
+		add_child(bot)
+		mesh(bot,c.models.Drone,"",Vector3.ZERO,Vector3.ONE)
+		block(bot,"ice",Vector3(0,0,-.7),Vector3(.064,.064,.78))
+		block(bot,"amber",Vector3(0,0,-1.08),Vector3(.66,.12,.1))
+		service.append([bot,wall.translated_local(Vector3(0,0,1.46)),at])
+		var walk=track.frame(at+52).translated_local(Vector3(0,11,0))
+		c.box("dark",walk,Vector3(0,-.42,0),Vector3(66,.84,4))
+		for side in [-1,1]:
+			c.box("ice",walk,Vector3(0,-.21,2*side),Vector3(66,.13,.14))
+			c.box("alloy",walk,Vector3(28*side,-12,0),Vector3(2,24,4))
+			c.box("alloy",walk,Vector3(0,.89,2*side),Vector3(66,.075,.075))
+			for j in range(-32,33,4):
+				c.box("alloy",walk,Vector3(j,.43,2*side),Vector3(.08,.9,.08))
+			for j in 4:
+				var foot=walk.translated_local(Vector3(10*side-5+j*3,0,side*.72)).rotated_local(Vector3.UP,PI/2)
+				c.batch("Fan6",foot,Color(.18+j*.16,.31,.63,-1.17-j*.22-side*.09))
+		c.flush_batches()
 	for s in [160,810,1260,1920,2510,3400,4070,4550,5200,5720,6410,7190,8520,9100,9960,10400,11180,11970,12520]:
 		for side in [-1,1]:
 			var t=track.frame(s).translated_local(Vector3(side*26,-10 if side==1 else -4,0))

@@ -48,7 +48,14 @@ def inspect_frame(rgb, name):
     return patch.repeat(3, 0).repeat(3, 1)
 
 
-def review(zoom_dir=None):
+def review(zoom_dir=None, courier_log=None):
+    positions = {}
+    couriers = []
+    if courier_log:
+        for line in courier_log.read_text().splitlines():
+            if line.startswith("Courier "):
+                metre, x, y = map(int, line.split()[1:])
+                positions[metre] = x, y
     if zoom_dir:
         zoom_dir.mkdir(parents=True, exist_ok=True)
     frames = [ROOT / f"b7-{metre:05}.png" for metre in range(0, 13001, 250)]
@@ -64,6 +71,11 @@ def review(zoom_dir=None):
                               check=True).stdout
         rgb = np.frombuffer(data, np.uint8).reshape(1080, 1920, 3)
         patches.append(inspect_frame(rgb, path.stem))
+        if courier_log:
+            x, y = positions[idx * 250]
+            if not (80 <= x <= 1840 and 44 <= y <= 1036):
+                raise ValueError(f"Check courier projection at {idx * 250} m")
+            couriers.append(rgb[y-44:y+44, x-80:x+80].copy())
         if zoom_dir:
             subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(path),
                             "-vf", "scale=iw*3:ih*3:flags=neighbor", "-frames:v", "1",
@@ -78,9 +90,19 @@ def review(zoom_dir=None):
                             str(ROOT / f"review7-{idx // 16}.png")],
                            input=out.tobytes(), check=True)
             patches.clear()
+    if couriers:
+        # Inspect actual visibility against signs, windows and the HUD.
+        while len(couriers) % 6:
+            couriers.append(np.zeros_like(couriers[0]))
+        out = np.vstack([np.hstack(couriers[i:i+6]) for i in range(0, len(couriers), 6)])
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo",
+                        "-pix_fmt", "rgb24", "-s", f"{out.shape[1]}x{out.shape[0]}", "-i", "-",
+                        str(ROOT / "couriers9.png")], input=out.tobytes(), check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--zoom-dir", type=Path, help="Also write full 5760×3240 review copies")
-    review(parser.parse_args().zoom_dir)
+    parser.add_argument("--courier-log", type=Path, help="Sweep log for the parcel drone contact sheet")
+    args = parser.parse_args()
+    review(args.zoom_dir, args.courier_log)

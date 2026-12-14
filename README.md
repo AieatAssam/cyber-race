@@ -26,10 +26,10 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 
 | Grid | Promenade | Air traffic |
 | --- | --- | --- |
-| ![Sprint bodywork and turbine wheels](captures/detail-cars.png) | ![Spectators in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
+| ![Sprint bodywork and dished aero wheels](captures/detail-cars.png) | ![Spectators in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
 | ![Twin fans and diffuser on the player car](captures/detail-rear.png) | ![Trees on the upper gantry](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
 
-The close-ups use fixed in-game cameras. See the [Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
+The close-ups use fixed in-game cameras. Watch for pedestrians on the bridges, queues at transit stops and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
 
 ## Features
 
@@ -48,7 +48,7 @@ The close-ups use fixed in-game cameras. See the [Endurance wing](captures/detai
 
 ## Edge quality
 
-High uses native resolution with temporal AA, SMAA and 16× anisotropic filtering. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
+High uses native resolution with temporal AA, SMAA and 16× anisotropic filtering. It combines a reflected camera on wet roads with sparse reflection probes. Ultra adds screen-space reflections and volumetric fog. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
 
 | Previous High | Current High |
 | --- | --- |
@@ -66,7 +66,7 @@ Along the route, look for the [emergency escort](captures/intercept.png), [drone
 |---|---|
 | ![Preset, upscaling and frame controls](captures/settings.png) | ![A camera follows the pack](captures/replay.png) |
 
-Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic enables expensive SDFGI on Forward+. HDR appears on supported displays. Driving includes steering assist, automatic braking, racing line, camera and rival level. Under Audio, the optional announcer uses a device English voice when available. Captions also work independently under Accessibility.
+Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. It adds soft shadows, ambient occlusion, dense fog and a longer view. SDFGI remains a separate lighting option. HDR appears on supported displays. Driving includes steering assist, automatic braking, racing line, camera and rival level. Under Audio, the optional announcer uses a device English voice when available. Captions also work independently under Accessibility.
 
 ## Controls
 

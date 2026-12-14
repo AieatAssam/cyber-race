@@ -165,15 +165,18 @@ func flush_batches():
 			node.layers=16
 		if key.begins_with("Bay"):
 			node.set_meta("lod",key.right(1).to_int())
-		if key in ["air","Fan0","Fan1","Fan2","commuters"]: node.set_meta("traffic",true)
+		if key.begins_with("Fan") or key in ["air","commuters"]: node.set_meta("traffic",true)
 		if key in ["air","drones","launch","lift","commuters","falls"]: node.extra_cull_margin=180
 		if mats.has(key): node.material_override=filaments.get(key,mats[key])
 		if key in ["ice","pink","amber","red","white","pulse","lift","launch","drones","air","Fan0","Fan1","Fan2","cascade","falls","wave","spill","marquee","storm","Kiosk","Farm","Gallery","commuters"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=1250 if key=="glass" else 760
 		if key in ["Fan0","Fan1","Fan2","Kiosk","commuters","falls","cascade","Gallery","wave","Lantern"]:
 			node.visibility_range_end=395
+		if key.begins_with("Fan"):
+			node.layers=16
+			if key=="Fan6": node.extra_cull_margin=10
 		if key.begins_with("Fan") or key=="Ribbon":
-			node.visibility_range_end=102 if key!="Ribbon" else 270
+			node.visibility_range_end=66 if key!="Ribbon" else 270
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key=="Subdeck":
 			node.layers=16
@@ -195,7 +198,7 @@ func flush_batches():
 		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train"]:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","Kiosk","Garden","Farm"]:
-			node.visibility_range_end=270
+			node.visibility_range_end=110 if key=="Garden" else 270
 		if key=="RailFar":
 			node.visibility_range_begin=160
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -953,6 +956,9 @@ func promenades():
 					flood(t.translated_local(Vector3(0,-3,6)),Color("ff9955") if side<0 else Color("ff447a"))
 				if start<4300 and (j+side+start)%4!=0:
 					batch("Kiosk",t)
+					batch("Fan4",t.translated_local(Vector3(0,0,1.27)),Color(.72,.22,.045,j))
+					box("alloy",t,Vector3(0,.48,1.97),Vector3(2.6,.96,.5))
+					box("amber",t,Vector3(0,.94,1.97),Vector3(2.72,.07,.61))
 					var storefront=t.translated_local(Vector3(0,5.74,.6))
 					box("dark",storefront,Vector3.ZERO,Vector3(7.4,1.71,.39))
 					var menu=Label3D.new()
@@ -966,11 +972,19 @@ func promenades():
 					if j%4==0: mist(t.translated_local(Vector3(0,2,3)),Vector3(5,8,4),.085)
 				elif j%3==0:
 					batch("Garden",t.scaled_local(Vector3(.67,1,.52)))
+				if j==4:
+					batch("Fan6",t.translated_local(Vector3(0,0,2.66)).rotated_local(Vector3.UP,PI/2),Color(.23,.44,.71,-1.24-side*.15))
+				if j==5 and start>4300:
+					box("alloy",t,Vector3(3,1.45,3.35),Vector3(.19,2.9,.21))
+					box("ice",t,Vector3(3,2.63,3.35),Vector3(1.37,.61,.25))
+					for q in 5:
+						batch("Fan"+str(3+q%3),t.translated_local(Vector3(2.-q*.93,0,3.6)).rotated_local(Vector3.UP,1.5),Color(.58,.13+q*.12,.3,q))
+					continue
 				for k in 4:
-					var f=t.translated_local(Vector3(k*2-3,.78,3.45+.68*sin(j+k)))
+					var f=t.translated_local(Vector3(k*2-3,.78,3.65+.37*sin(j+k)))
 					var phase=j*.71+k
 					if k==1 and j%3==0: continue
-					batch("Fan2" if k==2 else "Fan0",f.translated_local(Vector3(.47*sin(phase),-.78,0)),Color(.14+.12*k,.14,.34+.26*sin(phase),phase))
+					batch("Fan"+str([5,3,2,0][k]),f.translated_local(Vector3(.47*sin(phase),-.78,0)),Color(.14+.12*k,.14,.34+.26*sin(phase),phase))
 				for h in [.42,1.1]:
 					cable(t*Vector3(-4.1,h,4.8),t*Vector3(4.1,h,4.8),.086)
 				for x in [-3,0,3]: box("alloy",t,Vector3(x,.55,4.8),Vector3(.1,1.1,.1))

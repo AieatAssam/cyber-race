@@ -83,10 +83,10 @@ The collector checks the PNG headers and dimensions before replacing the gallery
 ## Photographic limits
 
 - The three cars share wheel, driver and fan assemblies. Subdivision rounds the shell and canopy. The tinted glass reveals a simple seat, dash and helmet. The doors have surface seams, and the rear lamps use emissive inserts. The cabin is a separate camera model. Body contact can still clip.
-- The near trees mix rounded crowns and leaf cards. More distant roofs use fewer shapes. Wind, translucency and occlusion are shader approximations. Spectators repeat three poses, including one umbrella pose. Hands and clothing can intersect. The rotors use translucent discs, and cockpit glazing on aircraft is opaque. Distant lane traffic has simpler silhouettes and can reset or overlap scenery.
+- The trees use folded polygon clusters with solid edges. Near branches have more twigs and leaves than rooftop trees. Leaves share a few profiles and their colour, wind and backlighting are procedural. Six standing poses plus a walking mesh repeat in the crowd. The walk is a vertex animation with a reversal at each end. Clothing, fingertips and umbrellas can still intersect, and facial features simplify at distance. The rotors use translucent discs, and cockpit glazing on aircraft is opaque. Distant lane traffic has simpler silhouettes and can reset or overlap scenery.
 - Bay profiles still repeat. The glass shader traces room boxes and projects furniture, blinds and curtains. The reflected skyline on distant windows is synthetic. Clouds use layered noise and a displaced deck. The ring and elevator are world geometry. Holograms use translucent surfaces, so crossing ribbons can overlap and brighten.
-- Water combines SSR, box probes and a reflected camera tangent to the local road. At 1080p its 800×450 image can soften signs. Curves and elevation changes can misalign reflections, and objects outside the camera mask or range may disappear. Spray follows wet district and speed, without individual tyre-to-puddle contact tests. Rain splashes and surface rings are independent. The cockpit beads refract a screen image.
-- Fine details can still shimmer in motion, particularly wheel spokes, thin cables and distant window trim. Temporal filtering can soften fast motion. The route review samples stills at 250 m intervals. It cannot establish the absence of aliasing at all times or on all seeds.
+- High water reflections use box probes and a reflected camera tangent to the local road. Ultra and Cinematic add SSR. At 1080p its 800×450 image can soften signs. Curves and elevation changes can misalign reflections, and objects outside the camera mask or range may disappear. Spray follows wet district and speed, without individual tyre-to-puddle contact tests. Rain splashes and surface rings are independent. The cockpit beads refract a screen image.
+- Fine details can still shimmer in motion, particularly wheel accents, thin cables and distant window trim. Temporal filtering can soften fast motion. The route review samples stills at 250 m intervals. It cannot establish the absence of aliasing at all times or on all seeds.
 - The static clearance check covers a 20 m corridor from 0.38 to 2.62 m above the track or assisted jump path, sampled every two metres. It excludes moving traffic and district actors. Cold shader caches, controller latency, mobile hardware and HDR remain separate test cases.
 
 ## Final verification on Apple M5
@@ -391,3 +391,55 @@ The verbose desktop log identified 26 WAV resources, 26 WAV playbacks and the ge
 The full magnifications were generated with `python3 -B tools/sweep.py --zoom-dir /tmp/strata8-300`. In addition to the strongest contrast tile per marker, two 300% crops from every frame sampled the upper scene and road. Small stippled patches remain in the highlights above the cloud deck. The before/after pairs use the same 2780 m and 11270 m triggers. The enlarged files in /tmp are temporary.
 
 The native Metal rerun with `--audio-driver Dummy --resolution 1280x720 --fixed-fps 10 -- --demo --verify --balanced` and `--seed=` set to 2062, 101, 1551, 819 and 247 finished first on all five with exit 0. Wall FPS in order was 55.93, 58.72, 54.76, 56.40 and 63.28. Combined stdout and stderr contained no errors or warnings. Dummy audio exercises the mixer without verifying audible output. The shutdown warning is specific to the CoreAudio runs in this comparison.
+
+## Ninth pass · Streets and race presets
+
+These notes supersede the eighth-pass defaults. Rebuild with the two Blender commands above, then import with Godot 4.8. The three vehicle exports and kits.glb are included. The project and export presets retain their original names and paths.
+
+### Capture and review
+
+Run `sh tools/gallery.sh > /tmp/strata9-gallery.log 2>&1`, then `python3 -B tools/sweep.py --courier-log /tmp/strata9-gallery.log`. The gallery script uses the native Metal window, Dummy audio and High at 1920×1080. The cockpit camera uses seed 247. Its dedicated `--cabin-shot` option drains the mixer and waits for image writes after the 1070 m frame. The earlier forced quit produced a late ObjectDB warning. The three historical comparisons remain fixed.
+
+- The first tree close-up showed branches through the canopy but cropped the planter and part of the trunk. Pulled the camera back and added climbing stems and trellises. The three growth habits use different branching radii, heights and leaf angles. Folded clusters use opaque geometry, so there is no alpha threshold or alpha-to-coverage pass to sparkle. TAA and SMAA filter their silhouettes on High.
+- The first grandstand shot showed trouser fabric breaking through coat hems, plus a row of repeated umbrella poses. Narrowed the upper legs, flared the coat skirts and staggered the six poses. Visors, collars, phones, hair, raised arms and umbrellas read most clearly at trackside. A seventh mesh walks across plazas and elevated walkways.
+- Checked the player tail, Sprint dorsal fins and Endurance wing. The dished covers and sidewall profiles share the tyre axis. The rear bar now sits in a graphite recess, the vertical Sprint markers are gone and the diffuser extends beneath the twin fans.
+- The road mask combines interpolated multi-scale noise with camber and wheel ruts. Wetness fades through a broad damp shoulder. A rain ring perturbs the normal and reflected camera lookup. The towers vary suite width and room depth, with alcoves and shelf lighting behind the pane.
+- The market counters have staff, transit signs have queues and the new pads have landing shuttles. Service drones trace the adjacent wall panels. Existing crossing lanes pass both above and below the road. An amber parcel carrier flies ahead on the left, including in tunnels and through the wall roll. The sweep records its last rendered position. Inspect /tmp/couriers9.png in route order to see the actual pixels against signs and traffic.
+
+### Verification
+
+`sh tools/verify_desktop.sh` ran native locked Balanced, 1280×720, fixed 10, with Dummy audio. All five runs finished first with exit 0. The combined log contained no warnings or errors.
+
+| Seed | Seconds | Wall FPS |
+| --- | ---: | ---: |
+| 2062 | 82.486 | 110.40 |
+| 101 | 81.680 | 110.75 |
+| 1551 | 82.099 | 109.90 |
+| 819 | 81.845 | 107.85 |
+| 247 | 81.904 | 109.34 |
+
+The static corridor scan returned five empty hit sets. A clean temporary copy without the import cache passed macOS headless import and the fixed-60 Dummy demo in 82.486 s. The sandbox required a writable temporary log path. Linux remains unverified. The local runtime is macOS arm64, no installed Docker image supplied the Linux Godot 4.8 importer and the 4.7.2 export templates cannot import this project. The existing Ubuntu CI workflow requires a download. No downloads or release exports were performed.
+
+### M5 preset measurements
+
+Run `sh tools/bench.sh` to produce three full races per preset and a table. `python3 -B tools/bench.py` rechecks the saved logs. Godot 4.8 stable, Apple M5, Forward+ Metal 4.0, 1920×1080 window, seed 2062, Dummy audio, VSync requested off with `--uncapped`. Fixed 12 governs simulation steps. The table uses wall throughput after grid loading, with the arithmetic mean of three launches.
+
+Medium previously selected contact shadows, ambient occlusion, a longer view and stronger shadow filtering than High. The original Medium control run here averaged 43.65 FPS. Removing the extra work and the spatial upscaler improved the first trial to 79.88 FPS. Performance varied considerably across development runs. The simpler 62% and 75% Medium trials were within one FPS of Low in the later suite. At 86% with TAA, Medium still averaged 112.91 FPS, only 0.15 FPS behind Low. The final Medium runs use native resolution with the edge filter, low shadows and a 550 m view. Low uses 55% and SMAA. Medium and above render at 100% with TAA and SMAA. High uses planar reflection and sparse probes, Ultra adds half-resolution SSR, full probes and volumetric fog. Cinematic increases shadow range, fog density, SSR steps and view distance, and adds SSAO and soft shadows. SDFGI and SSIL remain manual options. Cinematic is labelled for photos and replay.
+
+| Preset | Run 1 | Run 2 | Run 3 | Mean FPS | Target |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low | 112.67 | 113.26 | 113.25 | 113.06 | 110 |
+| Medium | 108.48 | 107.81 | 108.21 | 108.17 | 90 |
+| High / Balanced | 91.20 | 91.45 | 91.25 | 91.30 | 70 |
+| Ultra | 78.61 | 77.98 | 77.96 | 78.18 | 40 |
+| Cinematic | 67.48 | 67.26 | 67.38 | 67.37 | 20 |
+
+All fifteen races finished first. The original benchmark shell was edited while running, which broke its trailing summary command after the fifteen finishes. The table was generated independently from the individual logs with the final three Medium runs replacing the experimental settings. These figures describe a warmed machine and requested settings. They do not guarantee frame pacing or a minimum under sustained load.
+
+The final gallery and touch and replay checks exited 0 with no warnings or errors. The audit verified 83 distinct 1080p frames and the README and handoff links. The High sweep averaged 87.12 wall FPS with readbacks, excluding final PNG drain. All 53 courier crops showed the amber package or its carrier. Luma ranged from 44.9 at 750 m to 94.6 at 9750 m on a 0–255 scale.
+
+### Photographic limits
+
+The review covered a high-contrast 300% crop for each 250 m marker, a full-route contact sheet and adjacent motion samples. I saw no recurring tree bands, rail flashes or new sustained shimmer in those samples. Thin diagonals can still step, rain streaks only last a few frames, and TAA softens distant people and leaves. This sampling cannot exclude every transient. At race distance the parcel drone sometimes reads as two lights. Its course-relative flight path keeps pace with the camera. Off-route actors can overlap, and the fixed corridor test excludes them.
+
+Faces and hand poses are stylised and shared across the crowd. The walker reverses at the end of a short path. Folded leaves have no fine cutouts or simulated self-shadowing. The wheel and light assemblies are shared among all three shells. Shelves, blinds and room depth are projected, and the wet road uses a local plane that can skew a reflection on bends. Rain rings do not track individual drops. See the earlier photographic limits for additional capture and platform caveats.
