@@ -7,8 +7,6 @@ on:
 
 permissions:
   contents: write
-  pages: write
-  id-token: write
 
 concurrency:
   group: publish-${{ github.ref }}
@@ -36,18 +34,16 @@ jobs:
         run: godot --headless --audio-driver Dummy --import
       - name: Export all platforms
         run: |
-          mkdir -p build/windows build/linux build/web dist
-          for preset in Windows Linux macOS Web; do
+          mkdir -p build/windows build/linux dist
+          for preset in Windows Linux macOS; do
             godot --headless --audio-driver Dummy --export-release "$preset"
           done
           test -f build/windows/strata-2062.exe
           test -f build/linux/strata-2062.x86_64
           test -f build/strata-2062-macos.zip
-          test -f build/web/index.html
           (cd build/windows && zip -qr ../../dist/strata-2062-windows.zip .)
           (cd build/linux && zip -qr ../../dist/strata-2062-linux.zip .)
           cp build/strata-2062-macos.zip dist/
-          (cd build/web && zip -qr ../../dist/strata-2062-web.zip .)
       - name: Export Android (debug-signed APK, best effort)
         continue-on-error: true
         run: |
@@ -63,22 +59,9 @@ jobs:
         with:
           name: builds
           path: dist/
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: build/web
       - name: Attach builds to release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/* --title "${GITHUB_REF_NAME}" --generate-notes
 
-  pages:
-    needs: export
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - id: deploy
-        uses: actions/deploy-pages@v4

@@ -25,3 +25,6 @@ jobs:
           godot --headless --audio-driver Dummy --fixed-fps 60 -- --demo --verify 2>&1 | tee run.log
           grep -q "^FINISH" run.log
           ! grep -E "SCRIPT ERROR|Parse Error" import.log run.log
+      - name: README images exist
+        run: |
+          grep -oE '\]\([^)]+\.png\)' README.md | sed -E 's/^\]\(|\)$//g' | while read -r f; do test -f "$f" || { echo "README references missing image: $f"; exit 1; }; done

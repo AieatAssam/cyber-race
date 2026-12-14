@@ -21,7 +21,6 @@ window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 [rendering]
 renderer/rendering_method.mobile="mobile"
-renderer/rendering_method.web="gl_compatibility"
 renderer/rendering_method="forward_plus"
 anti_aliasing/quality/screen_space_aa=0
 lights_and_shadows/directional_shadow/size=4096

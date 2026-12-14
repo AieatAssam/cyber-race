@@ -1,8 +1,0 @@
-<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><title>STRATA 2062</title>
-$GODOT_HEAD_INCLUDE
-<style>body{margin:0;background:#060e21;color:white}canvas{display:block}#load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;background:#060e21;gap:4vh}img{width:60vw}progress{width:42vw;height:6px;accent-color:cyan}</style></head><body>
-<canvas id="canvas"></canvas><div id="load"><img src="$GODOT_SPLASH" alt="STRATA 2062"><progress></progress></div>
-<script src="$GODOT_URL"></script><script>
-const panel=document.querySelector('#load'), bar=document.querySelector('progress');
-new Engine($GODOT_CONFIG).startGame({onProgress:(n,total)=>{if(total)bar.value=n/total}}).then(()=>panel.remove()).catch(e=>panel.textContent=String(e))
-</script></body></html>

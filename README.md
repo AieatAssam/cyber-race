@@ -1,8 +1,6 @@
 ![STRATA 2062](brand/readme.png)
 
-### ▶ [Play in your browser](https://aieatassam.github.io/cyber-race/)
-
-> **⚠ The browser version is a reduced-fidelity preview.** Web builds cannot use Godot's Forward+ renderer, so they run on WebGL 2 without screen-space reflections, volumetric fog, ambient occlusion or the mirror megastructure, and look far flatter than the screenshots below. For the real thing, [download a desktop build](https://github.com/AieatAssam/cyber-race/releases/latest) or run the project in Godot 4.8.
+### ⬇ [Download for Windows, macOS, Linux and Android](https://github.com/AieatAssam/cyber-race/releases/latest)
 
 A procedurally generated futuristic city racer set in 2062. Thirteen kilometres of road climb from a wet neon undercity, through a transit and industry tier, to a sky city above the clouds — in a 3.2 MW fan-suction hypercar that tops out near 640 km/h.
 

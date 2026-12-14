@@ -121,7 +121,7 @@ Surface and input review. tools/surfaces.gd bakes six packed slope, height and o
 
 ### Fourth-pass implementation and reproduction
 
-- `brand/` holds the shared wordmark, splash, platform icon sizes and custom Web loader. The Web exporter inserts its favicon through the head include. Preset names and output paths remain unchanged.
+- `brand/` holds the shared wordmark, splash, platform icon sizes. The Web export and GitHub Pages site were removed (WebGL 2 could not match the Forward+ look). Preset names and output paths remain unchanged.
 - `console.gd` runs above the HUD, routes keyboard, D-pad and touch navigation, owns the camera and applies options from `user://display.cfg`. `controls.gd` combines held driving actions. `career.gd` keeps trial ghosts in a separate namespace in `user://strata.json`. Replay transforms stay in memory until restart.
 - `district.gd` uses the course frame at each anchor to choreograph vehicles and scenery. The escort, drone emblem, storm, crane, flock, arena, liner, express and fireworks start around 485, 2050, 3970, 6070, 7210, 8860, 10185, 11230 and 12890 metres. The collector uses slightly later frames for the flyby, flock and fireworks.
 - `weather.gd` drives local particle fields, undercity mist and the cloud crossing. The road reflection camera only updates on wet sections, limited to the starting stretch below Ultra. The original tower mirror has its own viewport. Use `godot --headless --script tools/surfaces.gd` and `python3 tools/ambience.py` to regenerate the new material tiles and loops, then reimport.
@@ -151,3 +151,7 @@ Final Balanced fixed-step desktop suite, including the contact-shadow setting, p
 - Screen-space effects have edge artifacts. Road reflections use a local plane and the mirror camera is approximate. Contact, fog, GI, reflections and anti-aliasing depend on the renderer. Flare ghosts, glass distortion, decals and material relief are shader approximations. Some visual effects are tied to the preset or active race speed. SDFGI is too slow here for ordinary racing. Replay restores poses and uses live scenery, without recording the original audio mix or particle history.
 
 The final UI smoke test passed with the garage car fully framed, the affordability message visible and the controller taking over after touch. A run overlapping the Compatibility launch took 44.78 seconds to reach the grid. An isolated repeat took 1.302 seconds. Cold or concurrent launch latency remains a risk. The 51 gallery PNGs include a separate Mobile renderer preview. Local documentation links were checked.
+
+## Standing rule: README screenshots
+
+README.md embeds images from captures/ and brand/. After any visual rework, re-run the capture process (tools/captures.py after the two capture runs) so every embedded image shows the current build, keep the filenames README uses, and add or swap images when a pass adds or removes a set-piece or screen. Screenshots must come from the native Forward+ build. CI fails if README references a missing image.
