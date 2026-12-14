@@ -1,0 +1,73 @@
+name: Build and publish
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GODOT_VERSION: 4.8-stable
+      TEMPLATES_DIR: 4.8.stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip && sudo mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p ~/.local/share/godot/export_templates
+          unzip -q templates.tpz && mv templates ~/.local/share/godot/export_templates/${TEMPLATES_DIR}
+          rm godot.zip templates.tpz
+      - name: Import assets
+        run: godot --headless --audio-driver Dummy --import
+      - name: Export all platforms
+        run: |
+          mkdir -p build/windows build/linux build/web dist
+          for preset in Windows Linux macOS Web; do
+            godot --headless --audio-driver Dummy --export-release "$preset"
+          done
+          test -f build/windows/strata-2062.exe
+          test -f build/linux/strata-2062.x86_64
+          test -f build/strata-2062-macos.zip
+          test -f build/web/index.html
+          (cd build/windows && zip -qr ../../dist/strata-2062-windows.zip .)
+          (cd build/linux && zip -qr ../../dist/strata-2062-linux.zip .)
+          cp build/strata-2062-macos.zip dist/
+          (cd build/web && zip -qr ../../dist/strata-2062-web.zip .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: builds
+          path: dist/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - name: Attach builds to release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --title "${GITHUB_REF_NAME}" --generate-notes
+
+  pages:
+    needs: export
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

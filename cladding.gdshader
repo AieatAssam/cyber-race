@@ -1,0 +1,28 @@
+shader_type spatial;
+uniform vec4 metal_color:source_color;
+uniform bool concrete;
+uniform bool carbon;
+varying vec3 surface;
+varying vec3 axis;
+void vertex(){
+ surface=VERTEX*vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+ axis=abs(NORMAL);
+}
+void fragment(){
+ vec2 p=axis.x>.5 ? surface.zy : (axis.y>.5 ? surface.xz : surface.xy);
+ vec2 tile=vec2(2.75,1.36);
+ vec2 q=abs(mod(p+tile*.5,tile)-tile*.5);
+ vec2 fw=max(fwidth(p),vec2(.002));
+ float seam=max(1.-smoothstep(.004,.013+fw.x,q.x),1.-smoothstep(.004,.013+fw.y,q.y));
+ float rivet=1.-smoothstep(.018,.028+fw.x,length(q-vec2(.075)));
+ float louvre=step(q.y,.19)*step(.22,q.x)*step(.56,fract(p.y*19.));
+ float detail=1.-smoothstep(.018,.17,max(fw.x,fw.y));
+ float hash=fract(sin(dot(floor(p/tile),vec2(41.3,17.7)))*573.4);
+ float wear=detail*(rivet*.52+seam*.7+louvre*.5);
+ ALBEDO=metal_color.rgb*(.72+hash*.34)*(1.-wear);
+ ROUGHNESS=.26+.085*hash+.36*wear;
+ METALLIC=.66;
+ if(concrete){float stain=.5+.5*sin(p.x*15.+sin(p.x*26.)); ALBEDO*=.85-.27*stain*exp(-q.y*3.); METALLIC=.04; ROUGHNESS=.84;}
+ if(carbon){EMISSION=vec3(.009,.014,.023); float weave=sin(p.x*1600.)*sin(p.y*1600.); ALBEDO*=.8+.2*weave; ROUGHNESS=.36+.09*weave;}
+ NORMAL=normalize(NORMAL+vec3(.11,-.19,0.)*wear);
+}

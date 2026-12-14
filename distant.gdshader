@@ -1,0 +1,27 @@
+shader_type spatial;
+varying vec3 grid;
+varying vec3 wp;
+void vertex(){
+ wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ vec3 n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+ grid=vec3(dot(wp.xz,normalize(vec2(n.z,-n.x)+.0001))*.36,wp.y/3.85,INSTANCE_CUSTOM.z);
+}
+float hash(vec2 p){
+ vec3 q=fract(p.xyx*.1031);
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+void fragment(){
+ vec2 id=floor(grid.xy);
+ vec2 uv=fract(grid.xy);
+ float suite=hash(floor(id/vec2(5.,1.))+grid.z*61.);
+ float light=step(.57,suite)*step(.17,hash(id+grid.z));
+ float shade=smoothstep(.12,.25,uv.y)*(1.-smoothstep(.78,.93,uv.y));
+ float pane=mix(shade*step(.085,uv.x),.49,smoothstep(260.,810.,distance(CAMERA_POSITION_WORLD,wp)));
+ ALBEDO=mix(vec3(.021,.044,.072),vec3(.062,.069,.085),grid.z);
+ METALLIC=.61;
+ ROUGHNESS=.24;
+ float rim=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
+ vec3 lamp=mix(vec3(.48,.261,.12),vec3(.096,.23,.38),smoothstep(.72,.92,suite));
+ EMISSION=light*lamp*pane*(1.-rim*.48)+vec3(.026,.057,.098)*rim;
+}

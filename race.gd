@@ -1,0 +1,624 @@
+extends "res://career.gd"
+var speed: float = 0.0 # m/s
+var distance: float = 0.0 # m
+var boost: float = 1.0
+var place: int = 1
+var elapsed: float = 0.0
+var countdown: float = 3.0
+var finished: bool = false
+var paused: bool = false
+var opponents: Array[Node3D] = []
+
+
+const AI_COUNT := 5
+const START_LANES = [-6.6,3.3,-3.3,6.6,0.]
+const ROAD_HALF_WIDTH := 11.0
+const CAR_SCRIPT := "res://car.gd"
+const PAINTS: Array[Color] = [
+	Color("#ff5364"), Color("#35d6ff"), Color("#ffd34e"),
+	Color("#ba77ff"), Color("#ff8b39")
+]
+
+var _player_s: float = 0.0
+var _lateral: float = 0.0
+var _lateral_velocity: float = 0.0
+var _steer: float = 0.0
+var _drifting: bool = false
+var _ai_s: Array[float] = []
+var _ai_v: Array[float] = []
+var _ai_lane: Array[float] = []
+var _ai_phase: Array[float] = []
+
+var _chase_camera: Camera3D
+var sound
+var boosting := false
+var braking := false
+var impact := 0.
+var hop_height := 0.
+var hop_time := 0.
+var bonnet := false
+var drift_tier := 0
+var drift_charge := 0.
+var boost_chain := 1
+var segments := 1
+var drafting := false
+var draft_time := 0.
+var sling := 0.
+var turbo := 0.
+var chain_used := 0.
+var chain_risk := 0.
+var skill_name := ""
+var skill_timer := 0.
+var multiplier := 1
+var score := 0
+var combo_score := 0
+var skills := {}
+var checkpoint := 0
+var split := 0.
+var split_timer := 0.
+var nemesis := ""
+var nemesis_index := -1
+var gap := 0.
+var result_time := 0.
+var launch_hint := ""
+var pressed_at := -2.
+var stall := 0.
+var sector_clean := true
+var barriers := 0
+var fastest := 0.
+var kick := 0.
+var zoom := 0.
+var lag := 0.
+var retry := false
+var last_strip := -1
+var near_cooldown := 0.
+var contact := []
+var passing := []
+var touched := []
+var last_hop := false
+var airtime := 0.
+var air_bonus := 0
+var landing_timer := 0.
+const NAMES = ["Vega", "Kestrel", "Oni", "Rook", "Nova"]
+
+func _ready():
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_demo = "--demo" in OS.get_cmdline_user_args()
+	_make_cars()
+	_load_profile()
+	_make_camera()
+	_calibrate()
+	_reset_race()
+	if FileAccess.file_exists("res://audio.gd"):
+		sound = load("res://audio.gd").new()
+		add_child(sound)
+
+# Simulate the standard driver with the same 60 Hz model, no rendering,
+# sound or career writes. Keep the fastest opponent's line as a first-run ghost.
+var calibrating := false
+func _calibrate():
+	var old_demo = _demo
+	var old_profile = profile
+	profile = {"level":1,"runs":{}}
+	_demo = true
+	calibrating = true
+	_reset_race()
+	countdown = 0.
+	var lines = [[],[],[],[],[]]
+	for frame in 7200:
+		_physics_process(1./60.)
+		if frame % 6 == 0:
+			for i in AI_COUNT:
+				lines[i].append([_ai_s[i],_ai_lane[i]])
+		if finished: break
+	reference = ceilf(elapsed*100.)*.01
+	_finish_margin(lines)
+	fallback = lines[_ai_s.find(_ai_s.max())]
+	profile = old_profile
+	_demo = old_demo
+	calibrating = false
+
+func _unhandled_input(event):
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
+			retry = true
+			_reset_race()
+		elif event.keycode == KEY_C:
+			bonnet = not bonnet
+		elif finished:
+			_shop(event.keycode)
+		elif event.keycode == KEY_ESCAPE:
+			_set_paused(not paused)
+
+func _physics_process(dt):
+	if paused: return
+	var throttle_pressed = not _demo and (Input.is_key_pressed(KEY_W) or Input.is_action_pressed("ui_up") or Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT) > .1)
+	if finished:
+		result_time += dt
+		_update_camera(dt)
+		return
+	if countdown > 0.:
+		if not throttle_pressed:
+			pressed_at = -2.
+		elif pressed_at == -2.:
+			pressed_at = -countdown
+		countdown = maxf(0., countdown-dt)
+		_update_camera(dt)
+		return
+	countdown = -1.
+	if elapsed < .35 and (_demo or throttle_pressed) and launch_hint.is_empty():
+		if pressed_at == -2.: pressed_at = elapsed
+		if pressed_at < -.35:
+			stall = .5
+			launch_hint = "EARLY  /  STALL"
+		else:
+			turbo = 1.5 if absf(pressed_at) <= .15 else .7
+			launch_hint = "ROCKET START"
+	elapsed += dt
+	if elapsed > 1.5: launch_hint = ""
+	impact = maxf(0.,impact-dt)
+	kick = maxf(0.,kick-dt)
+	stall = maxf(0.,stall-dt)
+	turbo = maxf(0.,turbo-dt)
+	sling = maxf(0.,sling-dt)
+	near_cooldown = maxf(0.,near_cooldown-dt)
+	split_timer = maxf(0.,split_timer-dt)
+	landing_timer = maxf(0.,landing_timer-dt)
+	skill_timer = maxf(0.,skill_timer-dt)
+	if skill_timer == 0. and combo_score: _bank_skills()
+	var previous = distance
+	_drive_player(dt)
+	_drive_ai(dt)
+	_resolve_contacts(dt)
+	if not calibrating:
+		_update_transforms()
+		_update_camera(dt)
+		_update_place()
+		fastest = maxf(fastest,speed)
+		_record(elapsed,player.global_transform)
+	var next_sector: float = track.length_m*(checkpoint+1)/track.SECTORS
+	if distance >= next_sector and checkpoint < track.SECTORS:
+		var stamp = elapsed - dt*(distance-next_sector)/maxf(.01,distance-previous)
+		splits.append(stamp)
+		if pb > 0.:
+			split = stamp - old_run.splits[checkpoint]
+		split_timer = 1.8
+		if sector_clean: _skill("Clean Sector")
+		sector_clean = true
+		checkpoint += 1
+	if distance >= track.length_m:
+		finished = true
+		distance = track.length_m
+		_player_s = distance
+		elapsed = splits.back()
+		boosting = false
+		_bank_skills()
+		if calibrating: return
+		_results(elapsed, place, barriers == 0, fastest,_finish_margin())
+		_update_transforms()
+
+# Once the player crosses the line, gap correction is zero. Simulate the
+# remaining unassisted drive so a 3-second win is decided by finish times.
+func _finish_margin(lines = []):
+	var start = elapsed
+	var positions = _ai_s.duplicate()
+	var speeds = _ai_v.duplicate()
+	var lanes = _ai_lane.duplicate()
+	var old_gap = gap
+	while _ai_s.max() < track.length_m:
+		elapsed += 1./60.
+		_drive_ai(1./60.)
+		if not lines.is_empty() and roundi(elapsed*60.) % 6 == 1:
+			for i in AI_COUNT:
+				lines[i].append([_ai_s[i],_ai_lane[i]])
+	var margin = elapsed-start
+	elapsed = start
+	if not calibrating:
+		_ai_s = positions
+		_ai_v = speeds
+		_ai_lane = lanes
+		gap = old_gap
+	return margin
+
+func _make_cars() -> void:
+	var car_scene = load(CAR_SCRIPT)
+	if car_scene == null:
+		push_error("Could not load res://car.gd")
+		return
+	player = car_scene.new() as Node3D
+	player.name = "PlayerCar"
+	player.set("paint", Color("#eff9ff"))
+	add_child(player)
+	opponents.clear()
+	for i in AI_COUNT:
+		var rival: Node3D = car_scene.new() as Node3D
+		rival.name = "Rival_%02d" % (i + 1)
+		rival.set("paint", PAINTS[i])
+		add_child(rival)
+		opponents.append(rival)
+
+
+func _make_camera() -> void:
+	_chase_camera = Camera3D.new()
+	_chase_camera.name = "ChaseCamera"
+	_chase_camera.current = true
+	_chase_camera.fov = 62.0
+	_chase_camera.far = 2200.
+	add_child(_chase_camera)
+
+
+func _reset_race() -> void:
+	if track == null:
+		return
+	_ai_s.clear()
+	_ai_v.clear()
+	_ai_lane.clear()
+	_ai_phase.clear()
+	_player_s = 0.0
+	_lateral = 0.0
+	_lateral_velocity = 0.0
+	_steer = 0.0
+	speed = 0.0
+	boosting=false
+	player.aero=0.0
+	distance = 0.0
+	boost = 1.0
+	place = AI_COUNT + 1
+	elapsed = 0.0
+	countdown = 1.35 if retry else 3.
+	_reset_recording()
+	impact = 0.
+	hop_height = 0.
+	hop_time = 0.
+	airtime = 0.
+	air_bonus = 0
+	landing_timer = 0.
+	last_hop = false
+	braking = false
+	drift_tier = 0
+	drift_charge = 0.
+	boost_chain = 1
+	segments = 1
+	drafting = false
+	draft_time = 0.
+	sling = 0.
+	turbo = 0.
+	chain_used = 0.
+	chain_risk = 0.
+	skill_name = ""
+	skill_timer = 0.
+	multiplier = 1
+	score = 0
+	combo_score = 0
+	skills.clear()
+	checkpoint = 0
+	split_timer = 0.
+	nemesis = ""
+	nemesis_index = -1
+	result_time = 0.
+	launch_hint = ""
+	pressed_at = -2.
+	stall = 0.
+	sector_clean = true
+	barriers = 0
+	fastest = 0.
+	kick = 0.
+	zoom = 0.
+	lag = 0.
+	last_strip = -1
+	near_cooldown = 0.
+	contact = [0,0,0,0,0]
+	touched = [false,false,false,false,false]
+	passing = [true,true,true,true,true]
+	finished = false
+	_drifting = false
+	for i in opponents.size():
+		_ai_s.append(0.0)
+		_ai_v.append(0.0)
+		_ai_lane.append(START_LANES[i])
+		_ai_phase.append(float(i) * 1.7)
+		_ai_s[i] = 9.0 + float(i) * 8.0
+	if _ai_s.size() > opponents.size():
+		_ai_s.resize(opponents.size())
+		_ai_v.resize(opponents.size())
+		_ai_lane.resize(opponents.size())
+		_ai_phase.resize(opponents.size())
+	_set_paused(false)
+	_update_transforms()
+	if _chase_camera != null:
+		_update_camera(0.0)
+	_update_place()
+
+
+func _set_paused(value: bool) -> void:
+	paused = value
+	get_tree().paused = value
+
+
+func _drive_player(delta: float) -> void:
+	var steer_input := 0.0
+	var throttle := 0.0
+	braking = false
+	var boost_input := false
+	var drift_input := false
+	if _demo:
+		steer_input = clampf((sin(elapsed*.9)*3.0-_lateral)*.45,-1.,1.)
+		throttle = 1.0
+		boost_input = boost > 0.2 and fposmod(elapsed, 9.0) < 3.2
+		drift_input = fposmod(elapsed, 7.0) > 4.4 and fposmod(elapsed, 7.0) < 6.3
+	else:
+		steer_input = Input.get_axis("ui_left", "ui_right")
+		if Input.is_key_pressed(KEY_A): steer_input -= 1.0
+		if Input.is_key_pressed(KEY_D): steer_input += 1.0
+		steer_input = clampf(steer_input, -1.0, 1.0)
+		throttle = Input.get_action_strength("ui_up")
+		if Input.is_key_pressed(KEY_W): throttle = 1.0
+		braking = Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)
+		if Input.get_connected_joypads().size() > 0:
+			throttle = maxf(throttle, Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT))
+			braking = braking or Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT) > 0.3
+		boost_input = Input.is_key_pressed(KEY_SHIFT) or Input.is_joy_button_pressed(0, JOY_BUTTON_RIGHT_SHOULDER)
+		drift_input = Input.is_key_pressed(KEY_SPACE) or Input.is_joy_button_pressed(0, JOY_BUTTON_A)
+		var joy_x := Input.get_joy_axis(0, JOY_AXIS_LEFT_X) if Input.get_connected_joypads().size() > 0 else 0.0
+		if absf(joy_x) > absf(steer_input): steer_input = joy_x
+
+	_steer = move_toward(_steer, steer_input, delta * 4.0)
+	var flying: bool = distance >= track.GAP_START and distance < track.GAP_END
+	_drifting = not flying and drift_input and absf(_steer) > 0.12 and speed > 12.0
+	var bend: float = track.frame(distance).basis.z.signed_angle_to(track.frame(distance+8).basis.z,Vector3.UP)/8.
+	if _drifting:
+		if drift_charge == 0.: _skill("Drift")
+		drift_charge += delta * (1.3 if bend*_steer < 0. else 1.)
+		_gain(delta*.1)
+		if drift_tier < 3 and drift_charge >= [.9,1.9,3.][drift_tier]:
+			drift_tier += 1
+			if sound: sound.cue("tier",drift_tier)
+	elif drift_charge > 0.:
+		turbo = maxf(turbo,[0.,.6,1.7,2.6][drift_tier])
+		drift_charge = 0.
+		drift_tier = 0
+	var hop = not _demo and (Input.is_key_pressed(KEY_E) or Input.is_joy_button_pressed(0,JOY_BUTTON_X))
+	if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
+		hop_time = .75
+		_skill("Air")
+	last_hop = hop
+	hop_time = maxf(0.,hop_time-delta)
+	hop_height = sin(hop_time*PI/.75)*1.25
+	if hop_height > 0. and not flying: _gain(delta*.1)
+	for s in track.STRIPS:
+		if s != last_strip and distance >= s and distance < s+34 and absf(_lateral) < 2.3 and hop_height < .2:
+			last_strip = s
+			_gain(.35)
+			turbo = maxf(turbo,.65)
+			_skill("Induction")
+	var manual = not flying and boost_input and throttle > .05 and boost > .001 and stall <= 0.
+	if manual:
+		var drain = minf(boost,delta*.33)
+		boost -= drain
+		chain_used += drain
+		if chain_used >= .999:
+			if chain_risk >= .07 and boost > 0.:
+				boost_chain = mini(3,boost_chain+1)
+			chain_used = 0.
+			chain_risk = 0.
+	else:
+		chain_used = 0.
+		chain_risk = 0.
+		boost_chain = 1
+		boost = minf(segments,boost+delta*.009)
+	var was = boosting
+	boosting = manual or turbo > 0. or sling > 0.
+	if boosting and not was:
+		kick = .1
+		_rumble(.55,.14)
+	var limit = 155.*(1.15 if manual or turbo > 0. else (1.1 if sling > 0. else 1.))
+	if stall > 0.: throttle = 0.
+	if flying:
+		braking = false
+	elif braking:
+		speed = maxf(0.,speed-48.*delta)
+	elif throttle > .05 or turbo > 0. or sling > 0.:
+		# Tyre traction caps low-speed acceleration, then power / (mass * velocity).
+		var power = 4500000. if boosting else 3200000.
+		var acceleration = minf(33. if boosting else 28.,power/(950.*maxf(1.,speed)))
+		speed = move_toward(speed,limit,acceleration*delta*maxf(throttle,1. if boosting else 0.))
+	else:
+		speed = maxf(0.,speed-(4.+speed*.055)*delta)
+	player.aero = clampf((speed-75.)/85.+float(braking),0.,1.)
+	_player_s += speed*delta
+	var previous := distance
+	distance = _player_s
+	# A magnetic launch keeps even a coasting car clear of the far rim. The
+	# same path is used for AI and ghosts. Award only time actually in flight.
+	if previous < track.GAP_START and distance >= track.GAP_START:
+		speed = maxf(speed,135.)
+		_skill("Air")
+	if distance >= track.GAP_START and previous < track.GAP_END:
+		var dt_air := (minf(distance,track.GAP_END)-maxf(previous,track.GAP_START))/speed
+		airtime += dt_air
+		_gain(dt_air*.1)
+		if distance >= track.GAP_END:
+			_skill("Touchdown")
+			air_bonus = roundi(airtime*500.)*multiplier
+			combo_score += air_bonus
+			landing_timer = 2.
+			kick = .15
+			_rumble(.82,.18)
+	var lateral_target = _steer*minf(speed*.43,16. if _drifting else 13.)
+	lateral_target += bend*speed*speed*(.038 if _drifting else .018)
+	_lateral_velocity = lerpf(_lateral_velocity,lateral_target*.25 if flying else lateral_target,1.-exp(-delta*(4.8 if _drifting else 10.)))
+	_lateral += _lateral_velocity*delta
+	if absf(_lateral) >= 9.75:
+		_lateral = signf(_lateral)*9.68
+		_lateral_velocity *= -.32
+		if impact <= 0. and not flying:
+			speed *= .84
+			barriers += 1
+			_crash()
+	elif not flying and absf(_lateral)>8.25 and near_cooldown <= 0. and speed > 20.:
+		_near()
+		_rumble(.19,.12)
+
+func _gain(amount):
+	chain_risk += minf(segments-boost,amount)
+	boost = minf(segments,boost+amount)
+
+func _near():
+	near_cooldown = 1.5
+	_skill("Near Miss")
+	_gain(.08)
+
+func _skill(label):
+	skill_timer = 3.
+	skill_name = label
+	if label == "Near Miss" and skills.has("Drift"): skill_name = "Lucky Escape"
+	if label == "Overtake" and skills.has("Slipstream"): skill_name = "Slingshot"
+	if label == "Overtake" or (not skills.has(label) and skills.size() == 2):
+		segments = mini(3,segments+1)
+	skills[label] = true
+	multiplier = mini(5,skills.size())
+	combo_score += 100*multiplier
+	if sound: sound.cue("skill",multiplier)
+
+func _bank_skills():
+	score += combo_score
+	combo_score = 0
+	skills.clear()
+	skill_timer = 0.
+	multiplier = 1
+
+func _rumble(strength,duration):
+	if not _demo and not Input.get_connected_joypads().is_empty():
+		Input.start_joy_vibration(0,strength,strength*.72,duration)
+
+func _crash():
+	landing_timer = 0.
+	impact = .36
+	sector_clean = false
+	combo_score = 0
+	_bank_skills()
+	segments = maxi(1,segments-1)
+	boost = clampf(boost-.25,0.,segments)
+	chain_used = 0.
+	chain_risk = 0.
+	boost_chain = 1
+	_rumble(1.,.28)
+	if sound: sound.cue("impact")
+
+func _drive_ai(dt):
+	var progress = distance/track.length_m
+	for i in AI_COUNT:
+		if _ai_s[i] >= track.length_m: continue
+		var target_gap = [0.,60.,60.,-40.,-40.][i]
+		if target_gap > 0.: target_gap *= maxf(0.,1.-progress/.8)
+		var error = distance+target_gap-_ai_s[i]
+		var correction = clampf(error*.002,-.08,.08)*(1.-smoothstep(.8,1.,progress))
+		var phase = elapsed*.83 + _ai_phase[i]
+		var lane = START_LANES[i]+sin(phase)*.41+sin(elapsed*.65)*.75
+		# Leave a full car width on the outside. Once alongside, hold the
+		# line instead of pushing the player through a barrier each tick.
+		if i == nemesis_index and absf(_ai_s[i]-distance) < 22.:
+			lane = clampf(_lateral,-5.8,5.8) if not touched[i] else _ai_lane[i]
+		for j in AI_COUNT:
+			if i == j or absf(_ai_s[i]-_ai_s[j]) > 15.: continue
+			var delta_lane = _ai_lane[i]-_ai_lane[j]
+			if delta_lane > 0.:
+				lane = maxf(lane,_ai_lane[j]+2.54)
+			else:
+				lane = minf(lane,_ai_lane[j]-2.54)
+		lane = clampf(lane,-7.12,7.12)
+		_ai_lane[i] = move_toward(_ai_lane[i],lane,dt*(5. if i == nemesis_index else 2.)*(1.+correction))
+		var top = 157.5+(level-1)*2.2 + sin(phase)*3.
+		var torque = 29.+(level-1)*.55
+		# Gap control affects traction and drag equilibrium, never teleports cars.
+		var force = torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.68)),8.))
+		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
+		_ai_s[i] = minf(track.length_m,_ai_s[i]+_ai_v[i]*dt)
+	if nemesis_index >= 0: gap = _ai_s[nemesis_index]-distance
+
+func _resolve_contacts(dt):
+	drafting = false
+	for i in AI_COUNT:
+		var ds = _ai_s[i]-distance
+		var dl = _ai_lane[i]-_lateral
+		if ds > 0. and ds < 12. and absf(dl)<ds*.268:
+			drafting = true
+		if absf(ds) < 4.8 and absf(dl) < 2.36 and hop_height < 1. and not (distance >= track.GAP_START and distance < track.GAP_END):
+			if not touched[i]:
+				touched[i] = true
+				contact[i] += 1
+				if contact[i] >= 2 and nemesis_index < 0:
+					nemesis_index = i
+					nemesis = NAMES[i]
+				if impact <= 0.:
+					_crash()
+					speed *= .97
+			var direction = -1. if dl >= 0. else 1.
+			_lateral = clampf(_ai_lane[i]+direction*2.4,-9.75,9.75)
+			_lateral_velocity = direction*4.
+		if ds > 7.:
+			passing[i] = true
+			touched[i] = false
+		if ds < 0. and passing[i]:
+			passing[i] = false
+			if not touched[i] and impact <= 0.:
+				if absf(dl)<3.86: _near()
+				_skill("Overtake")
+	if drafting:
+		_gain(.12*dt)
+		draft_time += dt
+		if draft_time >= 1. and draft_time-dt < 1.:
+			sling = 1.5
+			_skill("Slipstream")
+	else: draft_time = 0.
+
+func _update_transforms():
+	player.global_transform = _car_transform(_player_s,_lateral,-_steer*(.11 if _drifting else .035)).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.053)
+	for i in AI_COUNT:
+		opponents[i].global_transform = _car_transform(_ai_s[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
+
+func _update_camera(dt):
+	var road: Transform3D = track.frame(_player_s)
+	var v = speed/178.
+	zoom = lerpf(zoom,1. if boosting else 0.,1.-exp(-dt*13.))
+	lag = lerpf(lag,_lateral,1.-exp(-dt*9.))
+	var intro = smoothstep(.28,3.,countdown) if not retry else 0.
+	var photo = smoothstep(0.,2.4,result_time)
+	var amplitude = .018*v*v + impact*.48 + kick*.48
+	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
+	var height: float = track.air_height(_player_s)
+	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25,6.33+v*.63+zoom*.69)
+	offset += Vector3(-5.,6.,8.)*intro
+	var target: Vector3 = track.frame(_player_s+16.) * Vector3(_lateral*.88,1.+height*.77+hop_height*.25,0)
+	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))
+	offset.y+=glass*2.7
+	offset.z+=glass*1.12
+	target-=road.basis.y*glass*3.4
+	if bonnet:
+		offset = Vector3(_lateral,1.15+height+hop_height,-1.32)
+		target = track.frame(_player_s+21.) * Vector3(_lateral,1.15+height+hop_height+track.air_pitch(_player_s)*14.,0)
+	if finished:
+		var travel = (1.-exp(-result_time*2.))*speed*.065
+		road = track.frame(_player_s+travel)
+		player.global_transform = _car_transform(_player_s+travel,_lateral,0.)
+		for i in AI_COUNT:
+			opponents[i].global_transform = _car_transform(_ai_s[i]+travel,_ai_lane[i],0.)
+		offset = Vector3(_lateral+sin(photo*2.)*4.5,2.-photo,6.4*cos(photo*2.))
+		target = road * Vector3(_lateral,.63,-(1.-photo)*9.)
+		ghost.visible = false
+	_chase_camera.global_position = road * (offset+shake)
+	_chase_camera.look_at(target,road.basis.y)
+	_chase_camera.fov = lerpf(_chase_camera.fov,62.+v*25.+zoom*12.-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+
+func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
+	var road: Transform3D = track.frame(s)
+	return road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
+
+
+func _update_place() -> void:
+	var ahead := 0
+	for rival_s in _ai_s:
+		if rival_s > _player_s or rival_s >= track.length_m: ahead += 1
+	place = ahead + 1
+
+

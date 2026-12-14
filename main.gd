@@ -1,0 +1,258 @@
+extends Node3D
+var env=Environment.new()
+var track
+var race
+var tier=1
+var velocity=ColorRect.new()
+var blur=ShaderMaterial.new()
+var sun=DirectionalLight3D.new()
+var sample_time=0.
+var samples=0
+var started=0
+var shots=[35,202,220,246,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3970,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8860,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10630,11070,11160,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12890]
+var warming=0
+var initial_tier=1
+var grid_start_usec=0
+var grid_frames=0
+var buffer_tier=1
+var load_start=Time.get_ticks_msec()
+var shutter
+var verification_frames=PackedFloat32Array()
+var last_usec=0
+var verify=false
+var capture=false
+var auto_quality=true
+var status=Label.new()
+var status_time=0.
+static var seed_value=2062
+func _ready():
+	process_mode=Node.PROCESS_MODE_ALWAYS
+	verify="--verify" in OS.get_cmdline_user_args()
+	capture="--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
+	auto_quality=not "--balanced" in OS.get_cmdline_user_args()
+	get_tree().paused=false
+	var world=WorldEnvironment.new()
+	env.background_mode=Environment.BG_SKY
+	env.sky=Sky.new()
+	var sky_mat=ShaderMaterial.new()
+	sky_mat.shader=load("res://sky.gdshader")
+	env.sky.sky_material=sky_mat
+	env.tonemap_mode=Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure=.83
+	env.tonemap_agx_white=10.
+	env.tonemap_agx_contrast=1.36
+	env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
+	env.glow_hdr_threshold=1.
+	for i in 7: env.set_glow_level(i,[.1,.33,.75,.72,.5,.3,.2][i])
+	var dirt=NoiseTexture2D.new()
+	dirt.noise=FastNoiseLite.new()
+	dirt.noise.frequency=.21
+	env.glow_map=dirt
+	env.glow_map_strength=.26
+	var lut=GradientTexture1D.new()
+	lut.gradient=Gradient.new()
+	lut.gradient.colors=PackedColorArray([Color("000712"),Color("ffefdf")])
+	env.adjustment_enabled=true
+	env.adjustment_color_correction=lut
+	env.fog_aerial_perspective=.29
+	env.volumetric_fog_density=.002
+	env.volumetric_fog_length=110.
+	env.volumetric_fog_temporal_reprojection_amount=.45
+	env.volumetric_fog_sky_affect=.05
+	env.ambient_light_source=Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy=.46
+	env.glow_enabled=true
+	env.glow_intensity= .32
+	env.glow_bloom=.015
+	env.fog_enabled=true
+	env.fog_density=.00138
+	env.fog_sky_affect=.07
+	env.fog_light_color=Color("728baa")
+	env.fog_sun_scatter=.034
+	world.environment=env
+	add_child(world)
+	add_child(sun)
+	sun.look_at(Vector3(.36,-.15,.92))
+	sun.light_color=Color("ffdbb7")
+	sun.light_energy=1.2
+	sun.shadow_contact_shadows_allow=true
+	sun.shadow_enabled=true
+	sun.shadow_bias=.055
+	quality(2 if "--ultra" in OS.get_cmdline_user_args() else 1)
+	track=load("res://track.gd").new()
+	add_child(track)
+	if not Engine.has_meta("strata_seed_initialized"):
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--seed="): seed_value=int(arg.get_slice("=",1))
+		Engine.set_meta("strata_seed_initialized",true)
+	track.build(seed_value)
+	var city=load("res://city.gd").new()
+	city.name="City"
+	env.ssao_radius=2.4
+	env.ssao_intensity=2.3
+	add_child(city)
+	city.build(track)
+	if FileAccess.file_exists("res://race.gd") and FileAccess.file_exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
+		race=load("res://race.gd").new()
+		race.track=track
+		add_child(race)
+		var layer=CanvasLayer.new()
+		add_child(layer)
+		blur.shader=load("res://velocity.gdshader")
+		velocity.material=blur
+		velocity.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		layer.add_child(velocity)
+		velocity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if DisplayServer.get_name()!="headless":
+			var hud=load("res://hud.gd").new()
+			hud.race=race
+			layer.add_child(hud)
+		layer.add_child(status)
+		status.position=Vector2(46,300)
+		if DisplayServer.get_name()!="headless":
+			initial_tier=tier
+			warming=9
+			shutter=ColorRect.new()
+			layer.add_child(shutter)
+			shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			shutter.color=Color("030610")
+			shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			race.set_physics_process(false)
+			race.bonnet="--cockpit" in OS.get_cmdline_user_args()
+			var cabin=load("res://cabin.gd").new()
+			race._chase_camera.add_child(cabin)
+	else:
+		var cam=Camera3D.new()
+		add_child(cam)
+		cam.transform=track.frame(0).translated_local(Vector3(0,2.6,6))
+		cam.fov=76
+
+func quality(level,resize=true):
+	tier=level
+	env.ssao_enabled=tier>=1
+	env.ssil_enabled=tier==2
+	env.ssil_normal_rejection=.45
+	env.volumetric_fog_enabled=tier>0
+	env.ssr_enabled=tier>=1
+	env.ssr_max_steps=32 if tier==1 else 64
+	sun.directional_shadow_max_distance=[100,180,310][tier]
+	# Resizing MetalFX and reflection histories can stall a driving frame.
+	# During a lap adapt effects now and apply buffer changes on the next grid.
+	if resize:
+		buffer_tier=tier
+		RenderingServer.environment_set_ssr_half_size(tier!=2)
+		if DisplayServer.get_name()!="headless":
+			get_viewport().scaling_3d_mode=3 if tier==0 else 4
+		get_viewport().screen_space_aa=2
+		get_viewport().scaling_3d_scale=[.62,.86,1.][tier]
+	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
+	status_time=2.
+
+func adapt_quality(fps,resize):
+	if fps<42 and tier>0:
+		quality(tier-1,resize)
+	elif fps>90 and tier<2:
+		quality(tier+1,resize)
+
+func _unhandled_key_input(e):
+	if e.pressed and not e.echo:
+		if e.keycode in [KEY_F,KEY_N]:
+			await race.sound.shutdown()
+		if e.keycode==KEY_F:
+			seed_value=Time.get_date_string_from_system().hash()
+			get_tree().reload_current_scene()
+		if e.keycode==KEY_N:
+			seed_value=randi()%100000
+			get_tree().reload_current_scene()
+		if e.keycode==KEY_Q:
+			auto_quality=false
+			quality((tier+1)%3)
+			initial_tier=tier
+
+var writes=[]
+func snapshot(path):
+	var img=get_viewport().get_texture().get_image()
+	writes.append(WorkerThreadPool.add_task(func():
+		if img.save_png(path)!=OK: push_error("Could not save "+path)))
+
+func _exit_tree():
+	for job in writes: WorkerThreadPool.wait_for_task_completion(job)
+
+func _process(delta):
+	if warming:
+		if warming==9: quality(0)
+		if warming==6: quality(2)
+		if warming==3: quality(initial_tier)
+		# Ignore the first two frames after restoring the requested resolution.
+		# Use real time here so a fixed simulation step cannot bias the result.
+		if warming==1 and auto_quality and grid_start_usec>=0:
+			var stamp=Time.get_ticks_usec()
+			if not grid_start_usec: grid_start_usec=stamp
+			if stamp-grid_start_usec<450000:
+				grid_frames+=1
+				return
+			adapt_quality(grid_frames*1000000./(stamp-grid_start_usec),true)
+			grid_start_usec=-1
+			warming=3
+		warming-=1
+		if not warming:
+			print("Grid ready ms ",Time.get_ticks_msec()-load_start," tier ",tier)
+			race.set_physics_process(true)
+			create_tween().tween_property(shutter,"modulate:a",0.,.36).finished.connect(shutter.queue_free)
+	if verify:
+		var now=Time.get_ticks_usec()
+		if last_usec and race and race.countdown<=0:
+			verification_frames.append((now-last_usec)*.001)
+		last_usec=now
+	if started==0: started=Time.get_ticks_msec()
+	if race and capture and shots and race.distance>=shots[0]:
+		snapshot("/tmp/strata-s%d.png"%shots.pop_front())
+	if race:
+		var mid=smoothstep(4030.,4370.,race.distance)
+		var high=smoothstep(8400.,8800.,race.distance)
+		env.sky.sky_material.set_shader_parameter("daybreak",mid*.57+high*.43)
+		env.tonemap_exposure=.94-.075*mid-.21*high-.11*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
+		env.fog_light_color=Color("171940").lerp(Color("554058"),mid).lerp(Color("455777"),high)
+		env.fog_density=.0022-mid*.00065-high*.0006
+		sun.light_energy=.68+mid*.42+high*.32
+		blur.set_shader_parameter("rain",1.-mid)
+		blur.set_shader_parameter("boost",race.zoom)
+		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom)
+		blur.set_shader_parameter("draft",float(race.drafting))
+		var cam=get_viewport().get_camera_3d()
+		if cam:
+			if not cam.attributes:
+				cam.attributes=CameraAttributesPractical.new()
+				cam.attributes.dof_blur_far_distance=16.
+				cam.attributes.dof_blur_amount=.07
+			cam.attributes.dof_blur_far_enabled=tier>0 and (race.countdown>1. or race.finished)
+		velocity.visible=tier>0 and (warming or race.speed>15.0) and not race.paused and not race.finished
+		blur.set_shader_parameter("amount",smoothstep(45.,171.,race.speed)*(.95 if race.boosting else .075))
+	status_time-=delta
+	status.visible=status_time>0
+	if auto_quality and not warming and race and race.countdown>0 and buffer_tier!=tier:
+		quality(tier)
+	if not warming and race and not race.paused and race.countdown<=0 and not race.finished:
+		sample_time+=delta
+		samples+=1
+	if sample_time>6:
+		var fps=samples/sample_time
+		print("STRATA fps ",fps," tier ",tier)
+		if auto_quality: adapt_quality(fps,false)
+		sample_time=0.
+		samples=0
+	if capture and Engine.get_process_frames() in [45,295,680,1240,1800,2460,3180,3850,4190,182,371,570,805,1005,1105]:
+		snapshot("/tmp/strata%d.png"%Engine.get_process_frames())
+	if verify and race:
+		if race.finished:
+			verification_frames.sort()
+			if verification_frames.size():
+				print("Seed ",seed_value," race ms p99 ",verification_frames[int(verification_frames.size()*.99)]," max ",verification_frames[-1])
+			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
+			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
+			set_process(false)
+			await race.sound.shutdown()
+			get_tree().quit()
+		elif Engine.get_physics_frames()>9600:
+			push_error("Demo timed out")
+			get_tree().quit(1)

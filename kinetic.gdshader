@@ -1,0 +1,29 @@
+shader_type spatial;
+render_mode unshaded,cull_disabled;
+uniform int kind;
+uniform float launch_phase;
+varying vec3 light;
+void vertex(){
+ vec4 seed=INSTANCE_CUSTOM;
+ float d=distance(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
+ light=seed.rgb;
+ if(kind==0){
+  VERTEX.x+=mod(TIME*2.2+seed.a,26.)-13.;
+ }else if(kind==1){
+  float phase=MODEL_MATRIX[3].z*.11+seed.a*.64;
+  VERTEX.x+=sin(phase+d*.13)*(1.-smoothstep(0.,160.,d))*2.;
+  light=mix(vec3(.006,.019,.081),mix(vec3(.02,1.41,3.),vec3(2.2,.027,.57),.5+.5*sin(phase*.31)),pow(.5+.5*sin(phase+TIME*4.),6.));
+ }else if(kind==2){
+  float k=1.-smoothstep(12.,42.,d);
+  VERTEX+=sin(vec3(11.,41.,57.)*seed.a+TIME*2.)*k*72.;
+ }else if(kind==3){
+  light*=.24+2.*(1.-smoothstep(18.,118.,d))+.65*pow(.5+.5*cos(TIME*6.+MODEL_MATRIX[3].y*.24),4.);
+ }else if(kind==4){
+  VERTEX.y+=mod(TIME*7.+seed.a,240.)-120.;
+ }else if(kind==5){
+  float t=launch_phase>0. && launch_phase<1. ? launch_phase*1.4 : mod(TIME,2.4);
+  VERTEX.y+=min(t*t,6.)*1.2;
+  light*=1.-smoothstep(1.9,2.35,t);
+ }
+}
+void fragment(){ ALBEDO=light; }

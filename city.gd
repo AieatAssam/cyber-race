@@ -1,0 +1,815 @@
+extends Node3D
+var track
+var rng=RandomNumberGenerator.new()
+var batches={}
+var mats={}
+var cube=BoxMesh.new()
+var tower_mesh=ArrayMesh.new()
+var glass=ShaderMaterial.new()
+var occupied={}
+var models={}
+var modules={}
+func load_models():
+	var distant=ShaderMaterial.new()
+	distant.shader=load("res://distant.gdshader")
+	var library=load("res://kits.glb").instantiate()
+	mats.pink=metal("ff3684",3.35)
+	mats.stone=metal("a39389")
+	mats.stone.set_shader_parameter("concrete",true)
+	mats.carbon=metal("262d39")
+	mats.carbon.set_shader_parameter("carbon",true)
+	mats.mirror=ShaderMaterial.new()
+	mats.mirror.shader=load("res://mirror.gdshader")
+	for item in library.get_children():
+		if not item is MeshInstance3D: continue
+		var mesh=item.mesh.duplicate()
+		for i in mesh.get_surface_count():
+			var slot=mesh.surface_get_material(i).resource_name
+			mesh.surface_set_material(i,distant if slot=="glass" and item.name.ends_with("L2") else mats[slot])
+		models[str(item.name)]=mesh
+	models.Shade=models.Bay0L2
+	library.free()
+	for i in 6: models["Sky"+str(i)]=models["Icon"+str(i)+"L2"]
+
+func module(key,t,data):
+	var cell=Vector3i((t.origin/Vector3(192,192,192)).floor())
+	var id=[key,cell]
+	if not modules.has(id): modules[id]=[]
+	modules[id].append([t,data])
+
+func assemble():
+	for id in modules:
+		var bounds=AABB()
+		var hull=models[id[0]+"L0"].get_aabb()
+		for item in modules[id]:
+			var transformed=item[0]*hull
+			bounds=transformed if not bounds.has_volume() else bounds.merge(transformed)
+		for level in 3:
+			var key=id[0]+"L"+str(level)
+			batches[key]=modules[id]
+			flush_batches()
+			# Identical bounds keep LOD switches synchronized across different silhouettes.
+			get_child(-1).custom_aabb=bounds
+	modules.clear()
+
+func actor(key):
+	var n=MeshInstance3D.new()
+	n.mesh=models[key]
+	add_child(n)
+	return n
+
+func metal(hex,energy=0.0):
+	if energy==0.:
+		var panel=ShaderMaterial.new()
+		panel.shader=load("res://cladding.gdshader")
+		panel.set_shader_parameter("metal_color",Color(hex))
+		return panel
+	var m=StandardMaterial3D.new()
+	m.albedo_color=Color(hex)
+	m.metallic=.48
+	m.roughness=.32
+	if energy>0:
+		m.emission_enabled=true
+		m.emission=m.albedo_color
+		m.emission_energy_multiplier=energy
+	return m
+
+func batch(key,t,custom=Color.WHITE):
+	if not batches.has(key): batches[key]=[]
+	batches[key].append([t,custom])
+
+func box(key,t,pos,size):
+	batch(key,t.translated_local(pos).scaled_local(size))
+
+func beam(key,a,b,width,depth):
+	var v=b-a
+	var up=Vector3.UP if abs(v.normalized().y)<.99 else Vector3.RIGHT
+	batch(key,Transform3D(Basis.looking_at(v,up).scaled_local(Vector3(width,depth,v.length()+.04)),(a+b)*.5))
+
+func flush_batches():
+	if batches.has("Barrier"): batches.RailFar=batches.Barrier
+	for key in batches:
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.use_custom_data=true
+		mm.mesh=models.get(key,tower_mesh if key=="glass" else cube)
+		mm.instance_count=batches[key].size()
+		for i in mm.instance_count:
+			var item=batches[key][i]
+			mm.set_instance_transform(i,item[0])
+			mm.set_instance_custom_data(i,item[1])
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=mm
+		if key in ["air","drones","launch","lift"]: node.extra_cull_margin=180
+		if mats.has(key): node.material_override=mats[key]
+		if key in ["ice","amber","red","white","pulse","lift","launch","drones","air"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end=1250 if key=="glass" else 760
+		if key=="Mirror":
+			node.layers=2
+			node.visibility_range_end=1500
+		if key.begins_with("Sky"):
+			node.visibility_range_end=1320
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key in ["Transfer","Barrier","Roof0","Roof1","Roof2","Roof3","Lobby","Garden"]:
+			node.visibility_range_end=385
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key=="Shade":
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			node.visibility_range_end=650
+		if key=="Barrier": node.visibility_range_end=244
+		if key=="RailFar":
+			node.visibility_range_begin=244
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key.begins_with("Bay") or key.begins_with("Icon"):
+			var level=key.right(1).to_int()
+			node.visibility_range_begin=[0,161,340][level]
+			node.visibility_range_end=[161,340,1300][level]
+			node.visibility_range_begin_margin=0
+			node.visibility_range_end_margin=0
+			if level>0 or key.begins_with("Bay"): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+	batches.clear()
+
+func shell():
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var corners=[Vector2(-.36,-.5),Vector2(.36,-.5),Vector2(.5,-.36),Vector2(.5,.36),Vector2(.36,.5),Vector2(-.36,.5),Vector2(-.5,.36),Vector2(-.5,-.36)]
+	var u=0.
+	for i in 8:
+		var a=corners[i]
+		var b=corners[(i+1)%8]
+		var w=a.distance_to(b)
+		for j in [0,2,1,2,3,1]:
+			var p=a if j<2 else b
+			st.set_normal(Vector3(b.y-a.y,0,a.x-b.x).normalized())
+			st.set_uv(Vector2(u if j<2 else u+w,j%2))
+			st.add_vertex(Vector3(p.x,j%2,p.y))
+		u+=w
+	tower_mesh=st.commit()
+
+func tower(p,w,h,rot):
+	var t=Transform3D(Basis(Vector3.UP,rot),p)
+	reserve(p,w*.69)
+	var kind=tower_id%5
+	tower_id+=1
+	var color=Color(w,h,rng.randf(),kind*.2+.07)
+	var k=w/40.
+	if h>128 and (tower_id%7==0 or h>810):
+		module("Icon"+str(5 if h>=1000 else (tower_id/7)%6),t.scaled_local(Vector3(k,h/200.,k)),color)
+		return
+	# A closed, low-poly shadow hull per tower avoids shadowing thousands of individual fins.
+	batch("Shade",t.scaled_local(Vector3(k,h/32.,k)))
+	batch("Lobby",t.scaled_local(Vector3(k,1,k)),color)
+	var count=maxi(1,roundi((h-10)/32.))
+	var step=(h-10)/count
+	var setback=floori(count*.68)+1
+	if setback<count and kind in [0,2,4]:
+		batch("Transfer",t.translated_local(Vector3.UP*(10+setback*step)).scaled_local(Vector3(k,1,k)))
+	for j in count:
+		var width=k*(.84 if j>=setback and kind in [0,2,4] else 1.)
+		var bay=t.translated_local(Vector3.UP*(10+j*step))
+		if kind==1: bay=bay.rotated_local(Vector3.UP,-j*PI*.5)
+		module("Bay"+str(kind),bay.scaled_local(Vector3(width,step/32.,width)),color)
+	batch("Roof"+str(tower_id%4),t.translated_local(Vector3.UP*h).scaled_local(Vector3(k,1,k)))
+
+var tower_id=0
+func in_gap(s):
+	return s>=track.GAP_START and s<track.GAP_END
+
+func protected_span(s):
+	return (s>1440 and s<1850) or (s>2100 and s<2450) or (s>2910 and s<4050) or (s>4900 and s<5230) or (s>7470 and s<8510) or (s>10960 and s<11600) or (s>11760 and s<12200)
+
+# Spatial bins hold actual circular envelopes, including the rotated corners.
+func reserve(p,r):
+	var key=Vector2i(floor(p.x/96),floor(p.z/96))
+	if not occupied.has(key): occupied[key]=[]
+	occupied[key].append(Vector3(p.x,r,p.z))
+
+func vacant(p,r):
+	var c=Vector2i(floor(p.x/96),floor(p.z/96))
+	for x in range(-1,2):
+		for z in range(-1,2):
+			for item in occupied.get(c+Vector2i(x,z),[]):
+				if Vector2(p.x-item.x,p.z-item.z).length_squared()<pow(item.y+r,2): return false
+	return true
+
+func district():
+	for i in range(-200,13600,12):
+		var t=track.frame(i)
+		reserve(t.origin,26 if i<4300 else 21)
+	for i in range(-160,13500,52):
+		var t=track.frame(i)
+		var right=Vector3.UP.cross(t.basis.z).normalized()
+		for side in [-1,1]:
+			var prev=null
+			for row in 7:
+				var p=t.origin+right*side*(57+row*78+rng.randf_range(-9,9))+t.basis.z*rng.randf_range(-15,15)
+				var w=rng.randf_range(26,42) if row==0 else rng.randf_range(34,65)
+				if not vacant(p,w*.69): continue
+				var h=max(40,t.origin.y+rng.randf_range(-85,175)+row*17)
+				if i>8500:
+					h=max(60,h-(75 if row<2 else 224))
+					if (i>10900 and i<11580) or (i>11680 and i<12180): h-=144
+				elif i>4300 and row<2: h=max(42,h-93)
+				if rng.randf()<.09: h+=170
+				var base=Vector3(p.x,-12,p.z)
+				var angle=rng.randf_range(-.35,.35)
+				if row>=2:
+					reserve(base,w*.69)
+					tower_id+=1
+					batch("Sky"+str(tower_id%6),Transform3D(Basis(Vector3.UP,angle),base).scaled_local(Vector3(w/40.,(h+12)/200.,w/40.)),Color(w,h,rng.randf(),.45))
+				else: tower(base,w,h+12,angle)
+				if prev and rng.randf()<.28 and i<10800:
+					var a=Vector3(p.x,min(h,prev.y)*.85,p.z)
+					var b=Vector3(prev.x,a.y,prev.z)
+					var span=Transform3D(Basis.looking_at(b-a),.5*(a+b)).rotated_local(Vector3.UP,PI/2)
+					batch("Bridge",span.scaled_local(Vector3(a.distance_to(b)/24.,1,1)))
+					beam("amber",a+Vector3.UP*2,b+Vector3.UP*2,10.2,.35)
+				prev=Vector3(p.x,h,p.z)
+		if (i+160)%312==0: flush_batches()
+	flush_batches()
+
+func road():
+	var deck=SurfaceTool.new()
+	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in range(-200,13520,4):
+		if in_gap(s): continue
+		var a=track.frame(s)
+		var b=track.frame(s+4)
+		var clear=s>=track.GLASS_START and s<track.GLASS_END
+		var surface=deck if clear else st
+		for j in [0,2,1,2,3,1]:
+			var t=a if j<2 else b
+			var x=-11.4 if j%2==0 else 11.4
+			surface.set_uv(Vector2(x,s if j<2 else s+4))
+			surface.set_normal(t.basis.y)
+			surface.add_vertex(t*Vector3(x,0,0))
+		var mid=track.frame(s+2)
+		if not clear: box("dark",mid,Vector3(0,-1.1,0),Vector3(22.6,2,4.6))
+		for d in [-1,1]:
+			batch("Barrier",mid.translated_local(Vector3(d*11.4,0,0)))
+			if s%12==0:
+				box("amber",mid,Vector3(d*10.34,.023,0),Vector3(.13,.05,.29))
+				box("white",mid,Vector3(d*3.69,.015,0),Vector3(.11,.03,.19))
+			if s%8==0: box("white",mid,Vector3(d*10.91,.25,0),Vector3(.09,.18,.41))
+		if not clear and s%48==0 and (s<7500 or s>8450):
+			box("alloy",Transform3D(Basis.IDENTITY,a.origin),Vector3(0,-a.origin.y*.5-4,0),Vector3(5,a.origin.y+2,5))
+			for d in [-1,1]:
+				beam("dark",a*Vector3(0,-14,0),a*Vector3(d*10,-1,0),2,2)
+				batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0))
+		if s%144==0 and not protected_span(s) and not (s>9000 and s<9400):
+			gantry(mid,s)
+		if s%400==0: flush_batches()
+	st.generate_tangents()
+	var n=MeshInstance3D.new()
+	n.mesh=st.commit()
+	var panel=MeshInstance3D.new()
+	panel.mesh=deck.commit()
+	panel.material_override=ShaderMaterial.new()
+	panel.material_override.shader=load("res://deck.gdshader")
+	add_child(panel)
+	var body=StaticBody3D.new()
+	var shape=CollisionShape3D.new()
+	shape.shape=n.mesh.create_trimesh_shape()
+	body.add_child(shape)
+	var floor_shape=CollisionShape3D.new()
+	floor_shape.shape=panel.mesh.create_trimesh_shape()
+	body.add_child(floor_shape)
+	add_child(body)
+	var m=ShaderMaterial.new()
+	m.shader=load("res://road.gdshader")
+	var noise=FastNoiseLite.new()
+	noise.frequency=.085
+	var tex=NoiseTexture2D.new()
+	tex.noise=noise
+	tex.seamless=true
+	m.set_shader_parameter("grain",tex)
+	var clouds=MeshInstance3D.new()
+	clouds.mesh=PlaneMesh.new()
+	clouds.mesh.size=Vector2(5600,5600)
+	clouds.mesh.subdivide_width=96
+	clouds.mesh.subdivide_depth=96
+	clouds.position=track.frame(11000).origin
+	clouds.position.y=515.
+	clouds.material_override=ShaderMaterial.new()
+	clouds.material_override.shader=load("res://clouds.gdshader")
+	clouds.material_override.set_shader_parameter("field",tex)
+	clouds.material_override.set_shader_parameter("origin",track.frame(8700).origin)
+	clouds.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(clouds)
+	n.material_override=m
+	add_child(n)
+	flush_batches()
+
+func gate(s,title):
+	var t=track.frame(s)
+	for d in [-1,1]:
+		box("dark",t,Vector3(d*12,5,0),Vector3(1.8,12,2))
+		box("amber",t,Vector3(d*11.4,5,1.05),Vector3(.32,10,.1))
+	box("dark",t,Vector3(0,10,0),Vector3(26,3.7,2))
+	box("white",t,Vector3(0,8.21,1),Vector3(25,.12,.08))
+	var label=Label3D.new()
+	label.text=title
+	label.font_size=112
+	label.pixel_size=.018
+	label.outline_size=0
+	label.modulate=Color(1,.92,.59)
+	label.transform=t.translated_local(Vector3(0,10,1.08))
+	add_child(label)
+
+func terminal(point):
+	# Each pier stays vertical even when the crossing guideway banks.
+	if point.y<8: return
+	var height=point.y+12.
+	var foot=Vector3(point.x,-12,point.z)
+	batch("Pier",Transform3D(Basis.IDENTITY,foot).scaled_local(Vector3(1,height/100.,1)))
+	batch("Saddle",Transform3D(Basis.IDENTITY,point))
+	reserve(point,11)
+
+func transit():
+	for s in range(120,13200,164):
+		flush_batches()
+		if protected_span(s) or (s>=9510 and s<=9830): continue
+		var t=track.frame(s).rotated_local(Vector3.UP,rng.randf_range(-.48,.48))
+		var y=rng.randf_range(34,69)
+		if s%3==0: y=-38
+		box("dark",t,Vector3(0,y,0),Vector3(330,4,11))
+		for d in [-1,1]:
+			terminal(t*Vector3(158*d,y-1.9,0))
+			box("ice",t,Vector3(0,y+.9,d*5.6),Vector3(330,.32,.3))
+			for j in range(-4,5):
+				box("alloy",t,Vector3(j*32,y-2,d*4),Vector3(1,2,1))
+		train(t.translated_local(Vector3(0,y+4,0)),trains.size())
+
+	flush_batches()
+	for start in track.RINGS:
+		for j in 32:
+			var t=track.frame(start+j*8)
+			var r=16+2.4*sin(j*.32)
+			for k in 16:
+				var ring=t.translated_local(Vector3(0,4,0)).rotated_local(Vector3.BACK,k*TAU/16+j*.048)
+				box("alloy" if j%4==0 else "dark",ring,Vector3(0,r,0),Vector3(r*.41,1.5,2.2))
+				if k%4==0 or j%4==0:
+					batch("pulse",ring.translated_local(Vector3(0,r-.81,0)).scaled_local(Vector3(r*.38,.14,.48)),Color(3,.35,.04) if start==5320 else Color(.03,1.35,2.8))
+		flush_batches()
+	flush_batches()
+	gate(72,"S T R A T A    /    2 0 6 2")
+	flush_batches()
+	gate(4300,"0 2    /    A E R O P O R T")
+	flush_batches()
+	gate(8700,"0 3    /    S K Y L I N E")
+	flush_batches()
+	gate(13000,"F I N I S H")
+	flush_batches()
+
+func build(route_node):
+	track=route_node
+	rng.seed=track.course_seed
+	glass.shader=load("res://facade.gdshader")
+	mats={"glass":glass,"alloy":metal("8798a8"),"dark":metal("283344"),"ice":metal("46e3ff",4),"amber":metal("ff922f",5),"red":metal("ff3421",5),"white":metal("ffeeda",4)}
+	shell()
+	mats.leaf=ShaderMaterial.new()
+	mats.leaf.shader=load("res://foliage.gdshader")
+	mats.cabinLight=metal("ffe1aa",1.85)
+	mats.guide=metal("ee7719",1.45)
+	load_models()
+	landmarks()
+	specials()
+	road()
+	transit()
+	habitats()
+	district()
+	assemble()
+	guidance()
+	box("dark",Transform3D.IDENTITY,Vector3(0,-15,-2200),Vector3(15000,4,15000))
+	flush_batches()
+
+# The middle stratum is a transfer level. Long glass trains cross the road
+# on suspended guideways. The upper terraces carry circumferential habitats.
+var trains=[]
+var transit_time=0.
+func train(t,index):
+	var root=Node3D.new()
+	add_child(root)
+	for j in 7:
+		var car=MeshInstance3D.new()
+		car.mesh=models.Train
+		car.transform=Transform3D(Basis(Vector3.UP,PI/2),Vector3((j-3)*16.,0,0))
+		car.visibility_range_end=690
+		root.add_child(car)
+	trains.append([root,t,index])
+
+func _process(delta):
+	if get_tree().paused: return
+	transit_time+=delta
+	update_specials()
+	whale.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*2.))
+	sentinel.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*1.5))
+	for lamp in hero_lights: lamp.visible=get_parent().tier==2
+	var s=get_parent().race.distance
+	mats.launch.set_shader_parameter("launch_phase",clampf((s-9600.)/110.,0.,1.))
+	var sea_phase=smoothstep(1460.,1840.,s)
+	whale.transform=ocean.translated_local(Vector3(lerpf(-69.,45.,sea_phase),sin(transit_time)*4.,0)).rotated_local(Vector3.UP,lerpf(.35,-.48,sea_phase))
+	for item in vtols:
+		var phase=sin(transit_time*.54+item[1].origin.z)*.5+.5
+		item[0].transform=item[1].translated_local(Vector3(phase*6,2+phase*14,0))
+	for item in rotors: item[0].transform=item[1].rotated_local(Vector3.BACK,transit_time*1.7)
+	for i in express.size(): express[i].transform=rail(clampf(s*.79+1060,4650,5700)-i*16.5).translated_local(Vector3(0,2.6,0))
+	for label in signs: label.modulate.a=.85+.15*sin(transit_time*6+label.position.z)
+	for item in trains:
+		var x=fposmod(transit_time*31.+item[2]*79.,390.)-195.
+		item[0].transform=item[1].translated_local(Vector3(x if item[2]%2==0 else -x,0,0))
+
+func habitats():
+	for s in [670,1390,2460,4140,4870,5900,6770,7410,8660,9440,10200,10910,11700,12800]:
+		var t=track.frame(s)
+		var origin=t.origin
+		var forward=-t.basis.z
+		forward.y=0.
+		t=Transform3D(Basis.looking_at(forward.normalized()),origin)
+		var upper=s>8700
+		var radius=74. if upper else 51.
+		var base=37. if upper else 49.
+		var count=3 if upper else 1
+		for layer in count:
+			var height=base+layer*18
+			var r=radius-layer*5.
+			batch("Habitat",t.translated_local(Vector3.UP*height).scaled_local(Vector3(r/51.,1,r/51.)))
+		for d in [-1,1]:
+			var anchor=t*Vector3(d*radius,0,0)
+			if not vacant(anchor,22): continue
+			tower(Vector3(anchor.x,-12,anchor.z),32.,origin.y+base+count*18+47.,0.)
+			for j in range(-3,4):
+				beam("alloy",t*Vector3(d*radius,base+count*18+27,0),t*Vector3(d*radius*cos(j*.21),base+count*18-15,radius*sin(j*.21)),.55,.55)
+		flush_batches()
+
+func guidance():
+	for s in range(96,12980,16):
+		var t=track.frame(s)
+		if in_gap(s): continue
+		var bend=t.basis.z.signed_angle_to(track.frame(s+20).basis.z,Vector3.UP)
+		if abs(bend)<.068: continue
+		var side=signf(bend)
+		var arrow=t.translated_local(Vector3(11.65*side,2.0,0)).rotated_local(Vector3.UP,-side*.75)
+		box("dark",arrow,Vector3.ZERO,Vector3(2.9,1.65,.17))
+		for j in [-1,0,1]:
+			for y in [-1,1]:
+				beam("amber",arrow*Vector3(j*.82+side*.25,y*.57,.12),arrow*Vector3(j*.82-side*.23,0,.12),.15,.16)
+		flush_batches()
+
+func kinetic(key,kind):
+	var mat=ShaderMaterial.new()
+	mat.shader=load("res://kinetic.gdshader")
+	mat.set_shader_parameter("kind",kind)
+	mats[key]=mat
+
+func hoop(t,r,key,width,count=48):
+	for j in count:
+		var a=t.rotated_local(Vector3.BACK,TAU*j/count)
+		box(key,a,Vector3(0,r,0),Vector3(r*TAU/count*1.02,width,width))
+
+var whale
+var ocean
+var rotors=[]
+var express=[]
+var vtols=[]
+var signs=[]
+var hero_lights=[]
+func landmarks():
+	models.drones=models.Drone
+	for i in 6: kinetic(["air","wave","drones","pulse","lift","launch"][i],i)
+	for i in range(-200,13600,16): reserve(track.frame(i).origin,18)
+	for s in range(0,13100,210):
+		var t=track.frame(s)
+		if protected_span(s) or (s>=9510 and s<=9830): continue
+		var flat=Transform3D(Basis.looking_at((-t.basis.z*Vector3(1,0,1)).normalized()),t.origin)
+		if s<4300:
+			for j in 7:
+				var y=[-29,-16,23,31,42,55,71][j]
+				for n in 18:
+					var a=flat.translated_local(Vector3(0,y,n%2*3))
+					batch("air",a.scaled_local(Vector3(11,.33,.55)),Color(4,.15,.24,rng.randf()*26) if n%2 else Color(.1,2.,4.,rng.randf()*26))
+				if j in [2,4]:
+					for d in [-1,1]: terminal(flat*Vector3(d*155,y-3,0))
+					box("dark",flat,Vector3(0,y-2,0),Vector3(320,2,9))
+					box("pink",flat,Vector3(0,y-1,4.6),Vector3(320,.32,.25))
+			mist(flat.translated_local(Vector3(-16,2,0)),Vector3(14,22,27),.11)
+		if (s<2450 or s>4300) and (s<5900 or s>6800) and (s<7400 or s>8700):
+			var side=1 if s%420==0 and (s<4420 or s>5750) else -1
+			var sign_t=flat.translated_local(Vector3(24*side,15,0)).rotated_local(Vector3.UP,-side*.62)
+			var label=Label3D.new()
+			label.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][int(s/210)%4]
+			label.font_size=96
+			label.pixel_size=.048
+			label.outline_size=0
+			label.modulate=Color(1,.17,.56) if side==1 else Color(.28,.95,1)
+			label.transform=sign_t
+			label.visibility_range_end=440
+			add_child(label)
+			signs.append(label)
+			batch("Frame",sign_t)
+			for h in [-7,7]: box("pink" if side==1 else "ice",sign_t,Vector3(0,h,0),Vector3(22,.29,.45))
+		if s>8700:
+			if s<8870 or s>9510: mist(flat.translated_local(Vector3(0,-103,0)),Vector3(420,77,250),.072)
+			for x in [-96,120]: terminal(flat*Vector3(x,54,0))
+			for n in range(-4,5):
+				batch("Bridge",flat.translated_local(Vector3(n*24+12,57,0)))
+				beam("alloy",flat*Vector3(n*24,58,0),flat*Vector3(n*24+24,74,0),2,2)
+				beam("alloy",flat*Vector3(n*24,74,0),flat*Vector3(n*24+24,58,0),2,2)
+			box("white",flat,Vector3(12,54,0),Vector3(216,.33,2))
+			var core=flat.translated_local(Vector3(130,0,-24))
+			if not vacant(core.origin,49):
+				flush_batches()
+				continue
+			tower(core.origin-Vector3.UP*410,71,1020,0)
+			for j in 180:
+				var a=core.rotated_local(Vector3.UP,j*.18)
+				beam("amber",a*Vector3(0,j*3-78,41),core.rotated_local(Vector3.UP,(j+1)*.18)*Vector3(0,j*3-75,41),1.5,1.5)
+				if j%12==0:
+					batch("Garden",a.translated_local(Vector3(0,j*3-79,38)).scaled_local(Vector3(2,1,3)))
+		flush_batches()
+	for s in range(2170,2381,7):
+		var t=track.frame(s)
+		for side in [-1,1]:
+			for h in range(-1,9):
+				var bay=t.translated_local(Vector3(14.4*side,h*5,0)).rotated_local(Vector3.UP,PI if side<0 else 0)
+				batch("Gallery",bay,Color(8,5,h*.07,.4))
+				if h%3==0: box("ice",bay,Vector3(.05,1.5,0),Vector3(.16,.13,7.5))
+			box("alloy",t,Vector3(13*side,20,0),Vector3(1,52,1))
+		box("dark",t,Vector3(0,38,0),Vector3(35,4,8))
+	flush_batches()
+	for s in range(2570,2880,4):
+		var t=track.frame(s)
+		for j in 15:
+			batch("wave",t.translated_local(Vector3(-18,j*2-4,0)).scaled_local(Vector3(1,1.73,3.58)),Color(.03,.42,.91,j))
+	flush_batches()
+	for s in [300,3750,7200,10250,12520]:
+		var t=track.frame(s)
+		for x in range(-10,11):
+			for y in 4:
+				batch("drones",t.translated_local(Vector3(x*.96,15-abs(x)*.61+y*.89,0)).scaled_local(Vector3.ONE*.63),Color(.3,6.,3.,rng.randf()))
+		flush_batches()
+	var veil=MeshInstance3D.new()
+	veil.mesh=QuadMesh.new()
+	veil.mesh.size=Vector2(190,130)
+	veil.transform=track.frame(4300)
+	veil.material_override=ShaderMaterial.new()
+	veil.material_override.shader=load("res://hologram.gdshader")
+	veil.material_override.set_shader_parameter("curtain",true)
+	add_child(veil)
+	for s in range(4500,5750,8):
+		var t=rail(s)
+		reserve(t.origin,6)
+		batch("Guide",t)
+		box("guide",t,Vector3(-2.4,0,0),Vector3(.24,.18,9))
+	for j in 6:
+		flush_batches()
+		express.append(actor("Train"))
+	for s in [4720,5650,6620,7050]:
+		var t=track.frame(s).translated_local(Vector3(-43,20,0))
+		reserve(t.origin,25)
+		for j in 24:
+			var a=t.rotated_local(Vector3.UP,j*.1)
+			batch("Farm",a.translated_local(Vector3.UP*(j*4-35)).scaled_local(Vector3(1,1,.76)),Color(37,4,.32,.68))
+		flush_batches()
+	var fusion=track.frame(5120).translated_local(Vector3(0,20,0))
+	batch("Fusion",fusion.rotated_local(Vector3.RIGHT,PI/2))
+	for j in 36:
+		var a=fusion.rotated_local(Vector3.BACK,j*TAU/36)
+		box("dark",a,Vector3(0,52,-2),Vector3(5,25,8))
+		box("alloy",a,Vector3(0,52,3),Vector3(2.4,25,2))
+		box("white",a,Vector3(0,63,4.1),Vector3(1.6,2,.4))
+	for r in [39,40,64]: hoop(fusion,r,"amber" if r==40 else "alloy",.64,96)
+	for r in [46,58]:
+		for j in 96:
+			var a=fusion.rotated_local(Vector3.BACK,TAU*j/96.)
+			batch("pulse",a.translated_local(Vector3(0,r,2)).scaled_local(Vector3(3.6,2.1,1.8)),Color(7,.93,.02))
+	flush_batches()
+	for s in [4600,6920,7320]:
+		# The first pad spans the express route. Keep its underside above the train roof.
+		var t=track.frame(s).translated_local(Vector3(32,13,0) if s==4600 else Vector3(27,6,0))
+		reserve(t.origin,15)
+		var pad=t.rotated_local(Vector3.RIGHT,PI*.5)
+		hoop(pad,10,"ice",.58)
+		batch("Roof0",t.translated_local(Vector3.DOWN*3).scaled_local(Vector3(.62,.65,.62)))
+		flush_batches()
+		vtols.append([actor("Shuttle"),t])
+		for j in 14:
+			var a=pad.rotated_local(Vector3.BACK,TAU*j/14.)
+			box("ice",a,Vector3(0,9,-4),Vector3(.17,.17,8))
+		flush_batches()
+	for j in 5:
+		var t=track.frame(6175+j*43).translated_local(Vector3(34,17,0)).rotated_local(Vector3.UP,-1.)
+		reserve(t.origin,20)
+		hoop(t,19,"alloy",3)
+		hoop(t,17,"ice",.6)
+		mist(t,Vector3(44,44,20),.05)
+		flush_batches()
+		for k in 11:
+			var a=Transform3D.IDENTITY.rotated_local(Vector3.BACK,k*TAU/11)
+			box("alloy",a,Vector3(0,9,0),Vector3(3,15,1))
+			box("amber",a,Vector3(0,15,0),Vector3(3,1,1.2))
+		hoop(Transform3D.IDENTITY,3,"dark",3)
+		hoop(Transform3D.IDENTITY,4.7,"amber",.34)
+		rotors.append([group_batch(),t])
+	var tether=Transform3D(Basis.IDENTITY,track.frame(12100)*Vector3(-60,0,0))
+	box("dark",tether,Vector3(0,600,0),Vector3(8,2000,8))
+	for j in 30:
+		batch("lift",tether.translated_local(Vector3(0,120,0)).scaled_local(Vector3(16,3,16)),Color(9,2,.12,j*8))
+	var launcher=track.frame(9750).translated_local(Vector3(39,0,0))
+	reserve(launcher.origin,19)
+	for d in [-1,1]:
+		box("dark",launcher,Vector3(d*11,-28,0),Vector3(4,120,5))
+		box("amber",launcher,Vector3(d*11,1,3),Vector3(.7,52,1))
+	for j in 6:
+		hoop(launcher.translated_local(Vector3(0,6*j,-j*2)).rotated_local(Vector3.RIGHT,1.23),10,"alloy",1.8)
+	var gun=launcher.translated_local(Vector3(0,42,0)).rotated_local(Vector3.RIGHT,-.34)
+	batch("launch",gun.scaled_local(Vector3(4,86,4)),Color(14,4,.5))
+	flush_batches()
+	make_whale()
+	for s in range(0,13100,155):
+		var probe=ReflectionProbe.new()
+		probe.cull_mask=1
+		probe.position=track.frame(s).translated_local(Vector3(0,8,0)).origin
+		probe.box_projection=true
+		probe.size=Vector3(196,126,196)
+		probe.max_distance=170
+		probe.blend_distance=16
+		add_child(probe)
+	for s in range(50,13000,96):
+		var lamp=AreaLight3D.new() if s in [50,914] else OmniLight3D.new()
+		if lamp is AreaLight3D:
+			hero_lights.append(lamp)
+			lamp.visible=get_parent().tier==2
+			lamp.area_size=Vector2(10,5)
+			lamp.area_range=24
+		else: lamp.omni_range=17
+		lamp.light_color=Color("ff1573") if s%192==50 else Color("12cfff")
+		lamp.light_energy=13 if s<4300 else 9
+		lamp.light_volumetric_fog_energy=1.2
+		lamp.distance_fade_enabled=true
+		lamp.distance_fade_begin=125
+		lamp.distance_fade_length=35
+		lamp.transform=track.frame(s).translated_local(Vector3(7,6,0))
+		add_child(lamp)
+
+func rail(s):
+	return track.frame(s).translated_local(Vector3(19+smoothstep(5520.,5750.,s)*50,2.4,0))
+
+func group_batch():
+	var n=Node3D.new()
+	var idx=get_child_count()
+	flush_batches()
+	add_child(n)
+	while get_child(idx)!=n: get_child(idx).reparent(n,false)
+	return n
+
+func mist(t,size,density):
+	var fog=FogVolume.new()
+	fog.transform=t
+	fog.size=size
+	fog.material=FogMaterial.new()
+	fog.material.density=density
+	fog.material.height_falloff=.02
+	fog.material.edge_fade=.38
+	fog.material.emission=Color(.09,.14,.26)
+	add_child(fog)
+
+func make_whale():
+	ocean=track.frame(1750).translated_local(Vector3(0,37,0))
+	whale=Node3D.new()
+	add_child(whale)
+	var mat=ShaderMaterial.new()
+	mat.shader=load("res://hologram.gdshader")
+	var n=MeshInstance3D.new()
+	n.mesh=models.Whale
+	n.scale=Vector3.ONE*2.88
+	n.material_override=mat
+	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	whale.add_child(n)
+
+func gantry(t,s):
+	var tone="amber" if s>=4300 and s<8700 else "ice"
+	batch("Portal",t)
+	if s>8700:
+		for d in [-1,1]: batch("Garden",t.translated_local(Vector3(d*15,4,0)).rotated_local(Vector3.UP,PI/2).scaled_local(Vector3(.62,.66,.85)))
+	for j in range(-3,4):
+		box(tone,t,Vector3(j*3.5,10.33,0),Vector3(3,.19,1))
+		box("alloy",t,Vector3(j*3.5,11,1),Vector3(.22,1.46,.52))
+	flood(t,Color("ffa04c") if tone=="amber" else Color("88deff"))
+
+func flood(t,c):
+	var lamp=SpotLight3D.new()
+	lamp.transform=t.translated_local(Vector3(0,10,0)).rotated_local(Vector3.RIGHT,-PI*.5)
+	lamp.spot_range=24
+	lamp.spot_angle=49
+	lamp.light_color=c
+	lamp.light_energy=86
+	lamp.light_volumetric_fog_energy=2.1
+	lamp.distance_fade_enabled=true
+	lamp.distance_fade_begin=94
+	lamp.distance_fade_length=35
+	add_child(lamp)
+
+var sentinel=Node3D.new()
+var mirror_view=SubViewport.new()
+var mirror_cam=Camera3D.new()
+var mirror_plane:Plane
+var face=ShaderMaterial.new()
+func mask():
+	var head=MeshInstance3D.new()
+	head.mesh=models.Fox
+	head.mesh.surface_set_material(0,face)
+	head.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sentinel.add_child(head)
+
+func specials():
+	# The guardian's ears, cheek plates, muzzle pivot as a unit.
+	add_child(sentinel)
+	sentinel.position=track.frame(3650)*Vector3(37,35,0)
+	face.shader=load("res://guardian.gdshader")
+	mask()
+	for j in range(3400,3721,40): reserve(track.frame(j)*Vector3(45,0,0),40)
+	for j in range(1530,1820,22):
+		for d in [-1,1]: reserve(track.frame(j)*Vector3(d*51,0,0),36)
+	for j in range(9040,9360,8):
+		var span=track.frame(j)
+		for h in range(8,165,24):
+			for d in [-1,1]:
+				box("dark",span,Vector3(d*19,-h,0),Vector3(11,4,9))
+				box("ice" if h%48==8 else "amber",span,Vector3(d*13.4,-h,0),Vector3(.32,1.3,9))
+			if j%32==0:
+				box("alloy",span,Vector3(0,-h-3,0),Vector3(36,1.2,2))
+				box("ice",span,Vector3(0,-h-2.3,0),Vector3(26,.33,.8))
+	flush_batches()
+	var t=track.frame(3500).translated_local(Vector3(-17,0,0))
+	mirror_plane=Plane(t.basis.x,t.origin)
+	mirror_view.size=Vector2i(640,360)
+	mirror_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
+	add_child(mirror_view)
+	mirror_view.add_child(mirror_cam)
+	mirror_cam.cull_mask=1
+	mirror_cam.far=1600
+	mats.mirror.set_shader_parameter("reflection",mirror_view.get_texture())
+	for j in range(-490,500,20):
+		reserve(t*Vector3(-8,0,j),12)
+		for y in range(-147,168,42):
+			batch("Mirror",t.translated_local(Vector3(0,y,j)).rotated_local(Vector3.UP,PI/2))
+	flush_batches()
+	for j in range(7770,8180,10):
+		var a=track.frame(j)
+		var block=a.translated_local(Vector3(-420,-34,0)).rotated_local(Vector3.BACK,-PI/2)
+		batch("glass",block.scaled_local(Vector3(64,590,10)),Color(40,590,.48,.75))
+		reserve(block.origin,34)
+		box("dark",a,Vector3(0,-1.6,0),Vector3(34,2,11))
+		for d in [-1,1]:
+			box("amber",a,Vector3(15*d,-.51,0),Vector3(.4,.36,11))
+			box("alloy",a,Vector3(d*74,-1.9,0),Vector3(118,1,1))
+	flush_batches()
+	for s in [11200,11400]:
+		var a=track.frame(s)
+		for d in [-1,1]:
+			tower(a*Vector3(d*42,-700,0),44,810,a.basis.get_euler().y)
+			for j in 9:
+				beam("ice",a*Vector3(d*24,76-j*6,0),a*Vector3(d*12,-2,(1 if s==11200 else -1)*(111-j*12)),.29,.29)
+			box("amber",a,Vector3(0,-.13,0),Vector3(23,.35,.64))
+	for j in range(11210,11400,10):
+		var a=track.frame(j)
+		for d in [-1,1]:
+			var pod=a.translated_local(Vector3(d*13,track.air_height(j),0))
+			batch("Beacon",pod)
+	flush_batches()
+	var lift=track.frame(12100)
+	lift=Transform3D(Basis.looking_at((-lift.basis.z*Vector3(1,0,1)).normalized()),lift*Vector3(-60,0,0))
+	reserve(lift.origin,36)
+	batch("LiftBase",lift)
+	for d in [-1,1]:
+		box("alloy",lift,Vector3(13*d,300,0),Vector3(5,1800,7))
+		box("ice",lift,Vector3(13*d,300,4),Vector3(1,1800,1))
+	for i in range(-15,28):
+		var h=i*27
+		beam("alloy",lift*Vector3(-13,h,0),lift*Vector3(13,h+27,0),2,2)
+		if i%4==0:
+			var hub=lift.translated_local(Vector3(0,h,0)).rotated_local(Vector3.RIGHT,PI*.5)
+			hoop(hub,24,"alloy",7)
+			hoop(hub,28,"amber",1.3)
+	flush_batches()
+	for s in [300,950,1100,1710,1750,2170,2240,2320,2680,2810,3120,3440,3650,3750,4280,4560,4720,5120,5320,5440,5650,6175,6320,6620,6920,7050,7200,7320,7800,7970,8140,8700,9040,9330,9750,10250,10580,10700,11190,11410,12100,12520]:
+		flood(track.frame(s),Color("70bfff") if s>=3000 and s<=4000 else Color("fc3f83") if s<4300 else Color("ff7724") if s<8700 else Color("75ddff"))
+
+func update_specials():
+	var cam=get_viewport().get_camera_3d()
+	if not cam: return
+	var s=get_parent().race.distance
+	sentinel.visible=s>2760 and s<4090
+	if sentinel.visible:
+		sentinel.look_at(Vector3(cam.position.x,sentinel.position.y,cam.position.z),Vector3.UP,true)
+	var reflect_now=s>2700 and s<4050
+	mirror_view.render_target_update_mode=SubViewport.UPDATE_ALWAYS if reflect_now else SubViewport.UPDATE_DISABLED
+	if reflect_now:
+		var n=mirror_plane.normal
+		mirror_cam.position=cam.position-2.*n*mirror_plane.distance_to(cam.position)
+		mirror_cam.basis=Basis.looking_at(-cam.basis.z.bounce(n),cam.basis.y.bounce(n))
+		mirror_cam.fov=cam.fov

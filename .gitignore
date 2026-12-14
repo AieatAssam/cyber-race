@@ -1,0 +1,7 @@
+.godot/
+.DS_Store
+*.blend1
+.backup*.tgz
+.astra-*
+build/
+dist/

@@ -1,0 +1,27 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GODOT_VERSION: 4.8-stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot
+        run: |
+          curl -fsSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip"
+          unzip -q godot.zip
+          sudo mv "Godot_v${GODOT_VERSION}_linux.x86_64" /usr/local/bin/godot
+      - name: Import assets
+        run: godot --headless --audio-driver Dummy --import 2>&1 | tee import.log
+      - name: Demo race (simulation only, no rendering)
+        run: |
+          godot --headless --audio-driver Dummy --fixed-fps 60 -- --demo --verify 2>&1 | tee run.log
+          grep -q "^FINISH" run.log
+          ! grep -E "SCRIPT ERROR|Parse Error" import.log run.log
