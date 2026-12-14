@@ -22,7 +22,13 @@ window/stretch/aspect="expand"
 [rendering]
 renderer/rendering_method.mobile="mobile"
 renderer/rendering_method="forward_plus"
-anti_aliasing/quality/screen_space_aa=0
+anti_aliasing/quality/screen_space_aa=2
+anti_aliasing/quality/msaa_2d=2
+anti_aliasing/quality/use_debanding=true
+anti_aliasing/screen_space_roughness_limiter/enabled=true
+anti_aliasing/screen_space_roughness_limiter/amount=0.4
+anti_aliasing/screen_space_roughness_limiter/limit=0.18
+textures/default_filters/anisotropic_filtering_level=4
 lights_and_shadows/directional_shadow/size=4096
 lights_and_shadows/contact_shadow/enabled=true
 reflections/reflection_atlas/reflection_count=96

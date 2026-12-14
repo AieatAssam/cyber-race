@@ -11,7 +11,7 @@ var sun=DirectionalLight3D.new()
 var sample_time=0.
 var samples=0
 var started=0
-var shots=[35,202,220,246,440,465,485,505,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3940,3970,3990,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8860,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10630,11070,11160,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12835,12865,12890,12910,12935]
+var shots=[35,202,220,246,286,310,330,440,465,485,505,530,612,890,1070,1540,1580,1610,1640,1660,1680,2050,2220,2500,2540,2555,2600,2700,2780,2870,3120,3450,3510,3550,3570,3600,3940,3970,3990,4220,4270,4480,4530,4560,4590,4630,4690,4960,5040,5410,5580,5730,5765,5790,6070,6150,6520,6570,6600,6820,6850,6870,6890,6910,6930,7210,7240,7260,7300,7690,7800,7910,8030,8130,8580,8610,8640,8860,8960,9120,9180,9250,9300,9520,9580,9610,9650,9690,9710,10185,10240,10630,10870,10925,10960,11070,11160,11205,11230,11270,11310,11610,11750,11800,11860,11900,11950,11980,12010,12040,12460,12835,12865,12890,12910,12935]
 var warming=0
 var initial_tier=1
 var grid_start_usec=0
@@ -79,7 +79,9 @@ func _ready():
 	sun.light_energy=1.2
 	sun.shadow_contact_shadows_allow=RenderingServer.get_current_rendering_method()=="forward_plus"
 	sun.shadow_enabled=true
-	sun.shadow_bias=.055
+	sun.shadow_bias=.035
+	sun.shadow_normal_bias=1.25
+	sun.directional_shadow_blend_splits=true
 	quality(2 if "--ultra" in OS.get_cmdline_user_args() else 1)
 	track=load("res://track.gd").new()
 	add_child(track)
@@ -157,9 +159,17 @@ func quality(level,resize=true):
 		RenderingServer.environment_set_ssr_half_size(tier!=2)
 		if DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
 			var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
-			get_viewport().scaling_3d_mode=(3 if tier==0 else 4) if metal else (1 if tier==0 else 2)
+			get_viewport().scaling_3d_mode=(3 if metal else 1) if tier==0 else 0
+			get_viewport().use_taa=tier>0
+			get_viewport().msaa_3d=int(tier>0)
+			get_viewport().anisotropic_filtering_level=4 if tier else 2
+			get_viewport().texture_mipmap_bias=.15 if tier else 0.
+			RenderingServer.directional_shadow_atlas_set_size(4096 if tier else 2048,true)
+			RenderingServer.directional_soft_shadow_filter_set_quality(4 if tier else 1)
+			sun.light_angular_distance=.55 if tier else 0.
 		get_viewport().screen_space_aa=2
-		get_viewport().scaling_3d_scale=[.62,.86,1.][tier]
+		if blur.shader: blur.set_shader_parameter("finish_edges",tier>0)
+		get_viewport().scaling_3d_scale=[.62,1.,1.][tier]
 	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
 	status_time=2.
 
@@ -228,7 +238,8 @@ func _process(delta):
 		last_usec=now
 	if started==0: started=Time.get_ticks_msec()
 	if race and capture and shots and race.distance>=shots[0]:
-		snapshot("/tmp/strata-s%d.png"%shots.pop_front())
+		var point=shots.pop_front()
+		if not race.bonnet or point==1070: snapshot("/tmp/strata-s%d.png"%point)
 	if race:
 		var mid=smoothstep(4030.,4370.,race.distance)
 		var high=smoothstep(8400.,8800.,race.distance)
@@ -249,7 +260,7 @@ func _process(delta):
 				cam.attributes.dof_blur_far_distance=16.
 				cam.attributes.dof_blur_amount=.07
 			cam.attributes.dof_blur_far_enabled=race.controls.options.get("Focus blur",1)>0 and tier>0 and (race.countdown>1. or race.finished)
-		velocity.visible=tier>0 and (warming or race.speed>15.0) and not race.paused and not race.finished
+		velocity.visible=tier>0 and (warming or race.speed>15.0 or settings.get("AA",2)==2) and not race.paused and not race.finished
 		blur.set_shader_parameter("amount",settings.get("Motion blur",1)*(1-settings.get("Reduced motion",0))*smoothstep(45.,171.,race.speed)*(.95 if race.boosting else .075))
 	status_time-=delta
 	status.visible=status_time>0 and not race.paused and not race.controls.touch
@@ -264,7 +275,7 @@ func _process(delta):
 		if auto_quality: adapt_quality(fps,false)
 		sample_time=0.
 		samples=0
-	if capture and Engine.get_process_frames() in [45,295,680,1240,1800,2460,3180,3850,4190,182,371,570,805,1005,1105]:
+	if capture and Engine.get_process_frames() in [45,78,295,680,1240,1800,2460,3180,3850,4190,182,371,570,805,1005,1105]:
 		snapshot("/tmp/strata%d.png"%Engine.get_process_frames())
 	if verify and race:
 		if race.finished:

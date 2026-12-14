@@ -2,10 +2,11 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D screen : hint_screen_texture,filter_linear;
 uniform float refract_strength;
+#include "res://coverage.gdshaderinc"
 void fragment(){
  float edge=abs(UV.x);
- float joint=step(mod(UV.y,4.),.13);
- float rail=step(.93,fract(edge/3.4));
+ float joint=band(UV.y*.25,.0325);
+ float rail=band(-edge/3.4,.07);
  ALBEDO=vec3(.042,.16,.25);
  METALLIC=.51;
  ROUGHNESS=.09;

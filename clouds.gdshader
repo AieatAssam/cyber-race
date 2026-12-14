@@ -1,6 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
-uniform sampler2D field : repeat_enable,filter_linear_mipmap;
+uniform sampler2D field : repeat_enable,filter_linear_mipmap_anisotropic;
 uniform vec3 origin;
 varying vec3 world;
 void vertex(){

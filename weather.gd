@@ -4,6 +4,7 @@ var mirror=Camera3D.new()
 var particles=[]
 @onready var city=get_parent()
 func _ready():
+	pool.screen_space_aa=1
 	pool.size=Vector2i(384,216)
 	pool.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(pool)

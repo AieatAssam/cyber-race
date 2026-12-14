@@ -1,6 +1,7 @@
 shader_type spatial;
 varying vec3 grid;
 varying vec3 wp;
+#include "res://coverage.gdshaderinc"
 void vertex(){
  wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  vec3 n=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -15,13 +16,13 @@ void fragment(){
  vec2 id=floor(grid.xy);
  vec2 uv=fract(grid.xy);
  float suite=hash(floor(id/vec2(5.,1.))+grid.z*61.);
- float light=step(.57,suite)*step(.17,hash(id+grid.z));
+ float light=edge_aa(.57,suite)*edge_aa(.17,hash(id+grid.z));
  float shade=smoothstep(.12,.25,uv.y)*(1.-smoothstep(.78,.93,uv.y));
- float pane=mix(shade*step(.085,uv.x),.49,smoothstep(260.,810.,distance(CAMERA_POSITION_WORLD,wp)));
+ float pane=mix(shade*band(-grid.x,.915),.49,smoothstep(260.,810.,distance(CAMERA_POSITION_WORLD,wp)));
  ALBEDO=mix(vec3(.021,.044,.072),vec3(.062,.069,.085),grid.z);
  METALLIC=.61;
  ROUGHNESS=.24;
  float rim=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
  vec3 lamp=mix(vec3(.48,.261,.12),vec3(.096,.23,.38),smoothstep(.72,.92,suite));
- EMISSION=light*lamp*pane*(1.-rim*.48)+vec3(.026,.057,.098)*rim;
+ EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+vec3(.026,.057,.098)*rim;
 }

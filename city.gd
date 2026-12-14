@@ -106,7 +106,7 @@ func flush_batches():
 			node.set_meta("lod",key.right(1).to_int())
 		if key in ["air","fans","commuters"]: node.set_meta("traffic",true)
 		if key in ["air","drones","launch","lift","commuters","falls"]: node.extra_cull_margin=180
-		if mats.has(key): node.material_override=mats[key]
+		if mats.has(key): node.material_override=filaments.get(key,mats[key])
 		if key in ["ice","amber","red","white","pulse","lift","launch","drones","air"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=1250 if key=="glass" else 760
 		if key=="Mirror":
@@ -129,9 +129,12 @@ func flush_batches():
 			var level=key.right(1).to_int()
 			node.visibility_range_begin=[0,161,340][level]
 			node.visibility_range_end=[161,340,1300][level]
-			node.visibility_range_begin_margin=0
-			node.visibility_range_end_margin=0
+			node.visibility_range_begin_margin=18 if level else 0
 			if level>0 or key.begins_with("Bay"): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if RenderingServer.get_current_rendering_method()=="forward_plus" and key!="Shade":
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			node.visibility_range_end_margin=18 if node.visibility_range_end<=340 else 42
+			if key=="RailFar": node.visibility_range_begin_margin=18
 		add_child(node)
 	batches.clear()
 
@@ -213,9 +216,9 @@ func district():
 				if not vacant(p,w*.69): continue
 				var h=max(40,t.origin.y+rng.randf_range(-85,175)+row*17)
 				if i>8500:
-					h=max(60,h-(75 if row<2 else 224))
-					if (i>10900 and i<11580) or (i>11680 and i<12180): h-=144
-				elif i>4300 and row<2: h=max(42,h-93)
+					h=max(60,h-(45 if row<2 else 56))
+					if (i>10900 and i<11580) or (i>11680 and i<12180): h-=62
+				elif i>4300 and row<2: h=max(42,h-61)
 				if rng.randf()<.09: h+=170
 				var base=Vector3(p.x,-12,p.z)
 				var angle=rng.randf_range(-.35,.35)
@@ -223,6 +226,10 @@ func district():
 					reserve(base,w*.69)
 					tower_id+=1
 					batch("Sky"+str(tower_id%6),Transform3D(Basis(Vector3.UP,angle),base).scaled_local(Vector3(w/40.,(h+12)/200.,w/40.)),Color(w,h,rng.randf(),.45))
+				elif i>4300 and (tower_id+row)%5==0:
+					reserve(base,w*.69)
+					tower_id+=1
+					batch("Spire" if tower_id%2 else "Orchard",Transform3D(Basis(Vector3.UP,angle),base).scaled_local(Vector3(w/40.,(h+12)/200.,w/40.)),Color(w,h,.47,.61))
 				else: tower(base,w,h+12,angle)
 				if prev and rng.randf()<.28 and i<10800:
 					var a=Vector3(p.x,min(h,prev.y)*.85,p.z)
@@ -375,6 +382,7 @@ func transit():
 	gate(13000,"F I N I S H")
 	flush_batches()
 
+var filaments={}
 func build(route_node):
 	track=route_node
 	rng.seed=track.course_seed
@@ -387,6 +395,12 @@ func build(route_node):
 	mats.cabinLight=metal("ffe1aa",1.85)
 	mats.guide=metal("ee7719",1.45)
 	load_models()
+	for key in ["ice","pink","red","amber","white"]:
+		var strip=ShaderMaterial.new()
+		strip.shader=preload("res://filament.gdshader")
+		strip.set_shader_parameter("tint",mats[key].albedo_color)
+		strip.set_shader_parameter("power",mats[key].emission_energy_multiplier)
+		filaments[key]=strip
 	kinetic("fans",6)
 	landmarks()
 	if DisplayServer.get_name()!="headless":
@@ -397,6 +411,8 @@ func build(route_node):
 	transit()
 	habitats()
 	district()
+	promenades()
+	spectacles()
 	assemble()
 	guidance()
 	box("dark",Transform3D.IDENTITY,Vector3(0,-15,-2200),Vector3(15000,4,15000))
@@ -512,7 +528,7 @@ func landmarks():
 					box("dark",flat,Vector3(0,y-2,0),Vector3(320,2,9))
 					box("pink",flat,Vector3(0,y-1,4.6),Vector3(320,.32,.25))
 			mist(flat.translated_local(Vector3(-16,2,0)),Vector3(14,22,27),.11)
-		if (s<2450 or s>4300) and (s<5900 or s>6800) and (s<7400 or s>8700):
+		if (s<2450 or s>4300) and (s<5900 or s>7020) and (s<7400 or s>8700):
 			var side=1 if s%420==0 and (s<4420 or s>5750) else -1
 			var sign_t=flat.translated_local(Vector3(24*side,15,0)).rotated_local(Vector3.UP,-side*.62)
 			var label=Label3D.new()
@@ -763,6 +779,7 @@ func specials():
 	flush_batches()
 	var t=track.frame(3500).translated_local(Vector3(-17,0,0))
 	mirror_plane=Plane(t.basis.x,t.origin)
+	mirror_view.screen_space_aa=1
 	mirror_view.size=Vector2i(640,360)
 	mirror_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(mirror_view)
@@ -831,3 +848,114 @@ func update_specials():
 		mirror_cam.position=cam.position-2.*n*mirror_plane.distance_to(cam.position)
 		mirror_cam.basis=Basis.looking_at(-cam.basis.z.bounce(n),cam.basis.y.bounce(n))
 		mirror_cam.fov=cam.fov
+
+func promenades():
+	for start in [35,260,650,1290,1770,1960,2460,2860,4060,4440,5720,6440,7280,8530,9430,10920,12320]:
+		for side in [-1,1]:
+			for j in 9:
+				var t=track.frame(start+j*8).translated_local(Vector3(side*18,1.3,0)).rotated_local(Vector3.UP,-side*PI/2)
+				box("dark",t,Vector3(0,-1,0),Vector3(8.25,2,10))
+				box("ice" if side>0 else "amber",t,Vector3(0,-.16,5),Vector3(8.15,.18,.14))
+				if start<4300 and j%3==0:
+					var cable=t*Vector3(0,7.5,2.6)
+					for segment in range(1,7):
+						var tip=t*Vector3(segment*3.95,7.5-2.4*sin(segment*PI/6),2.6)
+						beam("dark",cable,tip,.11,.11)
+						cable=tip
+					flood(t.translated_local(Vector3(0,-3,6)),Color("ff9955") if side<0 else Color("ff447a"))
+				if start<4300 and (j+side+start)%4!=0:
+					batch("Kiosk",t)
+					if j%4==0: mist(t.translated_local(Vector3(0,2,3)),Vector3(5,8,4),.085)
+				elif j%3==0:
+					batch("Garden",t.scaled_local(Vector3(.67,1,.52)))
+				for k in 4:
+					var f=t.translated_local(Vector3(k*2-3,.78,3.45+.68*sin(j+k)))
+					var phase=j*.71+k
+					batch("fans",f.scaled_local(Vector3(.39,1.28,.32)),Color(.12*k,.12,.32,phase))
+					batch("fans",f.translated_local(Vector3.UP*.83).scaled_local(Vector3(.285,.32,.285)),Color(.46,.3,.2,phase))
+				for h in [.42,1.1]:
+					box("alloy",t,Vector3(0,h,4.8),Vector3(8.2,.08,.08))
+				for x in [-3,0,3]: box("alloy",t,Vector3(x,.55,4.8),Vector3(.1,1.1,.1))
+		flush_batches()
+
+func spectacles():
+	kinetic("cascade",8)
+	mats.spill=ShaderMaterial.new()
+	mats.spill.shader=preload("res://spillway.gdshader")
+	mats.water=ShaderMaterial.new()
+	mats.water.shader=preload("res://canal.gdshader")
+	var lantern=SphereMesh.new()
+	lantern.radial_segments=12
+	lantern.rings=6
+	lantern.material=metal("ff822e",3.2)
+	models.Lantern=lantern
+	# Night bazaar, strings sag down to a nine metre clearance.
+	for j in 10:
+		var t=track.frame(318+j*7)
+		for d in [-1,1]:
+			box("dark",t,Vector3(14*d,6,0),Vector3(.55,18,.55))
+		for k in range(-7,8):
+			var p=Vector3(k*2,10+.09*k*k+sin(j),0)
+			beam("alloy",t*p,t*(p+Vector3(2,.09*(2*k+1),0)),.105,.105)
+			batch("Lantern",t.translated_local(p-Vector3.UP).scaled_local(Vector3(1.3,1.72,1.3)))
+			box("red",t,p-Vector3.UP*1.81,Vector3(.24,.47,.24))
+		if j%3==0: flood(t,Color("ec7742"))
+	flush_batches()
+	# Suspended tram hall, with a diagonal illuminated rib vault.
+	for j in 16:
+		var t=track.frame(2550+j*6)
+		for d in [-1,1]:
+			var a=t*Vector3(d*14,-3,0)
+			var b=t*Vector3(d*13,8,0)
+			var tip=t*Vector3(0,15,-d*4)
+			beam("alloy",a,b,1.3,1.3)
+			beam("dark",b,tip,1.6,1.6)
+			beam("pink",b-Vector3.UP,tip-Vector3.UP,.35,.45)
+			if j%4==0: batch("Train",t.translated_local(Vector3(d*17,6,0)))
+	flush_batches()
+	# Paired evaporators with bright collars and rising mist.
+	for j in 4:
+		var t=track.frame(5780+j*26)
+		for d in [-1,1]:
+			var core=t.translated_local(Vector3(22*d,0,0))
+			batch("glass",core.translated_local(Vector3.DOWN*42).scaled_local(Vector3(19,67,19)),Color(.5,.5,.7,.4))
+			for k in 7:
+				var ring=core.translated_local(Vector3.UP*(k*4)).rotated_local(Vector3.RIGHT,PI/2)
+				hoop(ring,10.4,"alloy",1.3,24)
+				hoop(ring.translated_local(Vector3.BACK*.91),10.4,"amber",.32,24)
+			mist(core.translated_local(Vector3.UP*32),Vector3(19,23,19),.17)
+	flush_batches()
+	# An elevated aqueduct cascading between planted decks.
+	for j in 3:
+		var t=track.frame(6930+j*26)
+		box("alloy",t,Vector3(0,14,0),Vector3(58,2.5,10))
+		box("ice",t,Vector3(0,13,5),Vector3(58,.38,.45))
+		for d in [-1,1]:
+			box("water",t,Vector3(22*d,.93,0),Vector3(19,.55,26.1))
+			box("alloy",t,Vector3(31*d,-1,0),Vector3(1,5,26))
+			batch("Garden",t.translated_local(Vector3(17*d,16,0)))
+			box("spill",t,Vector3(d*14.6,6.7,0),Vector3(.23,12.8,13))
+			for i in 42:
+				var p=t.translated_local(Vector3(d*(15+.34*sin(i)),13,i*.26-5))
+				batch("cascade",p.scaled_local(Vector3(.17,3+i%5,.15)),Color(.07,.65,1.35,i*1.37))
+			mist(t.translated_local(Vector3(15*d,0,0)),Vector3(6,11,16),.09)
+	flush_batches()
+	# A fan of tilted solar collectors on the cloud break.
+	for j in 12:
+		var t=track.frame(8620+j*6)
+		for d in [-1,1]:
+			var wing=t.translated_local(Vector3(14*d,0,0)).rotated_local(Vector3.BACK,-d*(.15+j*.076))
+			box("dark",wing,Vector3(0,9,0),Vector3(1,40,4.7))
+			box("amber",wing,Vector3(-d*.56,14,0),Vector3(.28,30,2.2))
+			beam("amber",wing*Vector3(0,29,0),t*Vector3(0,11,-2),.34,.34)
+			for k in 6: box("ice",wing,Vector3(0,4+k*4,2.4),Vector3(1,.21,.2))
+	flush_batches()
+	# Asymmetric cable stays spanning the cloud harbour.
+	for d in [-1,1]:
+		var t=track.frame(10988+d*30)
+		var peak=t*Vector3(18*d,49,0)
+		beam("alloy",t*Vector3(16*d,-50,0),peak,3,4)
+		for i in range(-10,11):
+			var anchor=track.frame(10988+d*30+i*8)*Vector3(13*d,0,0)
+			beam("ice" if i%3 else "white",anchor,peak-Vector3.UP*abs(i)*1.4,.47,.47)
+	flush_batches()

@@ -226,7 +226,7 @@ box(0,1.19,0,.87,.17,4.23,A)
 for d in [-1,1]:
     box(d*.55,.07,0,.51,.18,4.3,'stone')
     box(d*.38,.78,0,.12,.21,4.15,A)
-    box(d*.47,.84,0,.08,.084,4.17,I)
+    box(d*.47,.84,0,.08,.142,4.17,I)
     for j in range(6): box(d*.39,.41,j*.59-1.5,.12,.26,.13,A)
 emit('Barrier',.036)
 box(0,.55,0,.81,1.29,4.33,D)
@@ -318,4 +318,39 @@ for d in [-1,1]:
     tube((d*.146,.133,0),(d*.16,.128,0),.021,'red')
 for j in range(-1,2): tube((j*.012,-.051,.042),(j*.012+.007,-.031,.042),.003,I)
 emit('Yoke',0,1)
+# Fluted lighthouse and staggered residential orchard, with occupied sky lobbies.
+for style in range(2):
+    skin([(0,13,0,0,0),(208,9,0,0,0)],D,12)
+    for j in range(6):
+        y=j*32
+        a=j*.21 if style else 0
+        r=16+3*sin(j*1.5) if style else 20-j
+        skin([(y,r-2,a,0,0),(y+4,r,a,0,0),(y+30,r,a,0,0)],G,6 if style else 16)
+        ring(r,y+30,.84,1,A,24)
+        ring(r+.2,y+29,.76,.32,'pink' if style else I,24)
+        for t in angles(6 if style else 12):
+            box(r-.4,y+16,0,1.6,30,.76,A,a+t)
+    for t in angles(6):
+        tube((14*cos(t),190,14*sin(t)),(6*cos(t+.35),221 if style else 241,6*sin(t+.35)),1.3,A,6,.35)
+    ring(10,205,1,.76,W)
+    emit('Orchard' if style else 'Spire')
+
+# Walk-in retail bay, service ducts, lit recessed counter and scalloped canopy.
+box(0,2,-2,7.9,5,3,D)
+box(0,2,-.46,6.8,3,.12,'cabinLight')
+for x in range(-3,4):
+    box(x,1.9,-.28,.085,3.5,.3,A)
+    box(x,1,.28,.93,1.2,1,D)
+    box(x,1.65,.28,.95,.1,1.16,A)
+    for j in range(3): tube((x+.27*j-.3,1.7,.55),(x+.27*j-.3,1.89+j*.08,.55),.075,W)
+for i in range(12):
+    x=i*.65-3.575
+    box(x,3.68,.54,.65,.18,2.5,D if i%2 else 'pink')
+    box(x,3.47,1.76,.65,.35,.08,D if i%2 else 'pink')
+for x in [-3.8,3.8]:
+    tube((x,0,1.54),(x,3.6,1.54),.08,A)
+    for i in range(2): ball(x,2.15+i*.68,1.8,.31,.37,.31,W)
+for i in range(3): tube((-4,4.25+i*.46,0),(4,4.25+i*.46,0),.185,A,10)
+emit('Kiosk')
+
 bpy.ops.export_scene.gltf(filepath=os.path.abspath('kits.glb'),export_format='GLB',export_apply=False,export_morph=True)

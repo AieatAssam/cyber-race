@@ -12,6 +12,7 @@ void fragment(){
   vec2 a=vec2(float(x),float(y));
   flake=min(flake,length(a+rnd(floor(grid)+a)-fract(grid)));
  }
+ flake=mix(flake,.43,smoothstep(.15,.85,length(fwidth(grid))));
  float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
  ALBEDO=mix(tint.rgb,vec3(.09,.42,1.),rim*.65)*(1.-.12*flake);
  CLEARCOAT=1.;

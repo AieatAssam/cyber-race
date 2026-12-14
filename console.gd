@@ -21,7 +21,7 @@ var pages={
 	"Audio":["Announcer","Master","Music","Engine","SFX","Back"],
 	"Garage":["Previous","Next","Buy / equip","Back"],
 	"Career":["Start stage","Back"],
-	"Display":["Preset","Resolution","Upscaler","AA","VSync","FPS limit","FOV","Frame stats","Back"],
+	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
 	"Surfaces":["SSR","Probes","Planar","Refraction","SSAO","SSIL","Detail","Back"],
 	"Lens":["Bloom","Motion blur","Focus blur","Flares","Grain","Aberration","Grade","Auto exposure","Back"],
@@ -98,8 +98,8 @@ func activate(a,d=1):
 		opt[a]=posmod(opt[a]+d,choices[a].size())
 		game.auto_quality=false
 		if a=="Preset": preset(opt[a])
-		if a=="Upscaler" and opt.Upscaler==2: opt.AA=0
-		if a=="AA" and opt.Upscaler==2: opt.Upscaler=1
+		if a=="Upscaler" and opt.Upscaler==2: opt.Temporal=1
+		if a=="Temporal" and not opt.Temporal and opt.Upscaler==2: opt.Upscaler=0
 		apply()
 		save()
 	elif a in pad.keys: binding=a
@@ -435,7 +435,7 @@ func setup():
 	cam.attributes=CameraAttributesPractical.new()
 	cam.attributes.dof_blur_far_distance=16.
 	if DisplayServer.window_is_hdr_output_supported(): pages.Display.insert(7,"HDR")
-	choices={"Preset":["Low","Medium","High","Ultra","Cinematic","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","MSAA 2x","TAA"] if forward else ["Off","FXAA","MSAA 2x"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
+	choices={"Preset":["Low","Medium","High","Ultra","Cinematic","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
 	for a in ["Master","Engine","SFX","Music"]: choices[a]=[0,10,20,30,40,50,60,70,80,90,100]
 	choices.Steering=["Floating","Paddles","Tilt"]
 	choices.Size=range(75,126,5)
@@ -460,7 +460,11 @@ func setup():
 		for a in pad.keys: pad.keys[a]=config.get_value("keys",a,pad.keys[a])
 		game.auto_quality=false
 	opt.Difficulty=r.level-1
-	if compatibility: choices.AA=["Off","MSAA 2x"]
+	if not config.has_section_key("options","MSAA") and not r._demo and not testing:
+		opt.AA=2
+		opt.Temporal=int(forward and opt.Preset in [2,3,4])
+	if compatibility: pages.Display.erase("AA")
+	if not forward: pages.Display.erase("Temporal")
 	if not forward:
 		for a in ["GI","Fog","Shafts","SSR","SSIL","SSAO","Contact","Auto exposure","Soft shadows","Focus blur"]:
 			for group in pages: pages[group].erase(a)
@@ -470,9 +474,13 @@ func setup():
 func preset(p):
 	opt.Preset=p
 	var n=0 if p==5 else p
-	opt.Resolution=[2,3,4,5,5,0][p]
-	opt.Upscaler=2 if forward and n>=2 else int(forward)
-	opt.AA=0 if compatibility or opt.Upscaler==2 else 1
+	opt.Resolution=[2,3,5,5,5,1][p]
+	opt.Upscaler=int(forward and n<2)
+	opt.AA=2
+	opt.MSAA=int(compatibility or n>=2 or p==5)
+	opt.Temporal=int(forward and n>=2)
+	opt.Sharpening=0
+	opt.Anisotropy=[2,3,4,4,4,2][p]
 	opt.Shadows=0 if p==5 else mini(2,n+1)
 	opt["Shadow range"]=n
 	opt.Fog=mini(2,n) if forward else 0
@@ -483,6 +491,7 @@ func preset(p):
 	opt.Animation=int(n>0)
 	for a in ["Contact","Shafts","Planar","SSAO","Detail","Bloom","Motion blur","Focus blur","Aberration","Particles","Refraction"]: opt[a]=int(n>0)
 	for a in ["Soft shadows","Hero lights","SSIL","Grain","Flares"]: opt[a]=int(n>=3)
+	opt["Soft shadows"]=int(n>=2)
 	opt.GI=int(n==4 and forward)
 func apply():
 	var vp=get_viewport()
@@ -494,9 +503,15 @@ func apply():
 		var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
 		vp.scaling_3d_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
 		vp.scaling_3d_scale=choices.Resolution[opt.Resolution]*.01
-		if not compatibility: vp.screen_space_aa=int(opt.AA==1)
-		vp.msaa_3d=int(choices.AA[opt.AA]=="MSAA 2x")
-		vp.use_taa=opt.AA==3
+		if not compatibility: vp.screen_space_aa=opt.AA
+		vp.msaa_3d=opt.MSAA
+		vp.use_taa=forward and bool(opt.Temporal) and opt.Upscaler!=2
+		vp.anisotropic_filtering_level=opt.Anisotropy
+		vp.fsr_sharpness=2.
+		game.blur.set_shader_parameter("finish_edges",forward and opt.AA==2)
+		game.blur.set_shader_parameter("sharpening",opt.Sharpening*.1)
+		vp.texture_mipmap_bias=.15 if opt.Temporal else 0.
+		RenderingServer.directional_shadow_atlas_set_size(4096 if opt.Preset in [2,3,4] else 2048,true)
 		DisplayServer.window_set_vsync_mode(opt.VSync)
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
@@ -672,15 +687,20 @@ func test_ui():
 		42:
 			assert(page=="Display")
 			if forward: game.snapshot("res://captures/settings.png")
+		43: scroll=3*91.
+		44:
+			if forward: game.snapshot("res://captures/aa-settings.png")
 		45: open("Title"); activate("Race"); pad.touch=true
 		50: tap(start,1); tap(pad.center("Gas"),2)
+		51:
+			if forward: game.snapshot("res://captures/mobile.png")
 		52: drag(start+Vector2(5,0),1)
 		54:
 			assert(is_zero_approx(pad.steer()))
 			drag(start-Vector2(72,0),1)
 		62:
 			assert(pad.steer()<-.4 and pad.steer()>-.7 and pad.gas()>.9)
-			game.snapshot("res://captures/touch.png" if forward else "res://captures/mobile.png")
+			game.snapshot("res://captures/touch.png" if forward else "/tmp/strata-mobile.png")
 			drag(pad.center("Brake"),2)
 			drag(start-Vector2(170,0),1)
 		64:

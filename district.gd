@@ -40,7 +40,7 @@ func build(city,driver):
 	track=c.track
 	race=driver
 	infrastructure()
-	for i in 52:
+	for i in 76:
 		var n=Node3D.new()
 		add_child(n)
 		fleet.append(n)
@@ -168,7 +168,7 @@ func _process(dt):
 		if board.position.distance_squared_to(race.player.position)<160000:
 			board.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][(j+int(clock*.44))%4]
 	animate_industry(s)
-	var count=[10,32,52][opt.get("Traffic",2)]
+	var count=[12,42,76][opt.get("Traffic",2)]
 	for i in fleet.size():
 		var n=fleet[i]
 		n.visible=i<count
@@ -180,7 +180,7 @@ func _process(dt):
 		else:
 			var at=fposmod(i*91.+clock*(31.+i%4*7.)*d-s,510.)-64.
 			var t=track.frame(clampf(s+at,0.,13000.))
-			n.transform=t.translated_local(Vector3(d*(16+i%6*4)+sin(clock+i)*3,9+i%7*4,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
+			n.transform=t.translated_local(Vector3(d*(16+i%6*4)+sin(clock+i)*3,5+i%7*3,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
 	for pair in lights:
 		var a=pair[1]
 		pair[0].visible=a.origin.distance_squared_to(race.player.position)<210000
@@ -243,17 +243,18 @@ func infrastructure():
 	# the same travel phase, regardless of mesh scale.
 	c.kinetic("commuters",7)
 	c.kinetic("falls",8)
-	for s in [160,1260,2510,3400,4550,5720,6410,9100,9960,11180,11970]:
+	for s in [160,810,1260,1920,2510,3400,4070,4550,5200,5720,6410,7190,8520,9100,9960,10400,11180,11970,12520]:
 		for side in [-1,1]:
 			var t=track.frame(s).translated_local(Vector3(side*26,-10 if side==1 else -4,0))
-			if s in [9100,11180]: t=track.frame(s).translated_local(Vector3(0,-42,0)).rotated_local(Vector3.UP,side*1.27)
+			if s in [9100,11180,8520,4070,7190,12520]: t=track.frame(s).translated_local(Vector3(0,-42 if s in [9100,11180] else 19,0)).rotated_local(Vector3.UP,side*1.27)
 			c.box("dark",t,Vector3.ZERO,Vector3(12,1.5,196))
 			for lane in [-1,1]:
 				c.box("ice",t,Vector3(5.8*lane,1,0),Vector3(.1,.1,196))
 				for j in 14:
 					var car=t.translated_local(Vector3(2.6*lane,1.55,0))
 					var phase=(1+j*14+side*2)*lane
-					c.batch("commuters",car.scaled_local(Vector3(2.1,1.45,4.6)),Color(.14,.16,.21,phase))
+					c.batch("commuters",car.scaled_local(Vector3(2.1,.95,4.6)),Color(.14,.16,.21,phase))
+					c.batch("commuters",car.translated_local(Vector3.UP*.66).scaled_local(Vector3(1.78,.58,2.68)),Color(.024,.057,.091,phase))
 					for end in [-1,1]:
 						var lamp=car.translated_local(Vector3(0,.12,end*2.31))
 						c.batch("commuters",lamp.scaled_local(Vector3(1.85,.24,.2)),Color(3,.03,.02,phase) if end==lane else Color(1,2,3,phase))

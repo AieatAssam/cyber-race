@@ -195,3 +195,73 @@ Godot 4.8 stable, macOS Metal. Forward+ and Mobile emulation passed dead zone, p
 | 247 | 1 | 81.904 |
 
 A clean temporary project copy without the import cache passed the CI headless import and fixed-60 demo commands on macOS. Linux execution remains unverified locally. No Linux Godot image was installed and the brief prohibits downloads. The Mobile preview is on Apple M5. Android hardware testing is still needed for accelerometer orientation, haptics, thumb reach, cutouts and actual frame pacing. The editor permits deliberately stacking controls. Reset layout restores all positions and per-control sizes.
+
+## Sixth pass · Native AA and district detail
+
+This section supersedes the earlier capture recipes, rendering presets and gallery counts. Keep the existing platform export names and paths. Use Godot 4.8 stable with Forward+ on the M5 for repeatable comparisons.
+
+### Rendering
+
+High is the locked `--balanced` route. In Settings → Display, AA selects the screen pass. MSAA selects geometry samples independently. Temporal enables native TAA with Linear. The temporal upscaler owns its own history on MetalFX or FSR2. Disabling Temporal switches that upscaler to Linear. The old display file had a single AA selector, so files without an MSAA key migrate to SMAA. The project enables 4× canvas MSAA, gradient debanding and the screen roughness limiter (amount 0.4, limit 0.18). The HUD and controls draw after the scene filter. All presets start with sharpening at zero.
+
+- The spatial upscaler on the Metal path is MetalFX. High and above render at native scale. The temporal path uses a +0.15 mip bias. The six packed surface maps now import with mipmaps. Their sampler uses trilinear anisotropic filtering. Slope derivatives add roughness where the normal changes quickly. This is a screen-space estimate, without offline normal-distribution moments.
+- `coverage.gdshaderinc` integrates a repeated stripe across the projected pixel and blends to its duty cycle when unresolved. Distant room lighting blends toward a stable average. The glow on batched light boxes uses `filament.gdshader` to widen narrow dimensions and reduce energy with distance. The imported guardrail has a thicker luminous inset. The mirror and wet-road cameras use FXAA. MultiMesh LOD pairs share bounds and use Forward+ self fades around the 161 m and 340 m boundaries.
+- Godot handles scene motion, including the moving cars. TIME drives the animated traffic shaders. The engine owns the internal glow and depth-of-field stages. The canvas shader filters remaining high-contrast edges along their tangent and limits sharpening to the neighbourhood range. It also handles speed blur, heat and lens separation. There is no separate velocity buffer for scripted teleports or wrapping vehicle phases.
+
+### City review
+
+The review target was legible silhouettes at racing speed with visible foreground activity and separation between the street, transit routes and skyline. These are observations from native captures, without downloaded reference art.
+
+| Round | Five weaknesses seen | Changes and review |
+| --- | --- | --- |
+| 1 | Sparse kerbs, no human scale at shops, repeated tower crowns, empty middle distance, cloud void at the jump | Added the Kiosk, Spire and Orchard kits in Blender, pavement railings, spectators and gardens. Raised distant rooflines and expanded the flight lanes. The jump gained a layered skyline. |
+| 2 | Uniform stalls, broad crowd bodies, plain tram corridor, weak industrial silhouettes, empty wall exit | Broke up the market row, narrowed spectators and built six roadside sequences. First framing showed several features too far away. |
+| 3 | Small lanterns, distant cooling collars, indistinct solar panels, thin cable stays, boxy road traffic | Increased lantern scale, brought the towers inward, lit the collector ribs, strengthened the stays and added glazed cabs with more expressways. Moved capture triggers and added the reservoir. |
+| 4 | Amber wash on the road, disconnected falling bars, sign across the water, flat shop lighting, strong road glare | Reduced lantern power, added a translucent flowing sheet with foam, cleared the sign, hung street cables and added warm and rose light pools. Raised minimum road roughness. |
+| 5 | Tail-light steps, diagonal pink rails, distant aerials, overbright induction paint, water hidden below the edge | Added a contrast-weighted tangent filter before the HUD, reduced induction emission, lifted the canal and thinned the overhead solar braces. Compared native frame 182 and the jump at 300%. |
+
+| Stratum | First drive-by | Second drive-by |
+| --- | --- | --- |
+| Undercity | [Lantern market](captures/lanterns.png) at 318 m | [Tram hall](captures/tram-hall.png) at 2550 m |
+| Aéroport | [Evaporators](captures/evaporators.png) at 5780 m | [Garden aqueduct](captures/aqueduct.png) at 6930 m |
+| Skyline | [Solar collectors](captures/solar.png) at 8620 m | [Cloud harbour](captures/harbour.png) around 10988 m |
+
+### Gallery and tests
+
+Run `sh tools/gallery.sh` from the root for the native 1920×1080 gallery. The cockpit uses 247. Other race views use 2062. Fixed 30 FPS pins the countdown and the comparison frame. [Previous High](captures/aa-before.png) is a retained native baseline from before the changes. [Current High](captures/aa-after.png) uses the same frame and camera. Lighting, particles and city geometry can differ. The mobile.png filename now shows the Forward+ touch layout. The separate Mobile renderer smoke test writes to /tmp/strata-mobile.png.
+
+Regenerate kits with `blender -b --factory-startup --python tools/kits.py` and reimport. Run `sh tools/verify_desktop.sh` and `sh tools/bench.sh` sequentially. Compare WALL FPS for complete runs, excluding startup and using the same window size. The virtual simulation FPS printed during fixed-step runs is unrelated to rendering throughput.
+
+### Verification and limits
+
+- The 65 PNGs are all distinct and 1920×1080. `python3 tools/captures.py --check` checks PNG headers, duplicates, required shots and links. The full collection script also rejects stale captures. The fixed-30 High gallery race measured 51.64 wall FPS with readbacks and finished first. Touch, settings, bank and replay ran without logged assertions. The [display screen](captures/settings.png) and [scrolled AA panel](captures/aa-settings.png) show the actual High defaults.
+- A clean temporary copy without .godot passed the headless import and Dummy audio fixed-60 demo on macOS. The static clearance scan returned empty hit lists for all five seeds. Linux execution is outstanding. The local Godot install is macOS 4.8, the available Linux files are 4.7.2 export templates without an importer, and the local container inventory had no Godot image. The existing Ubuntu CI job still runs the matching 4.8 import and demo.
+- Reviewed the full gallery as contact sheets and a 300% crop from each image, including explicit before/after checks on the rear lamp, elevated rail and jump antennae. Contrast steps were reduced. These samples cannot establish zero aliasing everywhere or temporal stability from stills. Very fine cables, distant glazing and reflections can lose detail or flicker. Temporal filtering can soften small fast-moving actors. The engine's self fades are transparent blends, not a custom dither mask. The filters do not enforce a pixel width on every mesh embedded in the GLB.
+- Relative to a high-budget city racer, crowds and repeated bays still lack close-up variation. Some vehicles can overlap architecture or reset at lane ends. Traffic can be hidden in tunnels or behind foreground scenery. The mist and falling water are stylised, reflections are view dependent, and the sky ring has no physical parallax. The clearance test excludes moving actors. No Android hardware or sustained mobile thermal measurements were taken.
+
+### M5 performance
+
+All five locked Balanced runs at 1280×720 exited 0 in first place without warnings or errors. Fixed 10 here refers to the simulation clock. Grid loading is excluded from wall FPS.
+
+| Seed | Finish seconds | Wall FPS | Racing p99 ms |
+| --- | ---: | ---: | ---: |
+| 2062 | 82.486 | 85.87 | 17.61 |
+| 101 | 81.680 | 84.96 | 17.25 |
+| 1551 | 82.099 | 85.42 | 17.93 |
+| 819 | 81.845 | 86.56 | 17.79 |
+| 247 | 81.904 | 87.23 | 16.93 |
+
+The other presets used fixed 12 and different seeds, also at 1280×720. Mobile here means the Forward+ preset on the Mac. All six rows use SMAA and start with zero sharpening. High and above use a 4096 directional atlas with soft shadows and blended splits. Lower tiers select 2048, with shadows disabled on Mobile. Compatibility falls back to MSAA instead of exposing the screen pass.
+
+| Preset | Render scale | MSAA | Temporal | Anisotropy | Sample seed | Wall FPS | p99 ms |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Low | 62% | — | Off | 4× | 101 | 235.74 | 6.48 |
+| Medium | 75% | — | Off | 8× | 1551 | 156.11 | 10.43 |
+| High / Balanced | 100% | 2× | TAA | 16× | 2062 | 85.87 | 17.61 |
+| Ultra | 100% | 2× | TAA | 16× | 819 | 64.68 | 24.53 |
+| Cinematic | 100% | 2× | TAA | 16× | 247 | 14.50 | 138.90 |
+| Mobile | 55% | 2× | Off | 4× | 2062 | 160.89 | 6.32 |
+
+Cinematic's SDFGI is too slow for sustained racing here. The Mobile preset also had a single 233 ms maximum interval despite high average throughput. Avoid inferring phone performance from this sample. A previous development benchmark overlapping a filesystem search fell to 22 FPS. The table uses separate launches after stopping that search.
+
+**Real-time Balanced benchmark** on Apple M5, Forward+ Metal 4.0, 1280×720, seed 2062, without captures. `godot --resolution 1280x720 -- --demo --verify --balanced --seed=2062` averaged **92.42 FPS** with a 16.30 ms p99 and 21.00 ms maximum racing interval. The grid was ready in 990 ms. The demo finished first in 82.486 seconds and exited 0. The lowest six-second racing sample was 73.42 FPS.

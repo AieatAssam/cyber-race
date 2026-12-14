@@ -1,0 +1,20 @@
+#!/bin/sh
+# Run from the project root. Keep the pre-change AA reference in captures/.
+set -eu
+start=$(date +%s)
+log=$(mktemp /tmp/strata-gallery.XXXXXX)
+native() {
+    godot --log-file "$log" --resolution 1920x1080 "$@"
+    # Debug assertions can leave a zero process exit code.
+    if grep -E 'ERROR|WARNING' "$log"; then exit 1; fi
+}
+native --fixed-fps 30 --quit-after 400 -- --demo --balanced --seed=247 --capture --cockpit
+python3 -B -c 'from tools.captures import check_png; from pathlib import Path; import sys; check_png(Path("/tmp/strata-s1070.png"), int(sys.argv[1]))' "$start"
+cp /tmp/strata-s1070.png /tmp/strata-cabin.png
+native --fixed-fps 30 -- --demo --balanced --capture --verify
+grep -q '^FINISH' "$log"
+python3 tools/captures.py --since "$start"
+native --fixed-fps 60 -- --balanced --ui-test
+grep -q 'Touch checks complete' "$log"
+native --fixed-fps 10 -- --demo --balanced --playback-test
+python3 tools/captures.py --check --since "$start"
