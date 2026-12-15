@@ -338,14 +338,15 @@ for z in [-3.48,0,3.48]:
 emit('Gallery',.033)
 for style in range(5):
     for lod in range(3):
+        sides=12 if lod==0 else 8
         def profile(y,r=1):
-            return (y,19.6*r,pi/8+(y*pi/64 if style==1 else 0),0,0)
+            return (y,19.6*r,pi/sides+(y*pi/64 if style==1 else 0),0,0)
         steps=8 if style==1 and lod<2 else 1
-        skin([profile(32*i/steps) for i in range(steps+1)])
+        skin([profile(32*i/steps) for i in range(steps+1)],G,sides)
         if lod<2:
             for j in range(0,8,1 if not lod else 4):
                 y=j*4
-                skin([profile(y,1.045),profile(y+(.95 if style==2 else .42),1.045)],'stone' if style==2 else A)
+                skin([profile(y,1.048),profile(y+(.95 if style==2 else .44),1.048)],'stone' if style==2 else A,sides)
                 if style==3 and j%4==0:
                     ring(19,y,2,.52,A,24); ring(20,y+.85,.85,.56,L,24)
                     if not lod:
@@ -356,65 +357,124 @@ for style in range(5):
                         def edge(k): return (19.9*cos(t+pi/8+k*pi/16),k*4,19.9*sin(t+pi/8+k*pi/16))
                         tube(edge(j),edge(j+1),.41,A)
                 else:
-                    box(7.35,16,18,.85,32,1.25,A,t)
+                    box(7.35,16,18,.88,32,1.3,A,t)
                     if not lod:
-                        for x in range(-6,7,2):
-                            box(x,16,18.25,.19 if style!=2 else .67,32,.83 if style else .47,'stone' if style==2 else A,t)
+                        # Vertical neon spine strip + exo-buttress ribs
+                        if int(round(t*4/pi))%2==0:
+                            box(7.85,16,18.7,.14,30,.14,I if style in (0,4) else ('pink' if style==3 else W),t)
+                        for x in range(-6,7,3):
+                            box(x,16,18.25,.20 if style!=2 else .67,32,.85 if style else .50,'stone' if style==2 else A,t)
                         if style==2:
                             for j in range(6): box(0,26+j*.72,19,14,.28,1.6,D,t)
+                            # Recessed sky-atrium shelf
+                            box(0,14,19.6,10.5,.45,2.2,D,t)
+                            box(0,14.3,20.5,9.6,.14,.14,W,t)
                         if style==0:
                             for y in [8,24]:
-                                box(0,y,19,10,.35,2.1,A,t)
-                                box(0,y+1,20,10,.14,.15,I,t)
+                                box(0,y,19,10,.35,2.3,A,t)
+                                box(0,y+1,20.1,10,.16,.16,I,t)
                     if style==4:
                         for d in [-1,1]:
                             tube(((19*cos(t)-d*7*sin(t)),0,19*sin(t)+d*7*cos(t)),(19*cos(t)+d*7*sin(t),32,19*sin(t)-d*7*cos(t)),.58,A)
-            ring(19.7,1.1,.24,.12,W if style%2 else I,8 if style==1 else 24)
+                        if not lod:
+                            box(0,18,19.4,8.8,1.2,2.4,D,t)
+                            box(0,18.7,20.4,8.2,.14,.16,'pink',t)
+            ring(19.7,1.1,.26,.14,W if style%2 else I,12 if lod==0 else 8)
+            if not lod:
+                # Mid-bay stepped sky-deck collar
+                ring(20.3,16.0,.35,.18,D,12)
+                ring(20.6,16.1,.10,.08,I if style%2==0 else W,12)
         emit(f'Bay{style}L{lod}',.047 if not lod and style!=3 else 0)
 for i in range(6):
     for lod in range(3):
         steps=[24,12,6][lod]
+        n_sides=12 if (i==1 and lod<2) else (4 if i==4 else 8)
         for side in ([-1,1] if i==2 else [0]):
             def level(j,scale=1):
                 f=j/steps
                 radius=[20-13*f,18,8,14+4*sin(3*pi*f),21-17*f,20-18*f**.7][i]
-                return (f*200,radius*scale,pi/8+f*(2 if i==1 else 0),side*(10+2*cos(f*tau))+(5*sin(f*pi*3) if i==3 else 0),0)
-            skin([level(j) for j in range(steps+1)],G,4 if i==4 else 8)
-            if i==3 and lod<2:
-                for d,y in [(-1,47),(1,111),(-1,179)]:
-                    box(d*10,y,0,24,9,14,D)
-                    for k in [-4,4]: box(d*10,y+k,0,24.5,.55,14.5,W)
-                    for z in [-6,6]: tube((0,y-20,z),(d*21,y-4,z),.6,A)
-            if i==4 and lod<2:
-                for y in range(12,198,16):
-                    radius=22-y*.085
-                    for t in angles(8): ball(.85*radius*cos(t),y+1,.85*radius*sin(t),3,2.6,3,L,6)
+                return (f*200,radius*scale,pi/n_sides+f*(2.2 if i==1 else 0),side*(10+2*cos(f*tau))+(5*sin(f*pi*3) if i==3 else 0),0)
+            skin([level(j) for j in range(steps+1)],G,n_sides)
+            if i==0:
+                # Tapered needle arcology: vertical fin ribs + luminous collars + twin crown antennae
+                if lod==2:
+                    for y_c,r_c in [(60,16.5),(120,12.5),(170,9.2)]:
+                        ring(r_c,y_c,.8,.9,I,8)
+                    for d in (-1,1):
+                        tube((d*3.5,192,0),(d*1.8,248,0),1.1,A,5,.15)
+                else:
+                    for k in range(4):
+                        ang=k*pi/2
+                        box(0,105,0,1.4,190,26-k*0,A,ang)
+                    for y_c,r_c in [(50,17.2),(105,13.6),(160,9.8)]:
+                        ring(r_c,y_c,.7,.6,I,8)
+            if i==1:
+                # Helical twist tower with exterior glowing spiral ribbon bands (visible even on L2)
+                for k in range(2):
+                    ang0=k*pi
+                    for j in range(steps):
+                        f0=j/steps; f1=(j+1)/steps
+                        a0=pi/n_sides+f0*2.2+ang0; a1=pi/n_sides+f1*2.2+ang0
+                        tube((19.0*cos(a0),f0*200,19.0*sin(a0)),(19.0*cos(a1),f1*200,19.0*sin(a1)),.55 if lod==2 else .45,I if k==0 else 'pink',4)
+            if i==3:
+                if lod<2:
+                    for d,y in [(-1,47),(1,111),(-1,179)]:
+                        box(d*10,y,0,24,9,14,D)
+                        for k in [-4,4]: box(d*10,y+k,0,24.5,.55,14.5,W)
+                        for z in [-6,6]: tube((0,y-20,z),(d*21,y-4,z),.6,A)
+                else:
+                    for d,y in [(-1,52),(1,116),(-1,174)]:
+                        box(d*10,y,0,22,8,12,D)
+                        box(d*10,y+4.2,0,22.5,.7,12.5,W)
+            if i==4:
+                # Stepped Neo-Ziggurat with terraced luminous bands and apex spire
+                for y in range(20,190,32 if lod==2 else 18):
+                    r_z=21.5-y*.085
+                    ring(r_z,y,1.4,.9,I if (y//20)%2==0 else W,4)
+                tube((0,196,0),(0,246,0),1.8,I,6,.2)
+                if lod<2:
+                    for y in range(12,198,16):
+                        radius=22-y*.085
+                        for t in angles(8): ball(.85*radius*cos(t),y+1,.85*radius*sin(t),3,2.6,3,L,6)
+            if i==5:
+                # Colossal Mega-Spire orbital anchor with radial buttress fins & beacon rings
+                for y_r,r_r in [(48,14),(108,10),(162,7)]:
+                    ring(r_r,y_r,1.6,1.2,I if y_r<120 else W,8)
+                for ang in (0,pi/2):
+                    box(0,85,0,2.2,165,30,D,ang)
             if lod<2:
                 for j in range(steps):
                     a=level(j,1.09)
-                    skin([a,(a[0]+1.3,*a[1:])],A if j%4 else W,4 if i==4 else 8)
+                    skin([a,(a[0]+1.3,*a[1:])],A if j%4 else W,n_sides)
                     for k in angles(8 if lod==0 and i!=4 else 4):
                         def point(q):
                             y,r,t,x,z=level(q,1.02)
                             return (x+r*cos(t+k),y,r*sin(t+k))
                         tube(point(j),point(j+1),.43,A,5)
         if i==2:
-            for y in [70,154,188]: box(0,y,0,22,7,8,A); box(0,y,4,22,.5,.5,I)
-        if i in (0,5): tube((0,198,0),(0,239,0),2,A,8,.18)
+            # Linked twin cyber-blades with illuminated sky-bridges & central energy core
+            for y in [48,96,144,186]:
+                box(0,y,0,24,7,8,A); box(0,y,4.2,24,.7,.6,I)
+            tube((0,40,0),(0,192,0),.9,I,6)
+        if i in (0,5): tube((0,198,0),(0,252,0),2,A,8,.18)
         emit(f'Icon{i}L{lod}')
 for i in range(4):
     skin([(0,18,0,0,0),(4,16,0,0,0)],D)
     for j in range(5): ring(17,j*.8,.7,.15,A,16)
     if i==0:
         ring(13,4.2,.26,.1,I)
+        ring(9,5.0,.45,.25,D,16)
         for x in [-3,3]: box(x,4.2,0,1,.2,11,'white')
         box(0,4.2,0,6,.2,1,'white')
+        ball(0,6.0,0,4.2,3.0,4.2,G,10)
     if i==1:
         for t in angles(12):
             tube((16*cos(t),3,16*sin(t)),(6*cos(t+.55),22,6*sin(t+.55)),.46,A)
-        tube((0,4,0),(0,49,0),2,I,8,.12)
+        ring(8.5,18,.35,.22,I,16)
+        tube((0,4,0),(0,52,0),2,I,8,.12)
     if i==2:
         for t in angles(12): tree(12*cos(t),4,12*sin(t),1.3)
+        ring(14,4.4,.3,.2,W,16)
     if i==3:
         for x in [-8,0,8]:
             box(x,7,0,6,7,13,A)
@@ -422,6 +482,9 @@ for i in range(4):
             ball(x,25+x,0,.5,.5,.5,'red')
         for y in [6,12]: box(0,y,9,23,.4,.4,W)
         for x in [-11,11]: box(x,9,9,.4,6,.4,W)
+        # Angled holographic projector ring
+        for t in angles(16):
+            box(11*cos(t),14+3*sin(t),11*sin(t),1.4,.28,.35,I,t)
     emit('Roof'+str(i))
 skin([(0,21,0,0,0),(3,21,0,0,0),(10,18,0,0,0)],G)
 for t in angles(16): tube((21*cos(t),0,21*sin(t)),(18*cos(t),10,18*sin(t)),.7,A)
@@ -587,12 +650,34 @@ for x in (-5.4,5.4):
             spray(nxt,j*1.9+st,0.25,0.28*sin(j+st),kind=3,depth_v=0.86)
             prev=nxt
 emit('Garden')
+# Sleek curved skybridge transit tube with glowing cyan/amber side channels
+solid([[(x,r*2.6*cos(t),r*2.2*sin(t)) for t in angles(10)] for x,r in [(-12,.92),(-6,1.0),(6,1.0),(12,.92)]],D)
 for d in [-1,1]:
-    box(0,d*3,0,24,.6,5,A)
-    box(0,d*2.58,2.51,24,.11,.15,W)
-    for j in range(-12,12,4): tube((j,-3,d*2.5),(j+4,3,d*2.5),.23,A)
-box(0,0,0,24,5.6,4.6,D)
+    box(0,d*3.1,0,24,.48,4.8,A)
+    box(0,d*2.72,2.55,24,.16,.20,I if d>0 else W)
+    for j in range(-12,12,4): tube((j,-3,d*2.55),(j+4,3,d*2.55),.24,A,5)
 emit('Bridge')
+
+# Colossal distant tiered Mega-Arcology spire for the outer horizon ring (lean tris)
+for y0,y1,r0,r1,mat_tier in [(0,65,42,32,G),(65,135,30,20,G),(135,205,18,8,G)]:
+    skin([(y0,r0,pi/4,0,0),(y1,r1,pi/4,0,0)],mat_tier,4)
+    ring(r0+.6,y0+2,1.6,1.2,D,4)
+    ring(r0+.9,y0+3.4,.6,.5,I if y0==65 else W,4)
+for ang in (0,pi/2):
+    box(0,90,0,4.5,175,68,D,ang)
+tube((0,202,0),(0,275,0),2.4,I,6,.2)
+emit('Arcology')
+
+# Sleek futuristic overhead half-arch / energy portal framing the track (clears 24m x 12m corridor)
+for d in [-1,1]:
+    tube((d*14.6,-2,0),(d*13.8,9.5,0),.85,D,8,.62)
+    tube((d*13.8,9.5,0),(d*8.5,14.8,0),.58,A,8,.46)
+    tube((d*13.4,1.2,.45),(d*13.0,8.5,.45),.14,I,6)
+tube((-8.5,14.8,0),(8.5,14.8,0),.52,D,8)
+tube((-8.2,14.35,0),(8.2,14.35,0),.14,I,6)
+for x in range(-6,7,3):
+    box(x,15.4,0,1.4,.42,.9,A)
+emit('HoloArch')
 # Tapered pier and split saddle beneath the cross-town lines.
 skin([(0,7,0,0,0),(10,4,0,0,0),(90,3.5,0,0,0),(100,5.5,0,0,0)],'stone')
 for t in angles(6):

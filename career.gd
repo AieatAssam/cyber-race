@@ -5,7 +5,14 @@ const ITEMS = ["Lunar", "Solar flare", "Alpine", "Rosé", "Reactor", "Ultraviole
 const COST = [0,500,900,1500,2250,3200,4500,6000,8000]
 const LIVERY = ["eff9ff","ff822e","36baff","ff4088","d3ff42","9b68ff","323650","f54430","62ffd6"]
 const TRAIL = ["33bfff","ffc34e","00fcff","fc80ff","aaff41","cb59ff","f6e0ff","ff6644","35ffd4"]
-var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"runs":{}}
+const BODIES = [
+	{"name":"Wraith","glb":"car","cost":0,"tagline":"Balanced carbon fastback","speed":76,"accel":78,"aero":76,"boost":76,"armor":76,"speed_mult":1.00,"accel_mult":1.00,"aero_mult":1.00,"boost_mult":1.00,"armor_mult":1.00},
+	{"name":"Valkyrie","glb":"Sprint","cost":1200,"tagline":"Low-drag twin-fin sprinter","speed":88,"accel":82,"aero":70,"boost":84,"armor":64,"speed_mult":1.045,"accel_mult":1.02,"aero_mult":0.95,"boost_mult":1.04,"armor_mult":0.90},
+	{"name":"Aegis","glb":"Endurance","cost":1800,"tagline":"High-downforce winged GT","speed":74,"accel":76,"aero":92,"boost":74,"armor":92,"speed_mult":0.985,"accel_mult":0.98,"aero_mult":1.08,"boost_mult":0.97,"armor_mult":1.15},
+	{"name":"Spectre","glb":"Spectre","cost":2800,"tagline":"Split-nose cyber interceptor","speed":84,"accel":92,"aero":82,"boost":88,"armor":72,"speed_mult":1.025,"accel_mult":1.06,"aero_mult":1.02,"boost_mult":1.05,"armor_mult":0.95},
+	{"name":"Helios","glb":"Helios","cost":4200,"tagline":"Delta-wing mag-blade flagship","speed":94,"accel":90,"aero":90,"boost":92,"armor":84,"speed_mult":1.06,"accel_mult":1.04,"aero_mult":1.06,"boost_mult":1.07,"armor_mult":1.05},
+]
+var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
 var track
 var player: Node3D
 var _demo := false
@@ -31,14 +38,33 @@ var level: int:
 var heat: float:
 	get: return profile.heat
 var selection := 0
+var body_selection := 0
+var garage_mode := 0 # 0 = Chassis, 1 = Livery
 var cosmetic: String:
 	get: return ITEMS[selection]
 var price: int:
 	get: return 0 if selection in profile.owned else COST[selection]
 var equipped: bool:
 	get: return selection == int(profile.active)
+var body_price: int:
+	get: return 0 if body_selection in profile.bodies else int(BODIES[body_selection].cost)
+var body_equipped: bool:
+	get: return body_selection == int(profile.active_body)
+var garage_item_name: String:
+	get: return BODIES[body_selection].name if garage_mode == 0 else ITEMS[selection]
+var garage_item_price: int:
+	get: return body_price if garage_mode == 0 else price
+var garage_item_equipped: bool:
+	get: return body_equipped if garage_mode == 0 else equipped
 var trail_color: Color:
 	get: return Color(TRAIL[int(profile.active)])
+
+func active_body_data() -> Dictionary:
+	if _demo: return BODIES[0]
+	return BODIES[clampi(int(profile.active_body), 0, BODIES.size() - 1)]
+
+func selected_body_data() -> Dictionary:
+	return BODIES[clampi(body_selection, 0, BODIES.size() - 1)]
 
 func _load_profile():
 	if not _demo and FileAccess.file_exists(SAVE):
@@ -47,8 +73,16 @@ func _load_profile():
 			profile.merge(loaded,true)
 			for i in profile.owned.size():
 				profile.owned[i] = int(profile.owned[i])
-	selection = int(profile.active)
+			if not profile.has("bodies") or not (profile.bodies is Array) or profile.bodies.is_empty():
+				profile.bodies = [0]
+			for i in profile.bodies.size():
+				profile.bodies[i] = int(profile.bodies[i])
+			profile.active_body = clampi(int(profile.get("active_body", 0)), 0, BODIES.size() - 1)
+	selection = clampi(int(profile.active), 0, ITEMS.size() - 1)
+	body_selection = 0 if _demo else clampi(int(profile.active_body), 0, BODIES.size() - 1)
 	player.paint = Color(LIVERY[selection])
+	if body_selection != 0 and player.has_method("set_body"):
+		player.set_body(BODIES[body_selection].glb)
 	if profile.owned.size() == 1: selection = 1
 	objective = "No barrier hits" if track.course_seed % 2 == 0 else "Reach 620 km/h"
 	ghost = load("res://car.glb").instantiate()
@@ -143,6 +177,37 @@ func _bank():
 	profile.pot = 0
 	profile.heat = 1.
 	earned = 0
+
+func cycle_body(dir: int):
+	garage_mode = 0
+	body_selection = posmod(body_selection + dir, BODIES.size())
+	if player and player.has_method("set_body"):
+		player.set_body(BODIES[body_selection].glb)
+
+func cycle_livery(dir: int):
+	garage_mode = 1
+	selection = posmod(selection + dir, ITEMS.size())
+	if player:
+		player.paint = Color(LIVERY[selection])
+
+func buy_or_equip_garage():
+	if garage_mode == 0:
+		if credits < body_price: return
+		if body_price > 0:
+			profile.credits -= body_price
+			profile.bodies.append(body_selection)
+		profile.active_body = body_selection
+		if player and player.has_method("set_body"):
+			player.set_body(BODIES[body_selection].glb)
+	else:
+		if credits < price: return
+		if price > 0:
+			profile.credits -= price
+			profile.owned.append(selection)
+		profile.active = selection
+		if player:
+			player.paint = Color(LIVERY[selection])
+	_save_profile()
 
 func _shop(key):
 	match key:

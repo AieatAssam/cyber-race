@@ -23,6 +23,13 @@ var moments := {}
 var metering := false
 var peaks := {}
 var stopping := false
+var voice_player: AudioStreamPlayer
+var voice_clips := {}
+var copilot_line := ""
+var copilot_timer := 0.0
+var _vo_cooldowns := {}
+var _vo_gap := 0.0
+var _vo_priority := 0
 
 func _ready():
 	race = get_parent()
@@ -95,6 +102,14 @@ func _ready():
 	add_child(fx)
 	fx.play()
 	mixer=fx.get_stream_playback()
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km"]:
+		var vo_path := "res://tools/audio_assets/%s.wav" % id
+		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
+			voice_clips[id] = _read(id, false)
+	voice_player = AudioStreamPlayer.new()
+	voice_player.bus = "SFX"
+	voice_player.volume_db = -1.5
+	add_child(voice_player)
 	for player in loops.values():
 		player.play()
 
@@ -114,6 +129,29 @@ func _read(id: String, loop: bool) -> AudioStreamWAV:
 func _unhandled_key_input(event):
 	if event.pressed and not event.echo and event.keycode == KEY_M:
 		music_enabled = not music_enabled
+
+func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.0) -> void:
+	if stopping or race == null or race._demo or race.calibrating or race.paused: return
+	if not race.controls.options.get("Copilot", 1): return
+	if not voice_clips.has(id): return
+	if _vo_cooldowns.get(id, 0.0) > 0.0: return
+	if voice_player and voice_player.playing:
+		if priority >= 3 and _vo_priority < priority:
+			voice_player.stop()
+		else:
+			return
+	elif _vo_gap > 0.0 and priority < 3:
+		return
+	var stream: AudioStreamWAV = voice_clips[id]
+	voice_player.stream = stream
+	voice_player.play()
+	_vo_cooldowns[id] = cooldown
+	_vo_priority = priority
+	var clip_len := stream.get_length()
+	_vo_gap = maxf(_vo_gap, clip_len + 1.2)
+	duck_time = maxf(duck_time, clip_len + 0.15)
+	copilot_line = subtitle
+	copilot_timer = clip_len + 0.5
 
 func cue(id: String, level: int = 1):
 	if not clips.has(id) or race.paused: return
@@ -171,12 +209,25 @@ func _process(delta):
 	var track = race.track
 	if race.countdown > 0 and (last_count <= 0 or s < last_distance):
 		voices.clear()
+		if voice_player: voice_player.stop()
+		copilot_line = ""
+		copilot_timer = 0.0
+		_vo_cooldowns.clear()
+		_vo_gap = 0.0
+		_vo_priority = 0
 		last_count = 4
 		last_gaps.clear()
 		last_pass = -1.
 		lift_time = 0.
 		space_time = 0.
 		duck_time = 0.
+	copilot_timer = maxf(0.0, copilot_timer - delta)
+	if copilot_timer <= 0.0 and copilot_line != "": copilot_line = ""
+	_vo_gap = maxf(0.0, _vo_gap - delta)
+	for k_vo in _vo_cooldowns.keys():
+		var rem: float = _vo_cooldowns[k_vo] - delta
+		if rem <= 0.0: _vo_cooldowns.erase(k_vo)
+		else: _vo_cooldowns[k_vo] = rem
 	if racing and not race.paused:
 		for marker in moments:
 			if last_distance < marker and s >= marker:
@@ -200,17 +251,18 @@ func _process(delta):
 	_mix("dawn",music*(.95 if race.finished else 0.),1.,fade)
 	if race.paused: drive = 0.
 	_mix("drive",drive*(.33+.35*v),.49+v*1.83,k)
-	_mix("air",drive*v*v*.82,.71+v*.49,k)
+	_mix("air",drive*(v*v*.82 + (.28 if race.braking else 0.)),.71+v*.49+(.34 if race.braking else 0.),k)
 	var airborne: bool = s >= track.GAP_START and s < track.GAP_END
 	_mix("road",0. if airborne else drive*sqrt(v)*.64,.64+v*.68,k)
 	_mix("scrub",drive*.82 if race._drifting else 0.,.84+v*.31,k)
-	_mix("plasma",power*drive*.87,.86+.32*v+.14*maxi(race.boost_chain-1,0),k)
+	var wall_hum: float = race.wall_adhesion * 0.45 * drive
+	_mix("plasma",maxf(power*drive*.87, wall_hum),lerpf(.86+.32*v+.14*maxi(race.boost_chain-1,0), 1.24, race.wall_adhesion if power <= 0. else 0.),k)
 	var inside := s >= 2170 and s <= 2380
 	for start in track.RINGS:
 		if s >= start and s <= start+254: inside = true
 	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,3100. if inside else 19000.,k)
 	var reflected: bool = (s >= 3000 and s <= 4000) or (s >= track.WALL_START and s < track.WALL_END)
-	var wet := .46 if inside else (.28 if reflected else .21*space_time)
+	var wet := .46 if inside else (.36 if reflected else .21*space_time)
 	chamber.wet = lerpf(chamber.wet,wet,k)
 
 func _mix_events(s: float, power: float, racing: bool):

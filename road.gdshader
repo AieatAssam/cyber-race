@@ -119,6 +119,17 @@ void fragment(){
  EMISSION+=vec3(.08,1.45,.8)*line_hint*band((s+x-2.58)/6.,.14)*edge_aa(x,.65);
  float beam=exp(-abs(x-1.12)*.52)*focus;
  EMISSION+=vec3(.59,.71,.89)*wear*line*beam;
+ // Micro-LED futuristic lane traces
+ float lane_trace=(edge_aa(3.41,x)-edge_aa(3.49,x))*band(-s*.22,.35);
+ EMISSION+=vec3(.06,.48,.78)*lane_trace*(.25+.35*focus);
+ // Electroadhesion wall (7500..8450m): pulsing magnetic clamp rails & flux chevrons
+ float wall_zone=edge_aa(7490.,s)*edge_aa(s,8460.);
+ if(wall_zone>.01){
+  float mag_rail=edge_aa(8.65,x)*edge_aa(x,9.10)+edge_aa(2.35,x)*edge_aa(x,2.75);
+  float flux_chev=band(-(s-abs(x)*1.1+TIME*24.)*.18,.28)*edge_aa(x,8.4);
+  vec3 mag_col=mix(vec3(.08,.78,1.35),vec3(.55,.24,1.35),.5+.5*sin(s*.08-TIME*6.));
+  EMISSION+=mag_col*wall_zone*(mag_rail*.85+flux_chev*.26);
+ }
  if(planar>.0){
   vec2 offset=ripple_vec*.05+vec2(aggregate,sheen-.5)*.002*(1.-pool);
   vec3 mirror=texture(reflected,clamp(vec2(1.-SCREEN_UV.x,SCREEN_UV.y)+offset,vec2(.001),vec2(.999))).rgb;

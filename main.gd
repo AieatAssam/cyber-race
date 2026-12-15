@@ -299,6 +299,8 @@ func _process(delta):
 		blur.set_shader_parameter("boost",race.zoom*settings.get("Aberration",1))
 		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom*settings.get("Refraction",1))
 		blur.set_shader_parameter("draft",float(race.drafting))
+		blur.set_shader_parameter("adhesion",race.wall_adhesion)
+		blur.set_shader_parameter("airbrake",float(race.braking)*clampf(race.speed/120.,0.,1.))
 		var cam=get_viewport().get_camera_3d()
 		if cam:
 			if not cam.attributes:

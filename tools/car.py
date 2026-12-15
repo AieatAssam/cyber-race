@@ -298,36 +298,36 @@ for sign in [-1,1]:
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
 
     # Split Active Rear Wing / Airbrake (AeroWingL at x>0 -> -X_car left; AeroWingR at x<0 -> +X_car right).
-    # Lowered and contoured flush into the rear deck pocket aft of Louvre0..6 between Spine and Flying buttress.
+    # Contoured into the rear deck pocket with crisp chord and visible leading/trailing LED accent.
     aw_parts=[]
     aw_rows=[]
     for u in (0.0,.35,.75,1.0):
-        ax=sign*(.33+.36*u)
-        y_le=2.22+.04*u; chord=.28-.05*u
-        z_le=.762+.030*u; z_te=.702+.022*u
+        ax=sign*(.27+.47*u)
+        y_le=2.18+.05*u; chord=.34-.05*u
+        z_le=.775+.035*u; z_te=.708+.024*u
         ring=[]
         for k in range(16):
             ang=math.tau*k/16
             s=.5*(1.0-math.cos(ang))
             ss=1.0 if k<8 else -1.0
-            ht=(.013-.003*u)*1.35*math.sqrt(max(s,0.0))*(1.0-.72*s)
-            camb=-.005*math.sin(math.pi*s)
+            ht=(.015-.003*u)*1.35*math.sqrt(max(s,0.0))*(1.0-.72*s)
+            camb=-.006*math.sin(math.pi*s)
             ring.append((ax,y_le+s*chord,z_le+s*(z_te-z_le)+camb+(ht*.42 if ss>0 else -ht*.82)))
         aw_rows.append(ring)
     aw_parts.append(prism('AeroWingBlade'+side_tag,aw_rows,dark,bevel=.003,segments=2,smooth=True))
     # Ceramic upper trim cap + trailing-edge accent strip + concealed under-deck actuator struts.
     cap_rows=[]
-    for u in (.08,.45,.86):
-        ax=sign*(.33+.36*u)
-        y_le=2.235+.04*u; chord=.20-.035*u
-        z_le=.767+.030*u; z_te=.724+.022*u
-        cap_rows.append([(ax,y_le,z_le-.002),(ax,y_le+chord,z_te-.002),(ax,y_le+chord,z_te+.003),(ax,y_le,z_le+.003)])
+    for u in (.06,.45,.88):
+        ax=sign*(.27+.47*u)
+        y_le=2.195+.05*u; chord=.25-.04*u
+        z_le=.780+.035*u; z_te=.732+.024*u
+        cap_rows.append([(ax,y_le,z_le-.002),(ax,y_le+chord,z_te-.002),(ax,y_le+chord,z_te+.004),(ax,y_le,z_le+.004)])
     aw_parts.append(prism('AeroWingCap'+side_tag,cap_rows,pearl,bevel=.002,segments=2))
-    aw_parts.append(curve('AeroWingLED'+side_tag,[(sign*(.345+.32*u),2.498-.008*u,.702+.022*u) for u in (0.0,.5,1.0)],accent,.0045,resolution_u=6,bevel_resolution=2))
-    for sx in (.43,.60):
+    aw_parts.append(curve('AeroWingLED'+side_tag,[(sign*(.28+.44*u),2.515-.006*u,.708+.024*u) for u in (0.0,.5,1.0)],accent,.0085,resolution_u=6,bevel_resolution=2))
+    for sx in (.38,.60):
         st_rows=[
-            [(sign*sx-.009,2.28,.60),(sign*sx+.009,2.28,.60),(sign*sx+.009,2.34,.60),(sign*sx-.009,2.34,.60)],
-            [(sign*sx-.008,2.30,.742),(sign*sx+.008,2.30,.742),(sign*sx+.008,2.36,.742),(sign*sx-.008,2.36,.742)],
+            [(sign*sx-.009,2.24,.60),(sign*sx+.009,2.24,.60),(sign*sx+.009,2.30,.60),(sign*sx-.009,2.30,.60)],
+            [(sign*sx-.008,2.26,.752),(sign*sx+.008,2.26,.752),(sign*sx+.008,2.32,.752),(sign*sx-.008,2.32,.752)],
         ]
         aw_parts.append(prism('AeroWingStrut'+side_tag,st_rows,dark,bevel=.002,segments=1))
     bpy.ops.object.select_all(action='DESELECT')
@@ -536,3 +536,234 @@ for variant in ('Sprint','Endurance'):
     for ob in extras: bpy.data.objects.remove(ob,do_unlink=True)
     for ob,z0 in zip(louvres,louvre_rest): ob.location.z=z0
     body.data=original
+
+# --- Additional Futuristic Homologations: Spectre (Split-Nose Interceptor) & Helios (Delta-Wing Flagship) ---
+def _clear_non_mechanical():
+    keep_prefixes=('Axle','Turbine')
+    for ob in list(bpy.data.objects):
+        if not ob.name.startswith(keep_prefixes):
+            bpy.data.objects.remove(ob,do_unlink=True)
+
+def _join_named(obs, name, origin_mode='BOUNDS', origin_loc=None):
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs:
+        if o.type!='MESH':
+            o.select_set(True)
+    if any(o.type!='MESH' for o in obs):
+        bpy.context.view_layer.objects.active=next(o for o in obs if o.type!='MESH')
+        bpy.ops.object.convert(target='MESH')
+    bpy.ops.object.select_all(action='DESELECT')
+    for o in obs: o.select_set(True)
+    bpy.context.view_layer.objects.active=obs[0]
+    bpy.ops.object.join()
+    ob=bpy.context.object
+    ob.name=name
+    ob.data.validate()
+    bpy.ops.object.transform_apply(location=True,rotation=True,scale=True)
+    if origin_mode=='CURSOR' and origin_loc is not None:
+        bpy.context.scene.cursor.location=origin_loc
+        bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    else:
+        bpy.ops.object.origin_set(type='ORIGIN_GEOMETRY',center='BOUNDS')
+    return ob
+
+def _build_cockpit_and_floor(shell_parts, floor_w=1.82, seat_y=.26, helm_y=-.24):
+    shell_parts.append(bevel_cube('S_Floor',(0,0.05,.15),(floor_w,4.28,.13),dark,.05))
+    shell_parts.append(uv_sphere('S_Seat',(0,seat_y,.86),(.32,.18,.23),dark))
+    shell_parts.append(uv_sphere('S_Helmet',(0,helm_y,.995),(.146,.175,.150),metal))
+    shell_parts.append(uv_sphere('S_Visor',(0,helm_y-.08,1.02),(.150,.130,.080),dark))
+    shell_parts.append(bevel_cube('S_Dash',(0,-.79,.84),(.68,.18,.12),dark))
+
+def _build_duct_pair(shell_parts, x_off=0.665, y_mouth=2.525, z_c=0.422):
+    for sign in (-1, 1):
+        x=sign*x_off
+        barrel_prof=[(y_mouth-.48,.285),(y_mouth,.285),(y_mouth+.018,.298),(y_mouth+.021,.318),(y_mouth,.334),(y_mouth-.52,.334),(y_mouth-.52,.015),(y_mouth-.46,.015),(y_mouth-.46,.105)]
+        shell_parts.append(revolve_y('S_Duct',x,z_c,barrel_prof,dark,n=48,smooth=True))
+        lip_prof=[(y_mouth-.007,.295),(y_mouth+.018,.298),(y_mouth+.024,.312),(y_mouth+.018,.328),(y_mouth-.007,.330)]
+        shell_parts.append(revolve_y('S_Lip',x,z_c,lip_prof,metal,n=48,smooth=True))
+        bpy.ops.mesh.primitive_torus_add(major_radius=.252,minor_radius=.009,major_segments=48,minor_segments=10,location=(x,y_mouth-.38,z_c),rotation=(math.pi/2,0,0))
+        ob=bpy.context.object; ob.data.materials.append(accent)
+        for p in ob.data.polygons: p.use_smooth=True
+        shell_parts.append(ob)
+
+# === BODY 4: Spectre.glb (Split-Nose Cyber-Wedge Interceptor) ===
+_clear_non_mechanical()
+spec_shell=[]
+spec_ext=[]
+# Central fuselage core (starts further back behind open front Venturi channel)
+core_sec=[]
+for y,w,h,z0 in [(-1.62,.36,.52,.22),(-1.25,.68,.84,.18),(-.55,.94,.92,.16),(.30,.98,.94,.16),(1.15,1.08,1.02,.17),(1.88,1.02,.92,.20),(2.38,.66,.78,.28)]:
+    core_sec.append((y,mirror_half([(.45*w,z0),(.92*w,z0+.16),(w,h-.16),(.88*w,h),(.52*w,h+.02),(.18*w,h-.03)])))
+spec_shell.append(loft('Spec_Core',core_sec,pearl,.035))
+# Low fighter-jet teardrop canopy
+spec_can=[]
+for y,w,h,z in [(-1.38,.44,.82,.64),(-.88,.66,1.12,.67),(-.25,.70,1.16,.70),(.42,.63,1.10,.73),(1.08,.50,.98,.75),(1.78,.28,.80,.68)]:
+    spec_can.append((y,mirror_half([(w*.92,z-.06),(w,z),(w*.86,z+.6*(h-z)),(w*.58,h-.02),(.16*w,h)])))
+spec_shell.append(loft('Spec_Canopy',spec_can,glass,.026))
+_build_cockpit_and_floor(spec_shell,floor_w=1.78,seat_y=.22,helm_y=-.26)
+_build_duct_pair(spec_shell,x_off=.665,y_mouth=2.525,z_c=.422)
+# Front central aero bridge + glowing splitter blade
+spec_shell.append(prism('Spec_NoseBridge',[
+    [(-.54,-2.12,.22),(.54,-2.12,.22),(.48,-2.12,.30),(-.48,-2.12,.30)],
+    [(-.56,-1.72,.26),(.56,-1.72,.26),(.50,-1.72,.35),(-.50,-1.72,.35)],
+],dark,bevel=.006,segments=2))
+spec_shell.append(curve('Spec_NoseIon',[(-.52,-2.18,.23),(0,-2.08,.26),(.52,-2.18,.23)],accent,.016,resolution_u=8,bevel_resolution=3))
+
+for sign in (-1, 1):
+    side_tag='L' if sign>0 else 'R'
+    # Split-nose forward needle pontoon (y = -2.74 to -0.85)
+    pont_rows=[]
+    for y,xc,w,zb,zt in [(-2.74,.58,.11,.15,.27),(-2.45,.66,.20,.14,.42),(-1.95,.76,.32,.14,.62),(-1.45,.82,.36,.16,.78),(-.90,.82,.34,.18,.84)]:
+        pont_rows.append([
+            (sign*(xc-w),y,zb),(sign*(xc+w),y,zb),(sign*(xc+w*.92),y,zt-.08),
+            (sign*(xc+.15*w),y,zt),(sign*(xc-.75*w),y,zt-.05)
+        ][::sign])
+    spec_shell.append(prism('Spec_Pontoon',pont_rows,pearl,bevel=.012,segments=2))
+    spec_shell.append(curve('Spec_Fang',[(sign*.58,-2.72,.21),(sign*.84,-2.28,.33),(sign*1.04,-1.72,.52)],accent,.018,resolution_u=8,bevel_resolution=3))
+    spec_shell.append(curve('Spec_Skirt',[(sign*1.06,-1.85,.17),(sign*1.13,-.45,.15),(sign*1.16,1.15,.16),(sign*1.14,2.18,.34)],accent,.020,resolution_u=8,bevel_resolution=3))
+    # Angular cyber-buttress fender
+    fin_rows=[]
+    for y,x,w,h in [(1.12,.94,.18,.98),(1.78,1.02,.20,.96),(2.26,.95,.21,.89),(2.56,.78,.16,.79)]:
+        fin_rows.append([(sign*(x-w),y,h-.14),(sign*(x+w),y,h-.17),(sign*(x+w*.85),y,h+.04),(sign*(x-.85*w),y,h+.02)][::sign])
+    spec_ext.append(prism('Spec_Buttress',fin_rows,pearl,bevel=.008,segments=2))
+    # Active SidePod intake door
+    pod_rows=[
+        [(sign*.92,.14,.28),(sign*.97,.14,.28),(sign*1.02,.26,.56),(sign*.96,.26,.56)],
+        [(sign*.97,.52,.27),(sign*1.04,.52,.27),(sign*1.09,.65,.58),(sign*1.01,.65,.58)],
+        [(sign*1.01,.88,.27),(sign*1.09,.88,.27),(sign*1.14,1.02,.60),(sign*1.05,1.02,.60)],
+    ]
+    pod_ob=prism('SidePod'+side_tag,pod_rows,pearl,bevel=.005,segments=2)
+    bpy.context.scene.cursor.location=(sign*.98,.25,.43)
+    bpy.ops.object.select_all(action='DESELECT'); pod_ob.select_set(True); bpy.context.view_layer.objects.active=pod_ob
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    # Canted gull-wing active rear aero blade (AeroWingL / AeroWingR)
+    gw_parts=[]
+    gw_rows=[]
+    for u in (0.0,.35,.75,1.0):
+        ax=sign*(.22+.62*u)
+        y_le=2.04+.18*u; chord=.36-.07*u
+        z_le=.82+.18*u; z_te=.76+.19*u
+        gw_rows.append([(ax,y_le,z_le),(ax,y_le+chord,z_te),(ax,y_le+chord,z_te+.016),(ax,y_le,z_le+.022)])
+    gw_parts.append(prism('Spec_WingBlade',gw_rows,dark,bevel=.003,segments=2))
+    gw_parts.append(curve('Spec_WingLED',[(sign*(.24+.58*u),2.38+.12*u,.77+.18*u) for u in (0.0,.5,1.0)],accent,.010,resolution_u=6,bevel_resolution=2))
+    gw_parts.append(curve('Spec_WingCap',[(sign*(.24+.58*u),2.14+.16*u,.83+.18*u) for u in (0.0,.5,1.0)],pearl,.014,resolution_u=6,bevel_resolution=2))
+    gw=_join_named(gw_parts,'AeroWing'+side_tag,'CURSOR',(sign*.48,2.14,.88))
+
+# Spine heat louvres (5 blades)
+for i in range(5):
+    yc=1.42+i*.16; w=.34-.03*i; h=1.01-.048*i
+    l_ob=prism(f'Louvre{i}',[
+        [(-w,yc,h-.018),(0,yc+.05,h),(w,yc,h-.018),(w*.9,yc,h-.030),(0,yc+.05,h-.012),(-w*.9,yc,h-.030)],
+        [(-w,yc+.09,h-.036),(0,yc+.14,h-.018),(w,yc+.09,h-.036),(w*.9,yc+.09,h-.046),(0,yc+.14,h-.028),(-w*.9,yc+.09,h-.046)]
+    ],dark,bevel=.003,segments=1)
+    bpy.context.scene.cursor.location=(0,yc,h)
+    bpy.ops.object.select_all(action='DESELECT'); l_ob.select_set(True); bpy.context.view_layer.objects.active=l_ob
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+
+# Sharp cyber tail bar & twin diffuser strakes
+spec_ext.append(curve('Spec_TailDark',[(-1.14,1.98,.78),(-.98,2.56,.74),(-.45,2.73,.65),(0,2.76,.65),(.45,2.73,.65),(.98,2.56,.74),(1.14,1.98,.78)],dark,.048,resolution_u=12,bevel_resolution=3))
+spec_ext.append(curve('Spec_TailBlade',[(-1.15,1.99,.805),(-.99,2.58,.765),(-.45,2.76,.675),(0,2.79,.675),(.45,2.76,.675),(.99,2.58,.765),(1.15,1.99,.805)],red,.024,resolution_u=12,bevel_resolution=4))
+spec_ext.append(curve('Spec_DiffEdge',[(-1.02,2.24,.28),(-.74,2.62,.10),(0,2.66,.17),(.74,2.62,.10),(1.02,2.24,.28)],metal,.024,resolution_u=8,bevel_resolution=3))
+spec_ext.append(curve('Spec_DiffIon',[(-.86,2.58,.11),(0,2.68,.18),(.86,2.58,.11)],accent,.012,resolution_u=8,bevel_resolution=3))
+_join_named(spec_shell,'Shell')
+_join_named(spec_ext,'Extension')
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','Spectre.glb')),export_format='GLB',use_selection=True,export_apply=True,export_yup=True,export_materials='EXPORT',export_image_format='AUTO')
+print('Exported Spectre cyber-wedge interceptor')
+
+# === BODY 5: Helios.glb (Delta-Wing Mag-Blade Flagship) ===
+_clear_non_mechanical()
+for ob in bpy.data.objects:
+    if ob.name.startswith('Axle'):
+        sx=-0.08 if 'L' in ob.name else 0.08
+        ob.location.x += sx
+    elif ob.name.startswith('Turbine'):
+        sx=-0.055 if 'L' in ob.name else 0.055
+        ob.location.x += sx
+        ob.scale = Vector((1.12, 1.12, 1.12))
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.object.transform_apply(location=True,rotation=False,scale=True)
+
+hel_shell=[]
+hel_ext=[]
+# Wide delta-wing fuselage body
+hel_sec=[]
+for y,w,h,z0 in [(-2.62,.28,.40,.18),(-2.15,.82,.60,.16),(-1.45,1.24,.84,.14),(-.55,1.32,.88,.14),(.45,1.34,.92,.14),(1.35,1.28,.96,.16),(1.95,1.18,.86,.20),(2.45,.72,.74,.26)]:
+    hel_sec.append((y,mirror_half([(.45*w,z0),(.96*w,z0+.09),(w,h-.20),(.82*w,h-.02),(.48*w,h),(.16*w,h-.04)])))
+hel_shell.append(loft('Hel_Body',hel_sec,pearl,.038))
+# Sleek bubble canopy
+hel_can=[]
+for y,w,h,z in [(-1.42,.48,.82,.68),(-.82,.68,1.16,.70),(-.15,.72,1.18,.72),(.58,.64,1.10,.74),(1.35,.46,.95,.72),(2.05,.24,.76,.64)]:
+    hel_can.append((y,mirror_half([(w*.92,z-.06),(w,z),(w*.85,z+.58*(h-z)),(w*.55,h-.015),(.15*w,h)])))
+hel_shell.append(loft('Hel_Canopy',hel_can,glass,.028))
+_build_cockpit_and_floor(hel_shell,floor_w=2.36,seat_y=.24,helm_y=-.22)
+_build_duct_pair(hel_shell,x_off=.720,y_mouth=2.55,z_c=.422)
+
+for sign in (-1, 1):
+    side_tag='L' if sign>0 else 'R'
+    # Outer mag-blade forward leading-edge wing strake + glowing cyan rail
+    wing_strake=[
+        [(sign*.85,-2.35,.22),(sign*1.12,-2.15,.22),(sign*1.12,-2.15,.34),(sign*.85,-2.35,.32)],
+        [(sign*1.02,-1.10,.20),(sign*1.32,-.95,.20),(sign*1.32,-.95,.42),(sign*1.02,-1.10,.40)],
+        [(sign*1.04,.85,.18),(sign*1.34,.95,.18),(sign*1.34,.95,.46),(sign*1.04,.85,.44)],
+        [(sign*.98,1.95,.24),(sign*1.26,2.05,.24),(sign*1.26,2.05,.52),(sign*.98,1.95,.50)],
+    ]
+    hel_shell.append(prism('Hel_Strake',wing_strake,dark,bevel=.008,segments=2))
+    hel_shell.append(curve('Hel_WingEdge',[(sign*.95,-2.32,.29),(sign*1.33,-.90,.36),(sign*1.35,.95,.40),(sign*1.26,2.05,.46)],accent,.018,resolution_u=10,bevel_resolution=3))
+    hel_shell.append(curve('Hel_FrontBlade',[(sign*.22,-2.62,.28),(sign*.64,-2.52,.36),(sign*.98,-2.28,.44)],accent,.020,resolution_u=6,bevel_resolution=3))
+    # SidePod active intake door
+    pod_rows=[
+        [(sign*1.08,.10,.36),(sign*1.14,.10,.36),(sign*1.18,.24,.64),(sign*1.12,.24,.64)],
+        [(sign*1.12,.52,.35),(sign*1.19,.52,.35),(sign*1.24,.68,.66),(sign*1.16,.68,.66)],
+        [(sign*1.14,.94,.35),(sign*1.22,.94,.35),(sign*1.27,1.10,.68),(sign*1.18,1.10,.68)],
+    ]
+    pod_ob=prism('SidePod'+side_tag,pod_rows,pearl,bevel=.005,segments=2)
+    bpy.context.scene.cursor.location=(sign*1.14,.26,.50)
+    bpy.ops.object.select_all(action='DESELECT'); pod_ob.select_set(True); bpy.context.view_layer.objects.active=pod_ob
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+    # Wide outboard active split rear flaps (AeroWingL / AeroWingR)
+    aw_p=[]
+    aw_r=[]
+    for u in (0.0,.4,.8,1.0):
+        ax=sign*(.32+.60*u)
+        y_le=2.16+.08*u; chord=.38-.06*u
+        z_le=.78+.05*u; z_te=.72+.04*u
+        aw_r.append([(ax,y_le,z_le),(ax,y_le+chord,z_te),(ax,y_le+chord,z_te+.018),(ax,y_le,z_le+.024)])
+    aw_p.append(prism('Hel_Flap',aw_r,dark,bevel=.003,segments=2))
+    aw_p.append(curve('Hel_FlapLED',[(sign*(.34+.56*u),2.51+.02*u,.725+.04*u) for u in (0.0,.5,1.0)],accent,.009,resolution_u=6,bevel_resolution=2))
+    aw_p.append(curve('Hel_FlapCap',[(sign*(.34+.56*u),2.26+.06*u,.785+.05*u) for u in (0.0,.5,1.0)],pearl,.014,resolution_u=6,bevel_resolution=2))
+    _join_named(aw_p,'AeroWing'+side_tag,'CURSOR',(sign*.62,2.20,.78))
+    # Swept outboard winglet stabilizers (DorsalL / DorsalR)
+    fx=sign*1.18
+    d_rows=[
+        [(fx-.02,1.45,.48),(fx+.02,1.45,.48),(fx+.02,1.56,.58),(fx-.02,1.56,.58)],
+        [(fx-.02,1.76,.48),(fx+.02,1.76,.48),(fx+.05*sign,1.94,.92),(fx-.01*sign,1.94,.92)],
+        [(fx-.015,2.04,.49),(fx+.015,2.04,.49),(fx+.08*sign,2.30,1.08),(fx+.04*sign,2.30,1.08)],
+        [(fx-.01,2.22,.50),(fx+.01,2.22,.50),(fx+.08*sign,2.38,.96),(fx+.04*sign,2.38,.96)],
+    ]
+    d_ob=prism('Dorsal'+side_tag,d_rows,pearl,bevel=.004,segments=2)
+    bpy.context.scene.cursor.location=(fx,1.85,.50)
+    bpy.ops.object.select_all(action='DESELECT'); d_ob.select_set(True); bpy.context.view_layer.objects.active=d_ob
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+
+# 6 spine heat louvres
+for i in range(6):
+    yc=1.40+i*.145; w=.38-.026*i; h=1.00-.042*i
+    l_ob=prism(f'Louvre{i}',[
+        [(-w,yc,h-.018),(0,yc+.05,h),(w,yc,h-.018),(w*.9,yc,h-.030),(0,yc+.05,h-.012),(-w*.9,yc,h-.030)],
+        [(-w,yc+.09,h-.036),(0,yc+.14,h-.018),(w,yc+.09,h-.036),(w*.9,yc+.09,h-.046),(0,yc+.14,h-.028),(-w*.9,yc+.09,h-.046)]
+    ],dark,bevel=.003,segments=1)
+    bpy.context.scene.cursor.location=(0,yc,h)
+    bpy.ops.object.select_all(action='DESELECT'); l_ob.select_set(True); bpy.context.view_layer.objects.active=l_ob
+    bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
+
+# Sweeping V-chevron tail bar & wide ground-effect rear diffuser
+hel_ext.append(curve('Hel_TailDark',[(-1.26,2.06,.54),(-1.02,2.56,.68),(-.48,2.72,.70),(0,2.80,.62),(.48,2.72,.70),(1.02,2.56,.68),(1.26,2.06,.54)],dark,.050,resolution_u=14,bevel_resolution=3))
+hel_ext.append(curve('Hel_TailLight',[(-1.27,2.07,.565),(-1.03,2.58,.705),(-.48,2.75,.725),(0,2.83,.645),(.48,2.75,.725),(1.03,2.58,.705),(1.27,2.07,.565)],red,.025,resolution_u=14,bevel_resolution=4))
+hel_ext.append(curve('Hel_DiffLip',[(-1.14,2.24,.24),(-.78,2.62,.10),(0,2.70,.16),(.78,2.62,.10),(1.14,2.24,.24)],metal,.026,resolution_u=10,bevel_resolution=3))
+hel_ext.append(curve('Hel_DiffIon',[(-.92,2.60,.11),(0,2.72,.17),(.92,2.60,.11)],accent,.012,resolution_u=10,bevel_resolution=3))
+_join_named(hel_shell,'Shell')
+_join_named(hel_ext,'Extension')
+bpy.ops.object.select_all(action='SELECT')
+bpy.ops.export_scene.gltf(filepath=os.path.abspath(os.path.join(os.path.dirname(__file__),'..','Helios.glb')),export_format='GLB',use_selection=True,export_apply=True,export_yup=True,export_materials='EXPORT',export_image_format='AUTO')
+print('Exported Helios delta-wing flagship')

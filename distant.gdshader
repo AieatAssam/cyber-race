@@ -21,6 +21,9 @@ void fragment(){
  float light=edge_aa(.57,suite)*edge_aa(.17,hash(id+grid.z));
  float shade=smoothstep(.12,.25,uv.y)*(1.-smoothstep(.78,.93,uv.y));
  float pane=mix(shade*band(-grid.x,.915),.49,smoothstep(260.,810.,distance(CAMERA_POSITION_WORLD,wp)));
+ float sky_lobby=band(grid.y*.083,.14)*step(.35,hash(vec2(floor(grid.y*.083),grid.z*13.)));
+ float rib=band(grid.x*.20,.055)*smoothstep(650.,140.,distance(CAMERA_POSITION_WORLD,wp));
+ float holo_band=band(grid.y*.05+TIME*.08*sign(grid.z-.5),.09)*step(.74,hash(vec2(floor(grid.y*.05),grid.z*29.)));
  ALBEDO=mix(vec3(.021,.044,.072),vec3(.062,.069,.085),grid.z);
  METALLIC=.61;
  ROUGHNESS=.24;
@@ -28,5 +31,8 @@ void fragment(){
  vec3 neon=mix(vec3(.012,.15,.29),vec3(.3,.028,.087),grid.z)*band(atan(ray.x,ray.z)*4.,.16)*band(ray.y*9.,.39);
  float rim=pow(1.-max(dot(NORMAL,VIEW),0.),3.);
  vec3 lamp=mix(vec3(.48,.261,.12),vec3(.096,.23,.38),smoothstep(.72,.92,suite));
- EMISSION=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))))*(1.-rim*.48)+mix(neon,mix(vec3(.39,.17,.16),vec3(.043,.103,.22),smoothstep(.08,.52,ray.y)),smoothstep(.01,.32,ray.y))*(.47+rim);
+ vec3 cyber_accent=mix(vec3(.06,.68,.95),vec3(.92,.22,.48),step(.5,grid.z));
+ vec3 facade_glow=mix(light*lamp*pane,vec3(.055,.046,.041),smoothstep(.15,.63,length(fwidth(grid.xy))));
+ facade_glow+=cyber_accent*(sky_lobby*.28+rib*.20+holo_band*.32);
+ EMISSION=facade_glow*(1.-rim*.48)+mix(neon,mix(vec3(.39,.17,.16),vec3(.043,.103,.22),smoothstep(.08,.52,ray.y)),smoothstep(.01,.32,ray.y))*(.47+rim);
 }

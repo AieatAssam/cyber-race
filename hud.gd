@@ -79,6 +79,22 @@ func _draw():
 		if race.bonnet: windscreen(k)
 		elif not race.controls.touch: radar()
 		if not race.bonnet: power()
+		if not race.controls.touch:
+			draw_keycap_pill(self, Vector2(48, height - 214), "V / C", "COCKPIT" if not race.bonnet else "CHASE")
+		if race.sound != null and race.sound.copilot_timer > 0.0:
+			var cp_text: String = "COPILOT  //  " + race.sound.copilot_line
+			var cp_w := body.get_string_size(cp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0
+			var cp_rect := Rect2(width * 0.5 - cp_w * 0.5, 112.0, cp_w, 30.0)
+			var cp_box := StyleBoxFlat.new()
+			cp_box.bg_color = Color("06182cd9")
+			cp_box.set_corner_radius_all(15)
+			cp_box.set_border_width_all(1)
+			cp_box.border_color = Color("4ff5fc99")
+			draw_style_box(cp_box, cp_rect)
+			var wave_h := 4.0 + 4.0 * absf(sin(race.elapsed * 18.0))
+			draw_line(Vector2(cp_rect.position.x + 16, cp_rect.get_center().y - wave_h), Vector2(cp_rect.position.x + 16, cp_rect.get_center().y + wave_h), ICE, 2.5, true)
+			draw_line(Vector2(cp_rect.position.x + 22, cp_rect.get_center().y - wave_h * 0.6), Vector2(cp_rect.position.x + 22, cp_rect.get_center().y + wave_h * 0.6), VOLT, 2.5, true)
+			label(cp_text, cp_rect.position.x + 32, cp_rect.position.y + 21, 15, ICE, HORIZONTAL_ALIGNMENT_LEFT, true)
 		if race.countdown > 0 or race.elapsed < .48: grid()
 		elif race.launch_hint != "":
 			label(race.launch_hint,width*.5,206,25,VOLT,CENTER,true)
@@ -98,8 +114,10 @@ func telemetry():
 		label(clock(race.elapsed),161,133,24)
 		label("%03d" % roundi(race.speed*3.6),width-155,96,69,ICE if race.boosting else WHITE,RIGHT,true)
 		label("KM/H",width-298,94,17,SOFT,RIGHT)
-		label("%.2f KM   /   %03d%%" % [(race.track.length_m-race.distance)/1000.,race.boost*100],width-156,133,20,ICE,RIGHT)
-		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,181,23,VOLT,RIGHT,true)
+		label("%.2f KM   /   %03d%% %s" % [(race.track.length_m-race.distance)/1000.,race.boost*100,"RDY" if race.boost_ready else ""],width-156,133,20,VOLT if race.boost_ready else SOFT,RIGHT)
+		if race.health < 0.99:
+			label("HULL %03d%%" % roundi(race.health*100.),width-156,157,16,MINT if race.health>=0.7 else (Color("ffa143") if race.health>=0.35 else RED),RIGHT)
+		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,184,23,VOLT,RIGHT,true)
 		return
 	logo(48,57)
 	label("%02d" % race.place,44,135,72,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -185,26 +203,76 @@ func power():
 	if race.controls.touch: return
 	var x := width-50
 	var y := height-47
-	var tint := ICE if race.boosting else VOLT
-	label("%03d" % roundi(race.speed*3.6),x-4,y-64,86,ICE if race.boosting else WHITE,RIGHT,true)
-	label("KM/H",x-185,y-67,17,SOFT,RIGHT)
-	var mode := "OVERBOOST" if race.boosting else "BOOST"
+	var ready_pulse := 0.55 + 0.45 * sin(race.elapsed * 9.0)
+	var tint := ICE if race.boosting else (VOLT if race.boost_ready else Color(SOFT, 0.45))
+	label("%03d" % roundi(race.speed*3.6),x-4,y-106,86,ICE if race.boosting else WHITE,RIGHT,true)
+	label("KM/H",x-185,y-109,17,SOFT,RIGHT)
+	# Boost availability badge
+	var boost_key := OS.get_keycode_string(race.controls.keys.get("Boost", KEY_SHIFT)).to_upper()
+	if race.boost_just_ready > 0.0 and not race.boosting:
+		var flash_a := clampf(race.boost_just_ready, 0.0, 1.0) * 0.32
+		slash(x-242, y-94, 242, 26, Color(ICE, flash_a))
+	if race.boosting:
+		label("OVERBOOST  //  4.5 MW", x-237, y-74, 15, ICE, HORIZONTAL_ALIGNMENT_LEFT, true)
+	elif race.boost_ready:
+		var b_lbl: String = ("FULL BOOST  [%s]" if race.boost >= 0.99 else "BOOST READY  [%s]") % boost_key
+		label(b_lbl, x-237, y-74, 15, VOLT.lerp(ICE, ready_pulse if race.boost >= 0.99 else 0.35), HORIZONTAL_ALIGNMENT_LEFT, true)
+	else:
+		label("CHARGING  //  MIN 25%", x-237, y-74, 14, SOFT)
+
+	var mode := "OVERBOOST" if race.boosting else ("BOOST" if race.boost_ready else "CHARGING")
 	if race.drafting: mode = "DRAFT   %d%%" % roundi(100.*minf(1.,race.draft_time))
 	if race.sling > 0.: mode = "SLINGSHOT"
 	if race.boost_chain>1: mode += "   ×%d" % race.boost_chain
-	label(mode,x-237,y-14,17,tint)
-	label("%03d%%" % roundi(race.boost*100),x,y-14,17,WHITE,RIGHT)
+	label(mode,x-237,y-50,16,tint)
+	label("%03d%%" % roundi(race.boost*100),x,y-50,16,WHITE if race.boost_ready else SOFT,RIGHT)
 	var bw:float = 240./race.segments
 	for i in race.segments:
-		slash(x-240+bw*i,y,bw-5,11,LINE)
+		slash(x-240+bw*i,y-38,bw-5,11,LINE)
 		var f := clampf(race.boost-i,0.,1.)
-		if f>0: slash(x-240+bw*i,y,(bw-5)*f,11,tint)
+		if f>0: slash(x-240+bw*i,y-38,(bw-5)*f,11,tint)
+	# Minimum ignition threshold marker at 25% of segment 0
+	var min_x: float = x - 240.0 + bw * race.BOOST_MIN
+	draw_line(Vector2(min_x, y-41), Vector2(min_x, y-24), Color(WHITE, 0.85), 2.0)
+
+	# Active Aero & Hull Integrity rows neatly aligned below Boost bar
+	var aero_col: Color = ICE if race.aero_mode in ["DRS LOW-DRAG","WALL CLAMP"] else (RED if race.aero_mode == "AIRBRAKE" else (VOLT if race.aero_mode == "SLIPSTREAM" else (MINT if race.aero_mode == "HIGH DOWNFORCE" else SOFT)))
+	var aero_short: String = {"HIGH DOWNFORCE":"DOWNFORCE","DRS LOW-DRAG":"DRS","WALL CLAMP":"WALL LOCK","SLIPSTREAM":"DRAFT"}.get(race.aero_mode, race.aero_mode)
+	label("AERO // " + aero_short, x-237, y-12, 13, aero_col)
+	var df_frac := clampf(race.aero_downforce / 1.4, 0.0, 1.0)
+	slash(x-84, y-20, 84, 6, LINE)
+	if df_frac > 0.0: slash(x-84, y-20, 84.0 * df_frac, 6, aero_col)
+
+	var hull_col: Color = MINT if race.health >= 0.70 else (Color("ffa143") if race.health >= 0.35 else (RED if sin(race.elapsed * 18.0) > 0.0 else Color(RED, 0.45)))
+	if race.damage_flash > 0.0: hull_col = RED
+	label("HULL  %03d%%" % roundi(race.health * 100.0), x-237, y+8, 13, hull_col)
+	for i in 5:
+		var sx := x - 130.0 + i * 26.0
+		slash(sx, y, 22.0, 6.0, LINE)
+		var seg_h := clampf(race.health * 5.0 - float(i), 0.0, 1.0)
+		if seg_h > 0.0: slash(sx, y, 22.0 * seg_h, 6.0, hull_col)
+
+	if race.damage_hint != "":
+		label(race.damage_hint, width * 0.5, height * 0.24, 24, RED, CENTER, true)
+
 	if race.distance >= race.track.GAP_START and race.distance < race.track.GAP_END:
 		label("AIR   /   %.2f S" % race.airtime,width*.5,y-22,22,ICE,CENTER,true)
 	elif race.landing_timer > 0.:
 		label("AIR   %.2f S    /    +%d PTS" % [race.airtime,race.air_bonus],width*.5,y-22,22,VOLT,CENTER,true)
-	elif race.distance >= race.track.WALL_START and race.distance < race.track.WALL_END:
-		label("ELECTRO-ADHESION",width*.5,y-22,19,ICE,CENTER,true)
+	elif race.wall_adhesion > 0.02:
+		# World-horizon artificial inclinometer conveying 90-degree wall roll
+		var road: Transform3D = race.track.frame(race.distance)
+		var roll_ang := atan2(road.basis.x.y, road.basis.y.y)
+		var gc := Vector2(width * 0.5, y - 58.0)
+		var gr := 26.0
+		draw_circle(gc, gr, Color(BLACK, 0.52))
+		draw_arc(gc, gr, 0.0, TAU, 36, Color(ICE, 0.65), 2.0, true)
+		var h_dir := Vector2(cos(roll_ang), sin(roll_ang))
+		draw_line(gc - h_dir * (gr - 4.0), gc + h_dir * (gr - 4.0), VOLT, 2.5, true)
+		var up_n := Vector2(-sin(roll_ang), cos(roll_ang))
+		draw_line(gc, gc - up_n * 11.0, Color(VOLT, 0.8), 2.0, true)
+		draw_polyline(PackedVector2Array([gc + Vector2(-13, 0), gc + Vector2(-5, 0), gc + Vector2(0, 4), gc + Vector2(5, 0), gc + Vector2(13, 0)]), WHITE, 2.0, true)
+		label("ELECTRO-ADHESION  //  %02d° WALL  //  MAG-CLAMP LOCK" % roundi(race.wall_angle_deg), width * 0.5, y - 16, 17, ICE, CENTER, true)
 	elif race.drift_charge>0:
 		var c:Color = TURBO[race.drift_tier]
 		label("DRIFT   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
@@ -215,6 +283,100 @@ func power():
 			var fill := clampf(inverse_lerp(stages[i],stages[i+1],race.drift_charge),0.,1.)
 			if fill>0: slash(sx,y-9,67*fill,6,c)
 
+func _key_name(k_code: int, fallback: String) -> String:
+	var s := OS.get_keycode_string(k_code).to_upper()
+	return fallback if s.is_empty() else s
+
+func _control_pairs() -> Array:
+	var keys: Dictionary = race.controls.keys
+	var drive_keys := "%s%s%s%s" % [
+		_key_name(keys.get("Gas", KEY_W), "W"),
+		_key_name(keys.get("Left", KEY_A), "A"),
+		_key_name(keys.get("Brake", KEY_S), "S"),
+		_key_name(keys.get("Right", KEY_D), "D"),
+	]
+	return [
+		[drive_keys, "Drive"],
+		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Boost"],
+		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift"],
+		[_key_name(keys.get("Hop", KEY_E), "E"), "Hop"],
+		["V / C", "Cockpit"],
+		["F11", "Fullscreen"],
+		["ESC", "Menu"],
+	]
+
+func draw_keycap_pill(canvas: Control, pos: Vector2, key_txt: String, desc_txt: String, px: int = 14) -> float:
+	var kw := display.get_string_size(key_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 16.0
+	var kh := float(px) + 10.0
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color("092238e6")
+	box.set_corner_radius_all(6)
+	box.set_border_width_all(1)
+	box.border_color = Color("4ff5fccc")
+	canvas.draw_style_box(box, Rect2(pos.x, pos.y, kw, kh))
+	canvas.draw_string(display, Vector2(pos.x + 8.0, pos.y + kh - 6.0), key_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px, VOLT)
+	var dw := body.get_string_size(desc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	canvas.draw_string_outline(body, Vector2(pos.x + kw + 8.0, pos.y + kh - 6.0), desc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 3, Color(BLACK, 0.72))
+	canvas.draw_string(body, Vector2(pos.x + kw + 8.0, pos.y + kh - 6.0), desc_txt, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color("eef7ff"))
+	return kw + 8.0 + dw
+
+func draw_controls_strip(canvas: Control, cx: float, y: float) -> void:
+	var items := _control_pairs()
+	var gap := 22.0
+	var total_w := 0.0
+	var widths := []
+	for item in items:
+		var kw := display.get_string_size(item[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x + 16.0
+		var dw := body.get_string_size(item[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 14).x
+		var w_item := kw + 8.0 + dw
+		widths.append(w_item)
+		total_w += w_item
+	total_w += gap * float(items.size() - 1)
+	var cur_x := cx - total_w * 0.5
+	for i in items.size():
+		draw_keycap_pill(canvas, Vector2(cur_x, y - 18.0), items[i][0], items[i][1], 14)
+		cur_x += widths[i] + gap
+
+func draw_controls_card(canvas: Control, rect: Rect2) -> void:
+	var panel := StyleBoxFlat.new()
+	panel.bg_color = Color("051329dc")
+	panel.set_corner_radius_all(32)
+	panel.corner_detail = 12
+	panel.set_border_width_all(1)
+	panel.border_color = Color("b6f7ff30")
+	canvas.draw_style_box(panel, rect)
+	canvas.draw_string(display, Vector2(rect.position.x + 30.0, rect.position.y + 44.0), "CONTROLS  //  HOTKEYS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ICE)
+	canvas.draw_line(Vector2(rect.position.x + 30.0, rect.position.y + 58.0), Vector2(rect.end.x - 30.0, rect.position.y + 58.0), Color("4ff5fc44"), 1.5)
+	var keys: Dictionary = race.controls.keys
+	var drive_keys := "%s / %s / %s / %s" % [
+		_key_name(keys.get("Gas", KEY_W), "W"),
+		_key_name(keys.get("Left", KEY_A), "A"),
+		_key_name(keys.get("Brake", KEY_S), "S"),
+		_key_name(keys.get("Right", KEY_D), "D"),
+	]
+	var rows := [
+		[drive_keys, "Steer & Throttle / Brake"],
+		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Engage Boost / Overboost"],
+		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift & Charge Turbo"],
+		[_key_name(keys.get("Hop", KEY_E), "E"), "Air Hop"],
+		["V / C / TAB", "Switch Chase / Cockpit View"],
+		["R", "Quick Restart"],
+		["M", "Toggle Music"],
+		["F11", "Toggle Fullscreen"],
+		["ESC", "Pause / Resume"],
+	]
+	var badge_box := StyleBoxFlat.new()
+	badge_box.bg_color = Color("092238ee")
+	badge_box.set_corner_radius_all(8)
+	badge_box.set_border_width_all(1)
+	badge_box.border_color = Color("4ff5fcbb")
+	for i in rows.size():
+		var ry := rect.position.y + 82.0 + float(i) * 48.0
+		var key_rect := Rect2(rect.position.x + 30.0, ry, 168.0, 32.0)
+		canvas.draw_style_box(badge_box, key_rect)
+		canvas.draw_string(display, Vector2(key_rect.position.x + 8.0, ry + 22.0), rows[i][0], HORIZONTAL_ALIGNMENT_CENTER, 152.0, 15, VOLT)
+		canvas.draw_string(body, Vector2(rect.position.x + 216.0, ry + 22.0), rows[i][1], HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 242.0, 18, Color("eef7ff"))
+
 func grid():
 	var cx := width*.5
 	var y := height*.33
@@ -223,7 +385,7 @@ func grid():
 	if not go:
 		label("THROTTLE AT GO",cx,y+36,16,WHITE,CENTER)
 		if race.controls.touch: return
-		label("WASD   DRIVE       SPACE   DRIFT       SHIFT   BOOST       E   HOP       C   VIEW       ESC   MENU",cx,height-54,16,WHITE,CENTER)
+		draw_controls_strip(self, cx, height - 48.0)
 
 func results():
 	draw_rect(Rect2(0,0,width,height),Color(BLACK,.60))

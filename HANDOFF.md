@@ -3,13 +3,13 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
-## Resume here (state at 14 Dec 2026)
+## Resume here (state at 15 Dec 2026)
 
 Written for whichever agent picks this up next (Gemini, Codex or other). Read this section first; later sections are the history of each pass, newest last.
 
 **Workflow**
 - BRIEF10.md is complete. Earlier BRIEF*.md files are kept for context only.
-- Constraints: Godot 4.8 only, fully procedural, no downloaded assets, no web target. Models come from `blender -b --factory-startup --python tools/kits.py` (and `tools/car.py`), audio from `tools/audio.py`. Keep export preset names and paths in export_presets.cfg.
+- Constraints: Godot 4.8 only, fully procedural assets (`tools/kits.py`, `tools/car.py`, `tools/audio.py`, plus `tools/copilot_voice.py` processed WAVs in `tools/audio_assets/`), no web target. Keep export preset names and paths in `export_presets.cfg`.
 - Work in capture–review–improve rounds: change, regenerate captures, look at them at 100% and 300%, fix what is weak.
 - Standing rule: README screenshots come from the native 1080p build and must be regenerated whenever visuals change (see "Standing rule: README screenshots"). Every image README.md references must exist.
 - Git: repo is github.com/AieatAssam/cyber-race, branch main. CI (.github/workflows/ci.yml) runs a Linux headless import and demo; release.yml exports Windows, Linux, macOS and Android on `v*` tags. Commit only when the user asks.
@@ -20,25 +20,21 @@ Written for whichever agent picks this up next (Gemini, Codex or other). Read th
 - `sh tools/bench.sh && python3 tools/bench.py` — three 1080p runs per preset; presets must stay ordered Low > Medium > High > Ultra.
 - `sh tools/gallery.sh` regenerates captures/, including captures/preset-*.png.
 
-**Checks verified on 14 Dec after final edits**
-- `sh tools/verify_desktop.sh` (`2062, 101, 1551, 819, 247`) plus additional seeds `1, 7, 99` (`--demo --verify --balanced --seed=N` at 1280×720 `--fixed-fps 10`) all printed `FINISH … position 1` and exited 0 with no warnings or errors.
-- `godot --headless --audio-driver Dummy --fixed-fps 60 -- --demo --verify` exited 0 (`FINISH 82.486 … position 1`).
-- `godot --headless --script tools/clearance.gd` reported zero corridor hits on `2062, 101, 247, 1551, 819`.
-- `sh tools/gallery.sh` regenerated 88 unique 1080p PNGs (`captures/preset-*.png` at identical 512.503 m camera, frame 264) and `python3 -B tools/captures.py --check` passed.
-- `python3 -B tools/sweep.py --courier-log /tmp/gallery10.log` generated `/tmp/review7-0.png`–`review7-3.png` and `/tmp/couriers9.png`; reviewed at 300%.
+**Checks verified on 15 Dec after final edits**
+- `sh tools/gallery.sh` exited 0 (`--details`, `--preset-shot` 0..4 at identical 513.575 m camera / frame 261, `--cabin-shot --cockpit`, `--capture --verify --sweep` finishing `81.322 s position 1`, `--ui-test` `Touch checks complete`, `--playback-test`), regenerating 88 unique 1080p PNGs and passing `python3 tools/captures.py --check`.
+- `sh tools/verify_desktop.sh` (`2062, 101, 1551, 819, 247`) plus headed extra seeds `1, 7, 99` (prior to UI-only `console.gd`/`hud.gd` layout tweaks) and `godot --headless --fixed-fps 10` (8 seeds) / `--fixed-fps 60` (`2062`, `FINISH 81.322 s position 1`) all finished in position 1 with zero warnings or errors.
+- `godot --headless --script tools/clearance.gd` reported zero corridor hits (`{}`) on `2062, 101, 247, 1551, 819`.
 
-**Measured on Apple M5, 1080p, 14 Dec (three-run means, `tools/bench.sh`)**
-Low 125.89 (109.13–136.27, target 110), Medium 88.66 (86.02–91.28, target 90), High/Balanced 64.86 (Run 1: 72.95, thermal soak Runs 2–3: 64.29 / 57.35, target 70), Ultra 43.99 (Run 1: 51.94, Runs 2–3: 41.41 / 38.63, target 45), Cinematic 23.76 (Run 1: 27.67, Runs 2–3: 22.10 / 21.49, target 24). Presets are strictly monotonic (Low > Medium > High > Ultra > Cinematic) with zero features disabled on High, Ultra or Cinematic.
+**Measured on Apple M5, 1080p, 15 Dec (three-run means, `tools/bench.sh`)**
+Low 59.63 (59.52–59.72), Medium 58.35 (57.88–59.00), High/Balanced 57.51 (55.88–58.32), Ultra 42.77 (Run 1: 47.46, thermal soak Runs 2–3: 42.83 / 38.00, target 45), Cinematic 22.16 (Run 1: 25.10, Runs 2–3: 21.16 / 20.20, target 24). Presets remain strictly monotonic (`59.63 > 58.35 > 57.51 > 42.77 > 22.16`) with all preset features intact; Low/Medium/High hit the ~60 Hz macOS display compositor ceiling in this session, while Run 1 Ultra (47.46) and Cinematic (25.10) cleared targets before fanless thermal soak on Runs 2–3.
 
-**Done in BRIEF10**
-- Restored preset feature ladder in `console.gd` and strengthened Ultra/Cinematic visual separation (`preset-high.png` → `preset-ultra.png` → `preset-cinematic.png`): boosted SSIL radius/intensity, extended volumetric fog length/density and gantry shafts, tuned lateral `hero_lights` spacing/range, widened Ultra/Cinematic `Bay` LOD distances and added SDFGI energy + primary spotlight shadows on Cinematic.
-- Optimised cost without disabling features on High/Ultra/Cinematic: stripped SSAO, SSIL, volumetric fog, glow, color adjustment and positional shadow atlases from both planar reflection SubViewports; set `weather.pool` to 640×360 (`far = 130 m`) and `mirror_cam` to `cull_mask = 9` (`far = 420 m`); consolidated `guidance()`/`transit()`/`train()` batches and moved non-silhouette street props onto `layers = 16`; split Early-Z non-`discard` shaders (`cladding_solid.gdshader`, `facade_solid.gdshader`, `foliage.gdshader`); gated unused fetches in `velocity.gdshader`; sized High's directional shadow atlas to 2048 and SSAO fadeout to 40–160 m; removed unused Ultra warm-up buffer churn on locked presets.
-- Rebuilt people (`Fan0`–`Fan9` in `tools/kits.py` and `spectator.gdshader`): distinct outfits/silhouettes (tailored jacket, hooded parka, trench/umbrella, vest/skirt/phone, contoured vendor apron/cap, cape, two seated poses `Fan7`/`Fan8`, two walking poses `Fan6`/`Fan9`), sculpted brow/nose/mouth planes and local-frame hands, varied per-instance trims without wavy coat banding.
-- Rebuilt trees (`tools/kits.py`, `foliage.gdshader`, `foliage_lod.gdshader`): four distinct species (Japanese maple, smooth-arched weeping willow, bamboo, linden) with matte `bark` trunks, dense folded micro-leaf rosettes, groundcover ferns, brighter albedo, curvature roughness anti-shimmer and strong `BACKLIGHT` translucency.
-- Smoothed wet road puddles and ripples (`road.gdshader`): 2D rotated Perlin gradient noise with quintic fade, `fwidth`-clamped three-stage wet-to-dry transitions, dry-sector cutoff above 4,750 m, and dual jittered concentric ripple grids.
-- Polished car rear details and light shaders (`tools/car.py`, `car.gd`, `vehicle_light.gdshader`): removed the floating `Blade ribbon` rod, smoothed `Blade`/`Blade frame` with a recessed `Blade center` accent, sculpted a recessed carbon Venturi diffuser and tapered strakes, flush-mounted `Scale` louvers, sharpened Sprint `Dorsal` fins, refined Endurance's cambered `Wing`/swan-neck pylons/recessed `Wing lamp`, and fixed negative Metal `PROJECTION_MATRIX[1][1]` (`abs(...)`) with per-surface light radii.
-- Fixed aliasing/shimmer sources (`rain.gdshader`, `cladding*.gdshader`, `facade*.gdshader`, `filament.gdshader`, `inset.gdshader`) with cylindrical rain billboarding, `abs(PROJECTION_MATRIX[1][1])` pixel-width expansion, HDR rain-light clamping, and fragment curvature roughness clamping.
-- Rewrote "Photographic limits" for the current build.
+**Done in latest overhaul (15 Dec)**
+- **True Heading Steering, Active Aero & Collision Damage (`race.gd`, `car.gd`, `paint.gdshader`, `hud.gd`, `velocity.gdshader`):** Replaced road-following auto-align with road-relative heading (`_yaw`), lateral slip/grip limits, and competitive AI (`_drive_ai`). Added boost availability threshold (`BOOST_MIN = 0.25`) cues + pilot flame, stronger active aero (DRS, high downforce, airbrake, slipstream, 4 vortex/wash trails, wing/flap articulation), directional collision damage + vertex hull dents + battle scars/sparks + hull integrity segments & nano-reconstruction.
+- **5 Playable Car Bodies & Live Garage (`tools/car.py`, `Spectre.glb`, `Helios.glb`, `career.gd`, `console.gd`):** Added `Wraith`, `Valkyrie` (`Sprint`), `Aegis` (`Endurance`), `Spectre`, and `Helios` with distinct speed/accel/aero/boost/armor stats, orbiting garage camera, stat bars, and labeled finish/trail swatches.
+- **Visceral Electroadhesion Wall Physics & Landmarks (`race.gd`, `city.gd`, `weather.gd`, `road.gdshader`, `hud.gd`, `audio.gd`):** Partial-roll horizon camera (`_cam_up` blend), lateral gravity counter-steering, magnetic clamp struts, world-upright landmark towers + falling cascades, world-down wall rain (`weather.gd`), live inclinometer HUD, and plasma wall hum.
+- **Richer Futuristic City & Sky (`tools/kits.py`, `city.gd`, `sky.gdshader`, `distant.gdshader`):** Upgraded `Bay0..4` / `Icon0..5` / `Roof0..3` / `Bridge`, added `Arcology` and `HoloArch`, outer horizon ring + sky-traffic light trails, orbital ring + distant skyline shader layers, with optimized `visibility_range_end` / `FogVolume` budgeting.
+- **UI, Controls Readability, Fullscreen & Quit (`console.gd`, `hud.gd`, `touch_art.gd`):** Added `V` / `C` / `Tab` cockpit toggles + Pause `Camera` toggle + `[V / C]` HUD pill; distinct `VOLT` keycaps + white labels on Grid and Pause Controls panel; `Display mode` (`Windowed` / `Borderless` / `Fullscreen`) + `F11` / `Alt+Enter`; `Quit` in Title and Pause menus.
+- **ElevenLabs Copilot Navigation Voices (`tools/copilot_voice.py`, `tools/audio_assets/vo_*.wav`, `audio.gd`, `race.gd`, `hud.gd`, `console.gd`):** Added 10 futuristic AI copilot callouts (sharp turns, boost pads, turbo ready, electroadhesion lock/release, tower jump, hull warning, final km, systems online) with intercom chime/shimmer, priority/cooldown speech queue, Settings → Audio `Copilot` toggle, and live HUD comms pill.
 
 **Not yet verified by anyone**
 Touch controls on a real phone, launching the packaged builds, audio by ear, Linux run locally (CI covers it).

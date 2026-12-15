@@ -65,7 +65,7 @@ func load_models():
 				mesh.surface_set_material(i,mats.dark_lod)
 				continue
 			if slot=="glass":
-				mesh.surface_set_material(i,distant if item.name.ends_with("L2") else (mats.glass_lod if is_lod else mats.glass))
+				mesh.surface_set_material(i,distant if (item.name.ends_with("L2") or item.name=="Arcology") else (mats.glass_lod if is_lod else mats.glass))
 			elif slot=="leaf":
 				mesh.surface_set_material(i,mats.leaf_lod if item.name in ["Bay3L0","Bay3L1"] else mats.leaf)
 			elif is_lod and slot in ["alloy","dark","stone","carbon"]:
@@ -214,8 +214,17 @@ func flush_batches():
 			node.layers=2
 			node.visibility_range_end=1500
 		if key.begins_with("Sky"):
-			node.visibility_range_end=1320
+			node.visibility_range_end=1400
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		if key=="Arcology":
+			node.visibility_range_end=1650
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		if key=="HoloArch":
+			node.visibility_range_end=420
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		if key in ["Transfer","Barrier","Roof0","Roof1","Roof2","Roof3","Lobby","Garden"]:
 			node.visibility_range_end=385
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -348,7 +357,24 @@ func district():
 					batch("Bridge",span.scaled_local(Vector3(a.distance_to(b)/24.,1,1)))
 					beam("amber",a+Vector3.UP*2,b+Vector3.UP*2,10.2,.35)
 				prev=Vector3(p.x,h,p.z)
-		if (i+160)%312==0: flush_batches()
+		if (i+160)%312==0:
+			for side in [-1,1]:
+				var far_p=t.origin+right*side*rng.randf_range(680,1260)+t.basis.z*rng.randf_range(-120,120)
+				if vacant(far_p,48):
+					reserve(far_p,48)
+					var arc_h=rng.randf_range(290,580)
+					var arc_w=rng.randf_range(44,76)
+					var arc_base=Vector3(far_p.x,-40,far_p.z)
+					var arc_ang=rng.randf_range(-.4,.4)
+					if (i/312+side)%2==0:
+						batch("Arcology",Transform3D(Basis(Vector3.UP,arc_ang),arc_base).scaled_local(Vector3(arc_w/42.,arc_h/205.,arc_w/42.)),Color(arc_w,arc_h,rng.randf(),.35))
+					else:
+						tower_id+=1
+						batch("Sky"+str(tower_id%6),Transform3D(Basis(Vector3.UP,arc_ang),arc_base).scaled_local(Vector3(arc_w/40.,arc_h/200.,arc_w/40.)),Color(arc_w,arc_h,rng.randf(),.55))
+					# Distant elevated sky-traffic light trails
+					var sky_y=t.origin.y+rng.randf_range(45,190)
+					box("ice" if side>0 else "pink",Transform3D(Basis(Vector3.UP,arc_ang),Vector3(far_p.x,sky_y,far_p.z)),Vector3(0,0,0),Vector3(240,.55,.85))
+			flush_batches()
 	flush_batches()
 
 var glass_deck
@@ -385,6 +411,8 @@ func road():
 				if s%210>18 and s%210<142: batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0))
 		if s%144==0 and not protected_span(s) and not (s>9000 and s<9400):
 			gantry(mid,s)
+		elif s%288==72 and s>200 and not protected_span(s) and not (s>8950 and s<9450) and (s<7400 or s>8550):
+			batch("HoloArch",mid)
 		if s%400==0: flush_batches()
 	st.generate_tangents()
 	var n=MeshInstance3D.new()
@@ -978,6 +1006,15 @@ func specials():
 		for y in range(-147,168,42):
 			batch("Mirror",t.translated_local(Vector3(0,y,j)).rotated_local(Vector3.UP,PI/2))
 	flush_batches()
+	for j in range(7540,8420,18):
+		var wt=track.frame(j)
+		var wt_ad=smoothstep(7500.,7770.,float(j))*(1.-smoothstep(8180.,8450.,float(j)))
+		for d in [-1,1]:
+			box("dark",wt,Vector3(d*12.2,1.1,0),Vector3(1.1,2.6,1.6))
+			box("ice" if d>0 else "pink",wt,Vector3(d*11.6,1.6,0),Vector3(.26,1.8,4.2*wt_ad+.8))
+			if j%36==0 and wt_ad>.4:
+				# Structural magnetic clamp strut arching cleanly over the outer shoulder
+				box("alloy",wt,Vector3(d*12.5,3.2,0),Vector3(1.6,1.2,.8))
 	for j in range(7770,8180,10):
 		var a=track.frame(j)
 		var block=a.translated_local(Vector3(-420,-34,0)).rotated_local(Vector3.BACK,-PI/2)
@@ -987,6 +1024,21 @@ func specials():
 		for d in [-1,1]:
 			box("amber",a,Vector3(15*d,-.51,0),Vector3(.4,.36,11))
 			box("alloy",a,Vector3(d*74,-1.9,0),Vector3(118,1,1))
+		if j%80==10:
+			# World-upright landmark tower + horizontal floor bands & vertical waterfall for visceral 90-deg orientation
+			var drop_pt=a*Vector3(-56,28,0)
+			var up_rot=Transform3D(Basis.IDENTITY,drop_pt)
+			box("dark",up_rot,Vector3(0,-90,0),Vector3(24,220,24))
+			for fl in range(-4,4):
+				box("ice" if fl%2==0 else "amber",up_rot,Vector3(0,fl*22-30,12.2),Vector3(24.4,1.2,.6))
+			# World-vertical waterfall pouring down past the lower edge of the wall
+			var wf_pos=a*Vector3(-22,12,0)
+			var wf_t=Transform3D(Basis.looking_at((-a.basis.z*Vector3(1,0,1)).normalized()),wf_pos)
+			box("spill",wf_t,Vector3(0,-24,0),Vector3(.28,48,11))
+			for k in 10:
+				batch("cascade",wf_t.translated_local(Vector3(0,0,k*1.0-4.5)).scaled_local(Vector3(.22,6+k%4,.22)),Color(.10,.72,1.45,k*1.1))
+			if j%160==10:
+				mist(wf_t.translated_local(Vector3(0,-26,0)),Vector3(12,18,16),.06)
 	flush_batches()
 	for s in [11200,11400]:
 		var a=track.frame(s)

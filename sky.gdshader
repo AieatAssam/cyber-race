@@ -32,5 +32,25 @@ void sky(){
  base*=.57+.43*edge;
  base+=vec3(1.12,.49,.22)*edge*(.32+.84*a)+vec3(.095,.12,.24)*(1.-a);
  col=mix(col,base,smoothstep(.46,.74,f)*smoothstep(.02,.14,y)*.82);
+ // High-altitude orbital megastructure ring arc + beacon nodes
+ float ring_p=dot(normalize(d),normalize(vec3(.28,.91,.30)));
+ float ring_band=(1.-smoothstep(.0022,.0075,abs(ring_p-.145)))*smoothstep(.03,.16,y);
+ float ring_beacons=smoothstep(.92,.98,sin(atan(d.x,d.z)*140.))*(1.-smoothstep(.0015,.005,abs(ring_p-.145)))*smoothstep(.05,.18,y);
+ col+=mix(vec3(.14,.32,.52),vec3(1.2,.68,.42),a)*ring_band*.52+vec3(.25,.95,1.4)*ring_beacons*.65;
+ // Layered procedural distant megacity skyline & vertical holo uplink shafts along horizon
+ if (y > -0.02 && y < 0.14) {
+  float az=atan(d.x,-d.z);
+  float city_u=az*24.;
+  float b_h1=(.028+.052*hash(vec2(floor(city_u),1.)))*step(.22,hash(vec2(floor(city_u),2.)));
+  float b_h2=(.018+.036*hash(vec2(floor(az*54.+3.7),5.)))*step(.18,hash(vec2(floor(az*54.+3.7),6.)));
+  float h_mask1=1.-smoothstep(b_h1-.002,b_h1+.002,y);
+  float h_mask2=1.-smoothstep(b_h2-.002,b_h2+.002,y);
+  float sky_beam=smoothstep(.975,.998,hash(vec2(floor(city_u),9.)))*exp(-y*11.)*smoothstep(.0,.02,y);
+  col+=vec3(.06,.34,.58)*sky_beam*(.55+.45*sin(TIME*1.3+floor(city_u)));
+  float win=step(.55,fract(y*420.))*step(.48,hash(vec2(floor(az*220.),floor(y*420.))));
+  vec3 sil_col=mix(vec3(.018,.032,.068),vec3(.042,.058,.095),daybreak)+vec3(.18,.68,.95)*win*.22+vec3(.95,.38,.18)*win*step(.7,hash(vec2(floor(city_u),3.)))*.18;
+  col=mix(col,sil_col*.82,h_mask1*.75*(1.-smoothstep(.0,.09,y)));
+  col=mix(col,sil_col*1.08,h_mask2*.88*(1.-smoothstep(.0,.06,y)));
+ }
  COLOR=mix(vec3(.064,.13,.31),vec3(1.),daybreak)*(col+vec3(1.,.57,.27)*(pow(a,28.)*.68+pow(a,480.)*3.+smoothstep(.99987,.99991,a)*5.));
 }

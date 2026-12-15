@@ -202,8 +202,8 @@ class HoloCanvas extends Control:
 
 		# 3-Segment Boost Charge Bar
 		var b_ratio := clampf(race.boost / maxf(1.0, float(race.segments)), 0.0, 1.0)
-		var b_col := ICE if race.boosting else VOLT
-		var b_mode := "OVERBOOST" if race.boosting else ("SLINGSHOT" if race.sling > 0.0 else "BOOST CORE")
+		var b_col := ICE if race.boosting else (VOLT if race.boost_ready else SOFT)
+		var b_mode := "OVERBOOST" if race.boosting else ("SLINGSHOT" if race.sling > 0.0 else ("BOOST READY" if race.boost_ready else "CHARGING"))
 		if race.boost_chain > 1:
 			b_mode += "  ×%d" % race.boost_chain
 		_txt(b_mode, Vector2(r.position.x + 32, 236), 15, b_col, HORIZONTAL_ALIGNMENT_LEFT, true)
@@ -219,6 +219,8 @@ class HoloCanvas extends Control:
 			var fill := clampf(b3 - float(i), 0.0, 1.0)
 			if fill > 0.0:
 				_slash(sx, 246, (seg_w - 7.0) * fill, 12, b_col)
+		var min_bx: float = bar_x + seg_w * race.BOOST_MIN
+		draw_line(Vector2(min_bx, 244), Vector2(min_bx, 260), Color(WHITE, 0.85), 2.0)
 
 		# Live Drift Tier Charge Arc
 		var d_col: Color = TURBO[race.drift_tier]
@@ -246,16 +248,15 @@ class HoloCanvas extends Control:
 		var accel_g: float = telemetry.get(&"accel_g", 0.0)
 		var lat_g: float = telemetry.get(&"lat_g", 0.0)
 
-		var status_txt := "NOMINAL"
+		var status_txt: String = race.aero_mode
 		var status_col := MINT
 		if airbrake > 0.25:
-			status_txt = "AIRBRAKE"
 			status_col = RED
-		elif race.boosting:
-			status_txt = "OVERBOOST"
+		elif race.boosting or race.wall_adhesion > 0.25:
 			status_col = ICE
+		elif race.drafting:
+			status_col = VOLT
 		elif venting > 0.25 or thermal > 0.72:
-			status_txt = "THERMAL VENT"
 			status_col = AMBER
 
 		_frame(inner, status_col if airbrake > 0.25 else ICE)
@@ -325,9 +326,10 @@ class HoloCanvas extends Control:
 		_txt("TAIL EXT", Vector2(r.position.x + 24, 290), 12, SOFT)
 		_txt("%03d%%" % roundi(tail_ext * 100.0), Vector2(r.position.x + 24, 310), 17, VOLT if tail_ext > 0.35 else WHITE, HORIZONTAL_ALIGNMENT_LEFT, true)
 
-		_txt("THERMAL", Vector2(r.position.x + 24, 334), 12, SOFT)
+		_txt("HULL", Vector2(r.position.x + 24, 334), 12, SOFT)
+		var h_col := MINT if race.health >= 0.70 else (AMBER if race.health >= 0.35 else RED)
 		_slash(r.position.x + 24, 342, 88, 7, Color(ICE, 0.16))
-		_slash(r.position.x + 24, 342, 88 * clampf(thermal, 0.05, 1.0), 7, th_col)
+		_slash(r.position.x + 24, 342, 88 * clampf(race.health, 0.0, 1.0), 7, h_col)
 
 		# 2D G-Force dot reticle
 		var gc := Vector2(r.end.x - 66.0, 292.0)
@@ -396,8 +398,8 @@ class HoloCanvas extends Control:
 		if race.distance >= race.track.GAP_START and race.distance < race.track.GAP_END:
 			callout = "AIRBORNE  //  %.2f S" % race.airtime
 			c_col = ICE
-		elif race.distance >= race.track.WALL_START and race.distance < race.track.WALL_END:
-			callout = "ELECTRO-ADHESION"
+		elif race.wall_adhesion > 0.05:
+			callout = "WALL // %02d° MAG-LOCK" % roundi(race.wall_angle_deg)
 			c_col = ICE
 		elif race.braking:
 			callout = "AIRBRAKE  //  ACTIVE"
@@ -607,6 +609,8 @@ func _process(dt: float) -> void:
 				led_mats[i].albedo_color = Color(2.2, 0.25, 0.22) * flash
 			elif race.boosting:
 				led_mats[i].albedo_color = Color(0.32, 1.65, 2.1) * (0.7 + 0.3 * sin(race.elapsed * 26.0 - i * 0.6))
+			elif race.boost_ready and (i == 0 or i == 6):
+				led_mats[i].albedo_color = Color(0.28, 1.60, 1.95) * (0.65 + 0.35 * sin(race.elapsed * 9.0))
 			elif i < active_pips:
 				if i < 3:
 					led_mats[i].albedo_color = Color(0.28, 1.35, 1.6)

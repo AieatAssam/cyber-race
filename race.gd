@@ -16,6 +16,8 @@ const AI_COUNT := 5
 const START_LANES = [-6.6,3.3,-3.3,6.6,0.]
 const ROAD_HALF_WIDTH := 11.0
 const CAR_SCRIPT := "res://car.gd"
+const BOOST_MIN := 0.25
+const RIVAL_MODELS = ["Sprint", "Endurance", "Spectre", "Helios", "Sprint"]
 const PAINTS: Array[Color] = [
 	Color("#ff5364"), Color("#35d6ff"), Color("#ffd34e"),
 	Color("#ba77ff"), Color("#ff8b39")
@@ -25,7 +27,10 @@ var _player_s: float = 0.0
 var _lateral: float = 0.0
 var _lateral_velocity: float = 0.0
 var _steer: float = 0.0
+var _yaw: float = 0.0
+var _slip_angle: float = 0.0
 var _drifting: bool = false
+var _cam_up: Vector3 = Vector3.UP
 var _ai_s: Array[float] = []
 var _ai_v: Array[float] = []
 var _ai_lane: Array[float] = []
@@ -34,6 +39,11 @@ var _ai_phase: Array[float] = []
 var _chase_camera: Camera3D
 var sound
 var boosting := false
+var _manual_boosting := false
+var boost_ready := false
+var boost_just_ready := 0.0
+var _prev_boost_ready := false
+var _prev_boost_segs := 0
 var braking := false
 var impact := 0.
 var hop_height := 0.
@@ -45,6 +55,22 @@ var boost_chain := 1
 var segments := 1
 var drafting := false
 var draft_time := 0.
+var aero_downforce := 0.0
+var aero_mode := "NOMINAL"
+var wall_adhesion := 0.0
+var wall_angle_deg := 0.0
+var health := 1.0
+var damage_zones := Vector4.ZERO
+var damage_flash := 0.0
+var wreck_timer := 0.0
+var damage_hint := ""
+var _vo_online_done := false
+var _vo_wall_in_done := false
+var _vo_wall_out_done := false
+var _vo_jump_done := false
+var _vo_final_done := false
+var _vo_last_strip_idx := -1
+var _vo_hull_warned := false
 var sling := 0.
 var turbo := 0.
 var chain_used := 0.
@@ -125,8 +151,9 @@ func _unhandled_input(event):
 		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
 			retry = true
 			_reset_race()
-		elif event.keycode == KEY_C:
+		elif event.keycode in [KEY_C, KEY_V, KEY_TAB]:
 			bonnet = not bonnet
+			get_viewport().set_input_as_handled()
 		elif finished:
 			_shop(event.keycode)
 		elif event.keycode == KEY_ESCAPE:
@@ -159,6 +186,10 @@ func _physics_process(dt):
 	elapsed += dt
 	if elapsed > 1.5: launch_hint = ""
 	impact = maxf(0.,impact-dt)
+	damage_flash = maxf(0.,damage_flash-dt)
+	wreck_timer = maxf(0.,wreck_timer-dt)
+	if wreck_timer <= 0. and damage_hint != "": damage_hint = ""
+	boost_just_ready = maxf(0.,boost_just_ready-dt)
 	kick = maxf(0.,kick-dt)
 	stall = maxf(0.,stall-dt)
 	turbo = maxf(0.,turbo-dt)
@@ -241,6 +272,7 @@ func _make_cars() -> void:
 	for i in AI_COUNT:
 		var rival: Node3D = car_scene.new() as Node3D
 		rival.name = "Rival_%02d" % (i + 1)
+		rival.set("model_name", RIVAL_MODELS[i])
 		rival.set("paint", PAINTS[i])
 		add_child(rival)
 		opponents.append(rival)
@@ -268,11 +300,35 @@ func _reset_race() -> void:
 	_lateral = 0.0
 	_lateral_velocity = 0.0
 	_steer = 0.0
+	_yaw = 0.0
+	_slip_angle = 0.0
+	_cam_up = track.frame(0.0).basis.y
 	speed = 0.0
 	boosting=false
+	_manual_boosting = false
+	boost_ready = true
+	boost_just_ready = 0.0
+	_prev_boost_ready = true
+	_prev_boost_segs = 1
 	player.aero=0.0
 	distance = 0.0
 	boost = 1.0
+	aero_downforce = 0.0
+	aero_mode = "NOMINAL"
+	wall_adhesion = 0.0
+	wall_angle_deg = 0.0
+	health = 1.0
+	damage_zones = Vector4.ZERO
+	damage_flash = 0.0
+	wreck_timer = 0.0
+	damage_hint = ""
+	_vo_online_done = false
+	_vo_wall_in_done = false
+	_vo_wall_out_done = false
+	_vo_jump_done = false
+	_vo_final_done = false
+	_vo_last_strip_idx = -1
+	_vo_hull_warned = false
 	place = AI_COUNT + 1
 	elapsed = 0.0
 	countdown = 1.35 if retry else 3.
@@ -346,28 +402,63 @@ func _set_paused(value: bool) -> void:
 
 
 func _drive_player(delta: float) -> void:
+	var body := active_body_data()
+	var road_now: Transform3D = track.frame(distance)
+	var road_next: Transform3D = track.frame(distance + 8.0)
+	var bend: float = road_now.basis.z.signed_angle_to(road_next.basis.z, Vector3.UP) / 8.0
+	var road_ahead: Transform3D = track.frame(distance + 20.0)
+	var bend_ahead: float = road_next.basis.z.signed_angle_to(road_ahead.basis.z, Vector3.UP) / 12.0
+	var wall_t := smoothstep(track.WALL_START, 7770.0, distance) * (1.0 - smoothstep(8180.0, track.WALL_END, distance))
+	wall_adhesion = wall_t
+	wall_angle_deg = rad_to_deg(acos(clampf(road_now.basis.y.y, -1.0, 1.0)))
+	var grav_lat: float = Vector3.DOWN.dot(road_now.basis.x)
+
+	var v_ratio := clampf(speed / 155.0, 0.0, 1.4)
+	var health_aero := 1.0 - 0.16 * (1.0 - health)
+	var raw_downforce := clampf(v_ratio * v_ratio, 0.0, 1.5) * float(body.aero_mult) * health_aero * (0.76 if boosting else (1.36 if braking else 1.0))
+	aero_downforce = lerpf(aero_downforce, raw_downforce, 1.0 - exp(-delta * 10.0))
+	var turn_authority := (1.32 + 0.62 * aero_downforce) * (1.32 if _drifting else 1.0) * clampf(speed / 16.0, 0.0, 1.0)
+
 	var steer_input := 0.0
 	var throttle := 0.0
 	braking = false
 	var boost_input := false
 	var drift_input := false
 	if _demo:
-		steer_input = clampf((sin(elapsed*.9)*3.0-_lateral)*.45,-1.,1.)
+		var bend_eff := lerpf(bend, bend_ahead, 0.22)
+		var desired_lat := -grav_lat * wall_t * 0.40
+		for s_strip in track.STRIPS:
+			if distance > s_strip - 120.0 and distance < s_strip + 34.0:
+				desired_lat = 0.0
+				break
+		if not trial:
+			for i in AI_COUNT:
+				var ds_ai := _ai_s[i] - distance
+				if ds_ai > -6.0 and ds_ai < 22.0:
+					var dl := _lateral - _ai_lane[i]
+					if absf(dl) < 4.2:
+						var push_dir := signf(dl) if absf(dl) > 0.12 else (-signf(_ai_lane[i]) if absf(_ai_lane[i]) > 0.2 else 1.0)
+						desired_lat += push_dir * (4.2 - absf(dl)) * 0.95
+		desired_lat = clampf(desired_lat, -6.2, 6.2)
+		var target_yaw := clampf((desired_lat - _lateral) * 0.045 - _lateral_velocity * 0.018, -0.22, 0.22)
+		var ff_steer := -(bend_eff * speed + grav_lat * wall_t * 0.16) / maxf(0.55, turn_authority)
+		var yaw_gain := minf(5.8, 0.42 / maxf(delta, 0.016))
+		steer_input = clampf(ff_steer + (target_yaw - _yaw) * yaw_gain, -1.0, 1.0)
 		throttle = 1.0
-		boost_input = boost > 0.2 and fposmod(elapsed, 9.0) < 3.2
-		drift_input = fposmod(elapsed, 7.0) > 4.4 and fposmod(elapsed, 7.0) < 6.3
+		boost_input = (boost >= (0.28 if not _manual_boosting else 0.02)) and absf(_lateral) < 8.0
+		drift_input = absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
 	else:
 		steer_input = controls.steer()
-		if controls.options.get("Steering assist",0): steer_input=clampf(steer_input-_lateral*.085,-1.,1.)
+		if controls.options.get("Steering assist",0):
+			steer_input = clampf(steer_input - (_lateral * 0.032 + _yaw * 0.45), -1.0, 1.0)
 		throttle = controls.gas()
-		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral)>6. and speed>90.)
+		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral) > 7.4 and speed > 110.0)
 		boost_input = controls.held("Boost")
 		drift_input = controls.held("Drift")
 
-	_steer = move_toward(_steer, steer_input, delta * 4.0)
+	_steer = move_toward(_steer, steer_input, delta * 8.5)
 	var flying: bool = distance >= track.GAP_START and distance < track.GAP_END
 	_drifting = not flying and drift_input and absf(_steer) > 0.12 and speed > 12.0
-	var bend: float = track.frame(distance).basis.z.signed_angle_to(track.frame(distance+8).basis.z,Vector3.UP)/8.
 	if _drifting:
 		if drift_charge == 0.: _skill("Drift")
 		drift_charge += delta * (1.3 if bend*_steer < 0. else 1.)
@@ -391,11 +482,15 @@ func _drive_player(delta: float) -> void:
 		if s != last_strip and distance >= s and distance < s+34 and absf(_lateral) < 2.3 and hop_height < .2:
 			last_strip = s
 			_gain(.35)
+			health = minf(1.0, health + 0.04)
+			damage_zones = damage_zones.lerp(Vector4.ZERO, 0.08)
 			turbo = maxf(turbo,.65)
 			_skill("Induction")
-	var manual = not flying and boost_input and throttle > .05 and boost > .001 and stall <= 0.
+	var can_ignite := boost >= BOOST_MIN or (_manual_boosting and boost > 0.001)
+	var manual := not flying and boost_input and throttle > .05 and can_ignite and stall <= 0.
+	_manual_boosting = manual
 	if manual:
-		var drain = minf(boost,delta*.33)
+		var drain = minf(boost, delta * (0.33 / float(body.boost_mult)))
 		boost -= drain
 		chain_used += drain
 		if chain_used >= .999:
@@ -408,26 +503,95 @@ func _drive_player(delta: float) -> void:
 		chain_risk = 0.
 		boost_chain = 1
 		boost = minf(segments,boost+delta*.009)
+	boost_ready = boost >= BOOST_MIN
+	var cur_segs := floori(boost)
+	if (boost_ready and not _prev_boost_ready) or (cur_segs > _prev_boost_segs and boost_ready):
+		boost_just_ready = 1.1
+		if sound and not calibrating:
+			sound.cue("tier", 1)
+			if not _demo and elapsed > 1.2:
+				sound.speak("vo_boost_ready", "TURBO RECHARGED", 2, 8.5)
+	_prev_boost_ready = boost_ready
+	_prev_boost_segs = cur_segs
+
+	if not calibrating and not _demo and sound != null:
+		if not _vo_online_done and elapsed >= 0.45:
+			_vo_online_done = true
+			sound.speak("vo_online", "SYSTEMS ONLINE  //  COPILOT ACTIVE", 1, 30.0)
+		if not _vo_wall_in_done and distance >= track.WALL_START - 35.0:
+			_vo_wall_in_done = true
+			sound.speak("vo_wall_engage", "ELECTROADHESION ENGAGED  //  VERTICAL WALL", 3, 20.0)
+		elif not _vo_wall_out_done and distance >= track.WALL_END - 20.0:
+			_vo_wall_out_done = true
+			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
+		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
+			_vo_jump_done = true
+			sound.speak("vo_jump", "TOWER GAP AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
+		elif not _vo_final_done and distance >= 12000.0:
+			_vo_final_done = true
+			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
+		elif health < 0.35 and not _vo_hull_warned:
+			_vo_hull_warned = true
+			sound.speak("vo_hull_warn", "WARNING  //  HULL INTEGRITY CRITICAL", 3, 14.0)
+		elif health >= 0.50:
+			_vo_hull_warned = false
+		for s_idx in track.STRIPS.size():
+			var s_strip: float = track.STRIPS[s_idx]
+			if s_idx > _vo_last_strip_idx and distance >= s_strip - 175.0 and distance < s_strip - 25.0:
+				_vo_last_strip_idx = s_idx
+				sound.speak("vo_boost_pad", "BOOST PAD AHEAD", 1, 11.0)
+				break
+		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
+			var f_look1: Transform3D = track.frame(minf(track.length_m, distance + 150.0))
+			var f_look2: Transform3D = track.frame(minf(track.length_m, distance + 185.0))
+			var ahead_bend: float = f_look1.basis.z.signed_angle_to(f_look2.basis.z, Vector3.UP) / 35.0
+			if absf(ahead_bend) > 0.0046:
+				if ahead_bend > 0.0:
+					sound.speak("vo_turn_left", "SHARP LEFT AHEAD", 1, 7.5)
+				else:
+					sound.speak("vo_turn_right", "SHARP RIGHT AHEAD", 1, 7.5)
+
 	var was = boosting
 	boosting = manual or turbo > 0. or sling > 0.
 	if boosting and not was:
 		kick = .1
 		_rumble(.55,.14)
-	var limit = 155.*(1.15 if manual or turbo > 0. else (1.1 if sling > 0. else 1.))
+
+	if wall_t > 0.25: aero_mode = "WALL CLAMP"
+	elif braking: aero_mode = "AIRBRAKE"
+	elif boosting: aero_mode = "DRS LOW-DRAG"
+	elif drafting: aero_mode = "SLIPSTREAM"
+	elif aero_downforce > 0.72: aero_mode = "HIGH DOWNFORCE"
+	else: aero_mode = "NOMINAL"
+
+	var health_speed := 1.0 - 0.08 * clampf((0.7 - health) / 0.7, 0.0, 1.0)
+	var boost_lim := 1.15 * float(body.boost_mult) if (manual or turbo > 0.) else (1.10 if sling > 0. else (1.06 if drafting else 1.0))
+	var limit := 155.0 * float(body.speed_mult) * health_speed * boost_lim
 	if stall > 0.: throttle = 0.
 	if flying:
 		braking = false
 	elif braking:
-		speed = maxf(0.,speed-48.*delta)
+		var aero_brake := 44.0 + 34.0 * pow(speed / 155.0, 2.0) * float(body.aero_mult)
+		speed = maxf(0., speed - aero_brake * delta)
 	elif throttle > .05 or turbo > 0. or sling > 0.:
-		# Tyre traction caps low-speed acceleration, then power / (mass * velocity).
-		var power = 4500000. if boosting else 3200000.
-		var acceleration = minf(33. if boosting else 28.,power/(950.*maxf(1.,speed)))
-		speed = move_toward(speed,limit,acceleration*delta*maxf(throttle,1. if boosting else 0.))
+		# Tyre traction caps low-speed acceleration, then power / (mass * velocity), plus drafting drag reduction.
+		var base_power := 4550000.0 if boosting else (3550000.0 if drafting else 3200000.0)
+		var power := base_power * float(body.accel_mult)
+		var acceleration := minf(34.0 if boosting else 28.5, power / (950.0 * maxf(1.0, speed))) * float(body.accel_mult)
+		if drafting: acceleration += 5.5
+		speed = move_toward(speed, limit, acceleration * delta * maxf(throttle, 1.0 if boosting else 0.0))
 	else:
-		speed = maxf(0.,speed-(4.+speed*.055)*delta)
-	player.aero = clampf((speed-75.)/85.+float(braking),0.,1.)
-	_player_s += speed*delta
+		var aero_drag := (4.0 + speed * 0.055 * (1.0 + 0.28 * aero_downforce)) * (0.72 if drafting else 1.0)
+		speed = maxf(0.0, speed - aero_drag * delta)
+	player.aero = clampf((speed - 75.0) / 85.0 + float(braking), 0.0, 1.0)
+
+	# True road-relative heading & centrifugal slip physics (no automatic road following)
+	if not flying:
+		_yaw = clampf(_yaw + (_steer * turn_authority + bend * speed + grav_lat * wall_t * 0.16) * delta, -0.82, 0.82)
+	else:
+		_yaw = move_toward(_yaw, 0.0, delta * 0.6)
+	var forward_s := maxf(0.0, speed * cos(_yaw * 0.85))
+	_player_s += forward_s * delta
 	var previous := distance
 	distance = _player_s
 	# A magnetic launch keeps even a coasting car clear of the far rim. The
@@ -436,7 +600,7 @@ func _drive_player(delta: float) -> void:
 		speed = maxf(speed,135.)
 		_skill("Air")
 	if distance >= track.GAP_START and previous < track.GAP_END:
-		var dt_air := (minf(distance,track.GAP_END)-maxf(previous,track.GAP_START))/speed
+		var dt_air := (minf(distance,track.GAP_END)-maxf(previous,track.GAP_START))/maxf(1.,forward_s)
 		airtime += dt_air
 		_gain(dt_air*.1)
 		if distance >= track.GAP_END:
@@ -446,20 +610,57 @@ func _drive_player(delta: float) -> void:
 			landing_timer = 2.
 			kick = .15
 			_rumble(.82,.18)
-	var lateral_target = _steer*minf(speed*.43,16. if _drifting else 13.)
-	lateral_target += bend*speed*speed*(.038 if _drifting else .018)
-	_lateral_velocity = lerpf(_lateral_velocity,lateral_target*.25 if flying else lateral_target,1.-exp(-delta*(4.8 if _drifting else 10.)))
-	_lateral += _lateral_velocity*delta
-	if absf(_lateral) >= 9.75:
-		_lateral = signf(_lateral)*9.68
-		_lateral_velocity *= -.32
-		if impact <= 0. and not flying:
-			speed *= .84
-			barriers += 1
-			_crash()
+
+	var grip_limit := (105.0 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
+	var lat_accel_req := bend * speed * speed
+	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
+	var lateral_target := speed * sin(_yaw) + understeer_push
+	var lat_resp := 3.8 if _drifting else (7.5 + 4.5 * clampf(aero_downforce, 0.0, 1.2))
+	_lateral_velocity = lerpf(_lateral_velocity, lateral_target * 0.25 if flying else lateral_target, 1.0 - exp(-delta * lat_resp))
+	if not flying and wall_t > 0.01:
+		# Real sideways gravity pull on the 90-degree electroadhesion wall
+		var grav_pull := grav_lat * wall_t * (10.5 - 3.5 * clampf(speed / 160.0, 0.0, 1.0))
+		_lateral_velocity += grav_pull * delta
+	_lateral += _lateral_velocity * delta
+	_slip_angle = clampf(_yaw - atan2(_lateral_velocity, maxf(12.0, forward_s)), -0.45, 0.45)
+
+	if absf(_lateral) >= 9.68:
+		var wall_sign := signf(_lateral)
+		var impact_lat := absf(_lateral_velocity)
+		_lateral = wall_sign * 9.60
+		_lateral_velocity *= -0.35
+		_yaw = -wall_sign * maxf(0.05, absf(_yaw) * 0.28)
+		if not flying:
+			speed *= 1.0 - 0.14 * delta
+			if impact <= 0.0:
+				var severity := clampf(impact_lat / 14.0, 0.35, 1.30)
+				speed *= lerpf(0.90, 0.72, clampf(severity, 0.0, 1.0))
+				barriers += 1
+				_apply_damage(severity * 0.16, -1 if wall_sign < 0.0 else 1, 0.35)
+				_crash()
 	elif not flying and absf(_lateral)>8.25 and near_cooldown <= 0. and speed > 20.:
 		_near()
 		_rumble(.19,.12)
+
+func _apply_damage(raw_amount: float, side: int, front_bias: float = 0.0) -> void:
+	var body := active_body_data()
+	var dmg := raw_amount / maxf(0.5, float(body.armor_mult))
+	health = maxf(0.0, health - dmg)
+	damage_flash = 0.45
+	if side < 0:
+		damage_zones.x = minf(1.0, damage_zones.x + dmg * 2.6)
+	elif side > 0:
+		damage_zones.y = minf(1.0, damage_zones.y + dmg * 2.6)
+	if front_bias >= 0.0:
+		damage_zones.z = minf(1.0, damage_zones.z + dmg * (1.2 + front_bias))
+	else:
+		damage_zones.w = minf(1.0, damage_zones.w + dmg * (1.2 - front_bias))
+	if health <= 0.0:
+		wreck_timer = 1.4
+		speed *= 0.48
+		health = 0.55
+		damage_zones *= 0.65
+		damage_hint = "HULL CRITICAL  /  RECONSTRUCTING"
 
 func _gain(amount):
 	chain_risk += minf(segments-boost,amount)
@@ -531,10 +732,10 @@ func _drive_ai(dt):
 				lane = minf(lane,_ai_lane[j]-2.54)
 		lane = clampf(lane,-7.12,7.12)
 		_ai_lane[i] = move_toward(_ai_lane[i],lane,dt*(5. if i == nemesis_index else 2.)*(1.+correction))
-		var top = 157.5+(level-1)*2.2 + sin(phase)*3.
-		var torque = 29.+(level-1)*.55
+		var top = 158.0+(level-1)*2.6 + sin(phase)*3.
+		var torque = 29.0+(level-1)*.60
 		# Gap control affects traction and drag equilibrium, never teleports cars.
-		var force = torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.68)),8.))
+		var force = torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.52)),8.))
 		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
 		_ai_s[i] = minf(track.length_m,_ai_s[i]+_ai_v[i]*dt)
 	if nemesis_index >= 0: gap = _ai_s[nemesis_index]-distance
@@ -554,11 +755,15 @@ func _resolve_contacts(dt):
 					nemesis_index = i
 					nemesis = NAMES[i]
 				if impact <= 0.:
+					var rel_v := absf(speed - _ai_v[i])
+					var sev := clampf(0.55 + rel_v / 35.0, 0.55, 1.25)
+					_apply_damage(sev * 0.12, 1 if dl > 0.0 else -1, 0.5 if ds > 0.0 else -0.5)
 					_crash()
-					speed *= .97
+					speed *= .95
 			var direction = -1. if dl >= 0. else 1.
 			_lateral = clampf(_ai_lane[i]+direction*2.4,-9.75,9.75)
 			_lateral_velocity = direction*4.
+			_yaw = lerpf(_yaw, direction * 0.14, 0.45)
 		if ds > 7.:
 			passing[i] = true
 			touched[i] = false
@@ -576,7 +781,7 @@ func _resolve_contacts(dt):
 	else: draft_time = 0.
 
 func _update_transforms():
-	player.global_transform = _car_transform(_player_s,_lateral,-_steer*(.11 if _drifting else .035)).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.053)
+	player.global_transform = _car_transform(_player_s,_lateral,-_yaw-_steer*(.14 if _drifting else .04)).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.058)
 	for i in AI_COUNT:
 		opponents[i].global_transform = _car_transform(_ai_s[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
 
@@ -590,7 +795,14 @@ func _update_camera(dt):
 	var amplitude = (.018*v*v + impact*.48 + kick*.48)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
 	var height: float = track.air_height(_player_s)
+	var wall_t := smoothstep(track.WALL_START, 7770.0, _player_s) * (1.0 - smoothstep(8180.0, track.WALL_END, _player_s))
+	var reduced := float(controls.options.get("Reduced motion", 0))
+	var grav_lat: float = Vector3.DOWN.dot(road.basis.x)
 	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25,6.33+v*.63+zoom*.69)
+	if wall_t > 0.001 and not bonnet and not finished:
+		offset.x += -signf(grav_lat) * 0.95 * wall_t * (1.0 - 0.6 * reduced)
+		offset.y += 0.38 * wall_t
+		offset.z += 1.05 * wall_t
 	offset += Vector3(-5.,6.,8.)*intro
 	var target: Vector3 = track.frame(_player_s+16.) * Vector3(_lateral*.88,1.+height*.77+hop_height*.25,0)
 	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))
@@ -609,9 +821,13 @@ func _update_camera(dt):
 		offset = Vector3(_lateral+sin(photo*2.)*4.5,2.-photo,6.4*cos(photo*2.))
 		target = road * Vector3(_lateral,.63,-(1.-photo)*9.)
 		ghost.visible = false
+	var target_up := road.basis.y
+	if wall_t > 0.001 and not bonnet and not finished and reduced < 0.5:
+		target_up = road.basis.y.lerp(Vector3.UP, 0.42 * wall_t).normalized()
+	_cam_up = _cam_up.lerp(target_up, 1.0 - exp(-dt * 4.5)).normalized() if dt > 0.0 else target_up
 	_chase_camera.global_position = road * (offset+shake)
-	_chase_camera.look_at(target,road.basis.y)
-	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*25.+zoom*12.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+	_chase_camera.look_at(target, _cam_up)
+	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*25.+zoom*12.+wall_t*6.5)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)

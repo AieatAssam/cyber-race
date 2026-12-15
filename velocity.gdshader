@@ -10,6 +10,8 @@ uniform float cab;
 uniform float boost;
 uniform float heat;
 uniform float draft;
+uniform float adhesion = 0.0;
+uniform float airbrake = 0.0;
 #include "res://coverage.gdshaderinc"
 void fragment(){
  vec2 v=SCREEN_UV-vec2(.5,.46);
@@ -68,7 +70,10 @@ void fragment(){
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
  streak*=1.-smoothstep(.16,.48,length(fwidth(p)));
- col+=vec3(.37,.64,.92)*streak*mask*(.004*rain+.22*boost+.08*draft);
+ col+=vec3(.37,.64,.92)*streak*mask*(.004*rain+.26*boost+.14*draft+.16*airbrake+.10*adhesion);
+ if(adhesion>.01){
+  col+=vec3(.12,.52,1.)*adhesion*smoothstep(.36,.68,length(v))*(.10+.05*sin(TIME*14.));
+ }
  col+=grain*.028*(fract(sin(dot(FRAGCOORD.xy+TIME,vec2(12.9898,78.233)))*43758.54)-.5);
  if(flares>.0){
   vec3 hot=max(texture(screen_texture,vec2(.5)-v*.72).rgb-vec3(.79),vec3(0.));

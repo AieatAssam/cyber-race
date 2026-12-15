@@ -24,6 +24,11 @@ class Scan extends "res://city.gd":
 				box("pod",t,Vector3(d*15,2,0),Vector3(5,4,8))
 			box("header",t,Vector3(0,9,0),Vector3(24,6,2))
 			return
+		if key=="HoloArch":
+			for d in [-1,1]:
+				box("arch_leg",t,Vector3(d*14.2,4.5,0),Vector3(2.2,12,2.2))
+			box("arch_top",t,Vector3(0,14.8,0),Vector3(26,2.2,2.2))
+			return
 		if key=="Mast":
 			box("post",t,Vector3(0,4.5,0),Vector3(.54,9,.54))
 			box("lamp",t,Vector3(-2,8.9,0),Vector3(4.4,.6,.4))

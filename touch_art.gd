@@ -27,7 +27,10 @@ func paint(ui,editing):
 		var wave=pad.ripple.get(a,0.)
 		var top=a in ["Pause","Camera"]
 		var tint=Color.WHITE if top else ICE
-		if a=="Boost": tint=ICE if r.boosting else LIME
+		if a=="Boost":
+			if r.boosting: tint=ICE
+			elif r.boost_ready: tint=LIME
+			else: tint=Color("7aa8ba")
 		if a=="Brake": tint=PINK
 		if a=="Drift": tint=ui.hud.TURBO[r.drift_tier]
 		alpha=1. if editing else lerpf((.3+.05*opt.Opacity)*fade,1.,press)
@@ -38,7 +41,7 @@ func paint(ui,editing):
 			# Keep the wheel visible even for touches on an edge or over telemetry.
 			var margin=Vector2.ONE*radius*1.03
 			p=p.clamp(pad.bounds.position+margin+Vector2(0,250),pad.bounds.end-margin)
-		if a=="Boost" and r.boost<=.001 and not r.boosting: alpha*=.38
+		if a=="Boost" and not r.boost_ready and not r.boosting: alpha*=.30
 		var zoom=radius*.01*ui.k*(1.-.08*press*(1-opt["Reduced motion"]))
 		ui.draw_set_transform(p*ui.k,0,Vector2.ONE*zoom)
 		disc(Vector2.ZERO,99,Color("041328a9"))
@@ -60,8 +63,8 @@ func paint(ui,editing):
 					var color=tint if boost else ui.hud.TURBO[j+1]
 					arc(103,start,start+length,Color(color,.22),8)
 					if fill>0: arc(103,start,start+length*fill,color,7)
-					if boost and fill>=1 and not opt["Reduced flash"]:
-						arc(105,start,start+length,Color(tint,.2+.13*sin(Time.get_ticks_msec()*.006)),18)
+					if boost and (fill>=1 or (j==0 and r.boost_ready)) and not opt["Reduced flash"]:
+						arc(105,start,start+length,Color(tint,.24+.16*sin(Time.get_ticks_msec()*.007)),18)
 				if boost:
 					var bolt=PackedVector2Array([Vector2(8,-55),Vector2(-42,8),Vector2(-6,8),Vector2(-17,56),Vector2(43,-13),Vector2(8,-13),Vector2(25,-55)])
 					ui.draw_colored_polygon(bolt,Color(tint,alpha))

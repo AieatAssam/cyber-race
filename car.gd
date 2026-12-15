@@ -3,6 +3,7 @@ extends Node3D
 ## to tint the pearl body for rival cars while preserving the emissive hardware.
 
 @export var paint: Color = Color.WHITE
+@export var model_name: String = ""
 
 # Shared active-aero & chassis telemetry contract (read by cabin.gd).
 var wing_l: float = 0.0
@@ -57,6 +58,11 @@ var hero=false
 var suspension:=0.0
 var _chassis_pitch:=0.0
 
+var _current_model := ""
+var _sill_glow: OmniLight3D
+var _damage_smoke: CPUParticles3D
+var _damage_sparks: CPUParticles3D
+var _wall_sparks: CPUParticles3D
 var _prev_speed:=0.0
 var _prev_pos:=Vector3.ZERO
 var _prev_boosting:=false
@@ -64,11 +70,6 @@ var _vent_timer:=0.0
 var _dyn_init:=false
 
 func _ready() -> void:
-	var model="car" if name=="PlayerCar" else ("Sprint" if str(name).to_int()%2 else "Endurance")
-	var packed: PackedScene = load("res://"+model+".glb")
-	_vehicle = packed.instantiate() as Node3D
-	_vehicle.rotation.y=PI
-	add_child(_vehicle)
 	hero=name=="PlayerCar"
 	_brake_base_tint=Color(2.1,.24,.29) if hero else paint*1.73
 	skin.shader=load("res://paint.gdshader")
@@ -76,8 +77,8 @@ func _ready() -> void:
 	plasma.shader=preload("res://vehicle_light.gdshader")
 	plasma.set_shader_parameter("radius",0.020)
 	_ion_mats[0.020]=plasma
-	_apply_paint(_vehicle)
-	louvres.sort_custom(func(a: Node3D, b: Node3D): return a.name < b.name)
+	var init_model := model_name if not model_name.is_empty() else ("car" if hero else ("Sprint" if str(name).to_int()%2 else "Endurance"))
+	_load_vehicle(init_model)
 	_add_rear_glow()
 	if hero:
 		jet.shader=load("res://jet.gdshader")
@@ -99,19 +100,60 @@ func _ready() -> void:
 			add_child(trail)
 			trails.append(trail)
 			var vortex=Trail3D.new()
-			vortex.position=Vector3(.69*side,.83,2.48)
-			vortex.lifetime=.028
-			vortex.width=.018
+			vortex.position=Vector3(.74*side,.85,2.48)
+			vortex.lifetime=.11
+			vortex.width=.068
 			vortex.color_gradient=Gradient.new()
-			vortex.color_gradient.colors=PackedColorArray([Color(.75,.95,1.0,.42),Color(.75,.95,1.0,0.0)])
+			vortex.color_gradient.colors=PackedColorArray([Color(.75,.95,1.0,.52),Color(.75,.95,1.0,0.0)])
 			add_child(vortex)
 			_vortex_trails.append(vortex)
+			var wash=Trail3D.new()
+			wash.position=Vector3(.96*side,.24,2.65)
+			wash.lifetime=.09
+			wash.width=.048
+			wash.color_gradient=Gradient.new()
+			wash.color_gradient.colors=PackedColorArray([Color(.65,.92,1.0,.38),Color(.65,.92,1.0,0.0)])
+			add_child(wash)
+			_vortex_trails.append(wash)
 			spray(side)
 			_add_vent_jet(Vector3(side*1.11,.45,.86),Vector3(-82.,18.*side,0.),.82,.115)
 			_add_vent_jet(Vector3(side*.20,.96,1.92),Vector3(-66.,6.*side,0.),.68,.095)
 		_add_vent_particles(Vector3(0.,.95,1.88))
 		_add_vent_particles(Vector3(0.,.45,.86))
+		_add_fx_particles()
 	_shadow()
+
+func set_body(glb_name: String) -> void:
+	if glb_name == _current_model and is_instance_valid(_vehicle):
+		return
+	_load_vehicle(glb_name)
+
+func _load_vehicle(glb_name: String) -> void:
+	_current_model = glb_name
+	if is_instance_valid(_vehicle):
+		remove_child(_vehicle)
+		_vehicle.queue_free()
+		_vehicle = null
+	fans.clear()
+	scales.clear()
+	wheels.clear()
+	louvres.clear()
+	_brake_mats.clear()
+	_heat_core_mat = null
+	extension = null
+	wing_l_node = null
+	wing_r_node = null
+	endurance_wing = null
+	dorsal_l = null
+	dorsal_r = null
+	side_pod_l = null
+	side_pod_r = null
+	var packed: PackedScene = load("res://" + glb_name + ".glb")
+	_vehicle = packed.instantiate() as Node3D
+	_vehicle.rotation.y = PI
+	add_child(_vehicle)
+	_apply_paint(_vehicle)
+	louvres.sort_custom(func(a: Node3D, b: Node3D): return a.name < b.name)
 
 func _apply_paint(node: Node) -> void:
 	if node is MeshInstance3D:
@@ -245,6 +287,43 @@ func _add_rear_glow() -> void:
 	sill_glow.light_energy = 0.42
 	sill_glow.omni_range = 1.7
 	add_child(sill_glow)
+	_sill_glow = sill_glow
+
+func _make_glow_puff(pos: Vector3, amount: int, life: float, dir: Vector3, spread: float, v_min: float, v_max: float, q_size: Vector2, additive: bool) -> CPUParticles3D:
+	var puff := CPUParticles3D.new()
+	puff.position = pos
+	puff.amount = amount
+	puff.lifetime = life
+	puff.direction = dir
+	puff.spread = spread
+	puff.initial_velocity_min = v_min
+	puff.initial_velocity_max = v_max
+	puff.gravity = Vector3(0.0, -4.0 if additive else 1.8, 0.0)
+	var qm := QuadMesh.new()
+	qm.size = q_size
+	var mat := StandardMaterial3D.new()
+	var grad := GradientTexture2D.new()
+	grad.fill = GradientTexture2D.FILL_RADIAL
+	grad.fill_from = Vector2(0.5, 0.5)
+	grad.fill_to = Vector2(1.0, 0.5)
+	grad.gradient = Gradient.new()
+	grad.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	mat.albedo_texture = grad
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.material = mat
+	puff.mesh = qm
+	puff.emitting = false
+	add_child(puff)
+	return puff
+
+func _add_fx_particles() -> void:
+	_damage_smoke = _make_glow_puff(Vector3(0.0, 0.84, 1.75), 34, 0.62, Vector3(0.0, 0.45, 1.0), 22.0, 2.5, 6.0, Vector2(0.32, 0.32), false)
+	_damage_sparks = _make_glow_puff(Vector3(0.0, 0.35, 0.4), 38, 0.24, Vector3(0.0, 0.35, 1.0), 42.0, 6.0, 14.0, Vector2(0.09, 0.22), true)
+	_wall_sparks = _make_glow_puff(Vector3(0.0, 0.16, 0.0), 42, 0.20, Vector3(0.0, 0.22, 1.0), 36.0, 5.0, 12.0, Vector2(0.11, 0.24), true)
 
 func _physics_process(delta):
 	var dt := maxf(delta, 0.001)
@@ -301,116 +380,150 @@ func _physics_process(delta):
 
 	airbrake = lerpf(airbrake, 1.0 if hard_decel else 0.0, 1.0 - exp(-dt * 14.0))
 
-	# Split Rear Wing / Airbrake targets (normalized 0..1 corresponding to 0..44 deg pitch).
+	# Split Rear Wing / Airbrake targets (normalized 0..1 corresponding to 0..58 deg pitch).
 	var base_wing_norm := 0.0
 	var base_lift := 0.0
 	if is_boosting:
-		base_wing_norm = -0.045
-		base_lift = 0.020
-	elif v > 0.35:
-		var hi := smoothstep(0.35, 1.0, v)
-		base_wing_norm = 0.136 * hi
-		base_lift = 0.055 * hi
+		base_wing_norm = -0.10
+		base_lift = 0.028
+	elif v > 0.30:
+		var hi := smoothstep(0.30, 1.0, v)
+		base_wing_norm = 0.16 * hi
+		base_lift = 0.075 * hi
 
 	var wl_target := base_wing_norm
 	var wr_target := base_wing_norm
 	var wl_lift_target := base_lift
 	var wr_lift_target := base_lift
-	if absf(steer) > 0.12 and v > 0.18:
-		var turn_amt := clampf((absf(steer) - 0.12) / 0.88, 0.0, 1.0)
-		var corner_norm := lerpf(0.50, 0.77, turn_amt)
+	if absf(steer) > 0.10 and v > 0.16:
+		var turn_amt := clampf((absf(steer) - 0.10) / 0.90, 0.0, 1.0)
+		var corner_norm := lerpf(0.55, 0.85, turn_amt)
 		if steer < 0.0:
 			wl_target = maxf(wl_target, corner_norm)
-			wl_lift_target = maxf(wl_lift_target, 0.080)
-			wr_target = minf(wr_target, 0.09)
-			wr_lift_target = minf(wr_lift_target, 0.030)
+			wl_lift_target = maxf(wl_lift_target, 0.13)
+			wr_target = minf(wr_target, 0.08)
+			wr_lift_target = minf(wr_lift_target, 0.035)
 		else:
 			wr_target = maxf(wr_target, corner_norm)
-			wr_lift_target = maxf(wr_lift_target, 0.080)
-			wl_target = minf(wl_target, 0.09)
-			wl_lift_target = minf(wl_lift_target, 0.030)
+			wr_lift_target = maxf(wr_lift_target, 0.13)
+			wl_target = minf(wl_target, 0.08)
+			wl_lift_target = minf(wl_lift_target, 0.035)
 
 	wl_target = maxf(wl_target, airbrake)
 	wr_target = maxf(wr_target, airbrake)
-	wl_lift_target = lerpf(wl_lift_target, 0.105, airbrake)
-	wr_lift_target = lerpf(wr_lift_target, 0.105, airbrake)
+	wl_lift_target = lerpf(wl_lift_target, 0.21, airbrake)
+	wr_lift_target = lerpf(wr_lift_target, 0.21, airbrake)
 
-	var wing_k := 1.0 - exp(-dt * 12.0)
+	var dmg_l: float = race.damage_zones.x if hero else 0.0
+	var dmg_r: float = race.damage_zones.y if hero else 0.0
+	var dmg_wobble := sin(race.elapsed * 26.0) * 0.09 if hero else 0.0
+	var wing_k := 1.0 - exp(-dt * 14.0)
 	wing_l = lerpf(wing_l, clampf(wl_target, 0.0, 1.0), wing_k)
 	wing_r = lerpf(wing_r, clampf(wr_target, 0.0, 1.0), wing_k)
 	if wing_l_node:
-		wing_l_node.position.y = lerpf(wing_l_node.position.y, _wing_l_rest.y + wl_lift_target, wing_k)
-		wing_l_node.rotation.x = lerpf(wing_l_node.rotation.x, deg_to_rad(44.0 * wl_target), wing_k)
+		wing_l_node.position.y = lerpf(wing_l_node.position.y, _wing_l_rest.y + wl_lift_target - dmg_l * 0.03, wing_k)
+		wing_l_node.rotation.x = lerpf(wing_l_node.rotation.x, deg_to_rad(58.0 * wl_target), wing_k)
+		wing_l_node.rotation.z = lerpf(wing_l_node.rotation.z, dmg_l * (0.24 + dmg_wobble), wing_k)
 	if wing_r_node:
-		wing_r_node.position.y = lerpf(wing_r_node.position.y, _wing_r_rest.y + wr_lift_target, wing_k)
-		wing_r_node.rotation.x = lerpf(wing_r_node.rotation.x, deg_to_rad(44.0 * wr_target), wing_k)
+		wing_r_node.position.y = lerpf(wing_r_node.position.y, _wing_r_rest.y + wr_lift_target - dmg_r * 0.03, wing_k)
+		wing_r_node.rotation.x = lerpf(wing_r_node.rotation.x, deg_to_rad(58.0 * wr_target), wing_k)
+		wing_r_node.rotation.z = lerpf(wing_r_node.rotation.z, -dmg_r * (0.24 + dmg_wobble), wing_k)
 
-	# Endurance wing & Sprint twin dorsal fins.
+	# Endurance wing & Sprint/Helios twin dorsal fins.
 	if endurance_wing:
-		var end_deg := (6.0 * smoothstep(0.30, 1.0, v) if not is_boosting else -3.0) + 24.0 * airbrake
+		var end_deg := (-8.0 if is_boosting else 7.0 * smoothstep(0.25, 1.0, v)) + 44.0 * airbrake
 		endurance_wing.rotation.x = lerpf(endurance_wing.rotation.x, deg_to_rad(end_deg), wing_k)
+		endurance_wing.rotation.z = lerpf(endurance_wing.rotation.z, (dmg_l - dmg_r) * 0.14, wing_k)
 	if dorsal_l and dorsal_r:
-		var cant := steer * 0.24
-		dorsal_l.rotation.z = lerpf(dorsal_l.rotation.z, cant + airbrake * 0.08, 1.0 - exp(-dt * 10.0))
-		dorsal_r.rotation.z = lerpf(dorsal_r.rotation.z, cant - airbrake * 0.08, 1.0 - exp(-dt * 10.0))
+		var cant := steer * 0.40
+		dorsal_l.rotation.z = lerpf(dorsal_l.rotation.z, cant + airbrake * 0.26, 1.0 - exp(-dt * 12.0))
+		dorsal_r.rotation.z = lerpf(dorsal_r.rotation.z, cant - airbrake * 0.26, 1.0 - exp(-dt * 12.0))
 
 	# Scale rear-fender louvers (asymmetric cornering + post-boost purge + braking).
 	for i in scales.size():
 		var sc_node: Node3D = scales[i]
 		var is_left_sc := sc_node.position.x > 0.0
 		var turn_in := 1.0 if ((is_left_sc and steer < -0.12) or (not is_left_sc and steer > 0.12)) else 0.0
-		var brake_deg := 42.0 * airbrake + (4.0 * sin(race.elapsed * 16.0 + i) if is_braking else 0.0)
-		var sc_deg := maxf(brake_deg, maxf(18.0 * turn_in * absf(steer), 16.0 * venting))
+		var brake_deg := 50.0 * airbrake + (4.0 * sin(race.elapsed * 16.0 + i) if is_braking else 0.0)
+		var sc_deg := maxf(brake_deg, maxf(24.0 * turn_in * absf(steer), 20.0 * venting))
 		sc_node.rotation.x = lerpf(sc_node.rotation.x, deg_to_rad(sc_deg), 1.0 - exp(-dt * 12.0))
 
 	# Rear spine heat louvres (tilt open under braking & post-boost thermal purge).
 	var louvre_open := clampf(maxf(airbrake, venting), 0.0, 1.0)
 	for i in louvres.size():
 		var stagger := 1.0 - float(i) * 0.04
-		louvres[i].rotation.x = lerpf(louvres[i].rotation.x, deg_to_rad(26.0 * louvre_open * stagger), 1.0 - exp(-dt * 13.0))
+		louvres[i].rotation.x = lerpf(louvres[i].rotation.x, deg_to_rad(32.0 * louvre_open * stagger), 1.0 - exp(-dt * 13.0))
 
 	# Side-pod bypass intake doors flare outward.
-	var flare_target := clampf(v * 0.45 + (0.40 if is_boosting else 0.0) + absf(steer) * 0.35 + venting * 0.55, 0.0, 1.0)
+	var flare_target := clampf(v * 0.45 + (0.45 if is_boosting else 0.0) + absf(steer) * 0.40 + venting * 0.55, 0.0, 1.0)
 	side_flare = lerpf(side_flare, flare_target, 1.0 - exp(-dt * 10.0))
-	var pod_ang := deg_to_rad(14.0) * side_flare
+	var pod_ang := deg_to_rad(22.0) * side_flare
 	if side_pod_l:
 		side_pod_l.rotation.y = -pod_ang
-		side_pod_l.position.x = _pod_l_rest.x + 0.025 * side_flare
+		side_pod_l.rotation.z = dmg_l * 0.16
+		side_pod_l.position.x = _pod_l_rest.x + 0.042 * side_flare
 	if side_pod_r:
 		side_pod_r.rotation.y = pod_ang
-		side_pod_r.position.x = _pod_r_rest.x - 0.025 * side_flare
+		side_pod_r.rotation.z = -dmg_r * 0.16
+		side_pod_r.position.x = _pod_r_rest.x - 0.042 * side_flare
 
 	# Long-tail Extension morphing.
-	var tail_target := clampf(smoothstep(0.32, 1.0, v) * 0.80 + (0.20 if is_boosting else 0.0) - airbrake * 0.25, 0.0, 1.0)
+	var tail_target := clampf(smoothstep(0.28, 1.0, v) * 0.80 + (0.20 if is_boosting else 0.0) - airbrake * 0.28, 0.0, 1.0)
 	tail_ext = lerpf(tail_ext, tail_target, 1.0 - exp(-dt * 8.0))
-	var lengthening := 0.46 * tail_ext
+	var lengthening := 0.60 * tail_ext
 	if extension: extension.position = tail_rest + Vector3.FORWARD * lengthening
 	for trail in trails: trail.position.z = 2.68 + lengthening
 
-	# Chassis pitch (accel squat / brake dive) & ground-effect crouch.
-	_chassis_pitch = lerpf(_chassis_pitch, clampf(accel_g * 0.008, -0.036, 0.022), 1.0 - exp(-dt * 10.0))
-	var crouch := -0.032 * smoothstep(0.45, 1.0, v) * (1.15 if is_boosting else 1.0)
+	# Chassis pitch (accel squat / brake dive) & ground-effect crouch + magnetic wall clamp squat.
+	var wall_t: float = race.wall_adhesion if hero else 0.0
+	_chassis_pitch = lerpf(_chassis_pitch, clampf(accel_g * 0.011, -0.045, 0.028), 1.0 - exp(-dt * 10.0))
+	var crouch := -0.045 * smoothstep(0.40, 1.0, v) * (1.20 if is_boosting else 1.0) - 0.052 * wall_t
 
 	if hero:
 		var show_ext: bool = not race.bonnet or race.finished
 		_vehicle.visible = show_ext
+		var hull_dmg: float = clampf(1.0 - race.health, 0.0, 1.0)
 		skin.set_shader_parameter("tint",paint)
 		skin.set_shader_parameter("damage",race.impact)
+		skin.set_shader_parameter("impact_flash",race.damage_flash)
+		skin.set_shader_parameter("zone_damage",race.damage_zones)
+		skin.set_shader_parameter("hull_damage",hull_dmg)
 		if race.drift_tier: color=[color,Color.CYAN,Color.ORANGE,Color.MAGENTA][race.drift_tier]
-		jet.set_shader_parameter("tint",color)
-		jet.set_shader_parameter("power",1. if race.boosting else v*.038)
+		var jet_col := Color(0.28, 0.92, 1.0) if (race.boost_ready and not race.boosting) else color
+		var jet_pow := 1.0 if race.boosting else ((0.16 + 0.10 * sin(race.elapsed * 10.0)) if race.boost_ready else 0.0)
+		jet.set_shader_parameter("tint", jet_col)
+		jet.set_shader_parameter("power", jet_pow)
 		for trail in trails:
 			trail.emitting=(race.boosting or race._drifting) and not race.finished
 			trail.color=color*(3. if race.boosting else 1.4)
-		var vortex_on: bool = show_ext and speed > 95.0 and (absf(steer) > 0.30 or race.boosting) and not race.finished
+		var vortex_on: bool = show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_boosting or is_braking or is_drifting) and not race.finished
 		for idx in _vortex_trails.size():
 			var vt: Trail3D = _vortex_trails[idx]
-			var tip_lift := 0.105 * (wing_l if idx == 0 else wing_r)
-			vt.position.y = 0.83 + tip_lift
+			if idx < 2:
+				var tip_lift := 0.20 * (wing_l if idx == 0 else wing_r)
+				vt.position.y = 0.85 + tip_lift
+			vt.color = Color(1.0, 0.42, 0.22, 0.55) if is_braking else Color(0.75, 0.95, 1.0, 0.52)
 			vt.emitting = vortex_on
 		for puff in vapor:
 			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished
 			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
+
+		var parts_ok: bool = bool(race.controls.options.get("Particles", 1)) and show_ext and not race.finished
+		if _damage_smoke:
+			_damage_smoke.emitting = parts_ok and hull_dmg > 0.25
+			_damage_smoke.color = Color(0.14, 0.15, 0.18, clampf((hull_dmg - 0.25) * 0.85, 0.12, 0.65))
+		if _damage_sparks:
+			var spark_on: bool = parts_ok and (race.impact > 0.05 or (hull_dmg > 0.50 and sin(race.elapsed * 19.0) > 0.35))
+			_damage_sparks.emitting = spark_on
+			_damage_sparks.position.x = -0.95 if race.damage_zones.x > race.damage_zones.y else (0.95 if race.damage_zones.y > 0.1 else 0.0)
+			_damage_sparks.color = Color(1.0, 0.62, 0.18, 0.95)
+		if _wall_sparks:
+			_wall_sparks.emitting = parts_ok and wall_t > 0.08 and speed > 25.0
+			_wall_sparks.color = Color(0.28, 0.86, 1.0, 0.85 * wall_t)
+		if _sill_glow:
+			_sill_glow.light_color = Color(0.025, 0.42, 1.0).lerp(Color(0.32, 0.68, 1.0), wall_t)
+			_sill_glow.light_energy = lerpf(0.42, 3.4, wall_t) + (0.6 if race.boost_ready and not race.boosting else 0.0)
+			_sill_glow.omni_range = lerpf(1.7, 5.5, wall_t)
 
 		# Thermal / cryo venting plumes & particles.
 		var vent_active: bool = show_ext and venting >= 0.02 and not race.finished
@@ -430,12 +543,17 @@ func _physics_process(delta):
 	roll=fmod(roll+speed*delta/.45,TAU)
 	for wheel in wheels:
 		var w_steer=race._steer*(.075 if wheel.name.ends_with("B") else -.18) if hero else steer*(.075 if wheel.name.ends_with("B") else -.18)
-		wheel.basis=Basis(Vector3.UP,w_steer)*Basis(Vector3.RIGHT,roll)
+		var camber := (-0.14 if wheel.name.contains("L") else 0.14) * wall_t
+		wheel.basis=Basis(Vector3.UP,w_steer)*Basis(Vector3.BACK,camber)*Basis(Vector3.RIGHT,roll)
 	for fan in fans: fan.rotate_object_local(Vector3.BACK,delta*(14.+v*96.))
 	contact.visible=race.track.air_height(s)==0 and (not hero or race.hop_height<.2)
+	var dmg_flicker := 1.0
+	if hero and race.health < 0.55 and sin(race.elapsed * 37.0) > 0.72:
+		dmg_flicker = 0.25
+	var ion_pulse := 1.55 + ((0.35 + 0.35 * sin(race.elapsed * 8.0)) if (hero and race.boost_ready and not race.boosting) else 0.0)
 	for ion_mat in _ion_mats.values():
-		ion_mat.set_shader_parameter("tint",color*1.55)
-	var brake_tint := _brake_base_tint * (2.1 if is_braking else 1.0)
+		ion_mat.set_shader_parameter("tint",color*ion_pulse*dmg_flicker)
+	var brake_tint := _brake_base_tint * (2.1 if is_braking else 1.0) * dmg_flicker
 	for bm in _brake_mats:
 		bm.set_shader_parameter("tint", brake_tint)
 	if _heat_core_mat:

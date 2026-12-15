@@ -18,8 +18,8 @@ var pages={
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
-	"Audio":["Announcer","Master","Music","Engine","SFX","Back"],
-	"Garage":["Previous","Next","Buy / equip","Back"],
+	"Audio":["Announcer","Copilot","Master","Music","Engine","SFX","Back"],
+	"Garage":["Chassis","Livery","Buy / equip","Back"],
 	"Career":["Start stage","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
@@ -48,6 +48,7 @@ func start():
 	Engine.remove_meta("quick_start")
 	if testing: open("Title")
 	apply()
+var garage_angle := 0.0
 func open(next):
 	page=next
 	scroll=0.
@@ -62,6 +63,7 @@ func open(next):
 	if page=="Photo": r.player.visible=true
 	if page=="Garage":
 		garage_view=[cam.transform,cam.fov,r.bonnet]
+		garage_angle=0.0
 		r.bonnet=false
 		var pose=r.player.transform
 		cam.position=pose*Vector3(-5.8,2.9,7.6)
@@ -70,11 +72,16 @@ func open(next):
 		preview()
 	queue_redraw()
 func preview():
-	r.player.paint=Color(r.LIVERY[r.selection])
+	if r.player:
+		r.player.paint=Color(r.LIVERY[r.selection])
+		if r.player.has_method("set_body"):
+			r.player.set_body(r.BODIES[r.body_selection].glb)
 func back():
 	if page=="Customise layout": save(); open("Driving"); return
 	if page=="Garage":
 		r.player.paint=Color(r.LIVERY[int(r.profile.active)])
+		if r.player.has_method("set_body"):
+			r.player.set_body(r.active_body_data().glb)
 		cam.transform=garage_view[0]
 		cam.fov=garage_view[1]
 		r.bonnet=garage_view[2]
@@ -126,9 +133,14 @@ func activate(a,d=1):
 				for car in r.opponents: car.visible=not r.trial
 				open("")
 			"Camera": r.bonnet=not r.bonnet
+			"Chassis": r.cycle_body(d)
+			"Livery": r.cycle_livery(d)
 			"Previous": r._shop(KEY_LEFT); preview()
 			"Next": r._shop(KEY_RIGHT); preview()
-			"Buy / equip": r._shop(KEY_X)
+			"Buy / equip": r.buy_or_equip_garage()
+			"Quit":
+				await r.sound.shutdown()
+				get_tree().quit()
 			"Raise": r._shop(KEY_Y); opt.Difficulty=r.level-1
 			"Bank": r._shop(KEY_B)
 			"Photo","Replay": enter_camera(a)
@@ -256,8 +268,16 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 	var key=e.keycode if e is InputEventKey else {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_Y:KEY_C,JOY_BUTTON_BACK:KEY_R}.get(e.button_index,0)
+	if not mobile and e is InputEventKey and (key == KEY_F11 or (key == KEY_ENTER and e.alt_pressed)):
+		if "Display mode" in opt:
+			opt["Display mode"] = 0 if opt["Display mode"] > 0 else 1
+			game.auto_quality = false
+			apply()
+			save()
+			get_viewport().set_input_as_handled()
+			return
 	if binding!="":
-		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_F,KEY_N,KEY_C,KEY_Q]:
+		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_F,KEY_N,KEY_C,KEY_V,KEY_TAB,KEY_Q,KEY_F11]:
 			var other=pad.keys.find_key(key)
 			if other!=null: pad.keys[other]=pad.keys[binding]
 			pad.keys[binding]=key
@@ -265,7 +285,7 @@ func _input(e):
 		binding=""
 	elif page=="":
 		if key==KEY_ESCAPE: open("Pause")
-		elif key==KEY_C: activate("Camera")
+		elif key in [KEY_C,KEY_V,KEY_TAB]: activate("Camera")
 		elif key==KEY_R: activate("Restart")
 		else: return
 	elif key==KEY_ESCAPE: back()
@@ -329,6 +349,16 @@ func symbol(a,p,c):
 		"Garage":
 			draw_polyline([p+Vector2(-17,12),p+Vector2(-17,-3),p+Vector2(-10,-13),p+Vector2(10,-13),p+Vector2(17,-3),p+Vector2(17,12)],c,3,true)
 			for y in [-2,8]: draw_line(p+Vector2(-17,y),p+Vector2(17,y),c,3,true)
+		"Chassis":
+			draw_polyline([p+Vector2(-16,7),p+Vector2(-10,-5),p+Vector2(9,-5),p+Vector2(16,4),p+Vector2(16,11),p+Vector2(-16,11),p+Vector2(-16,7)],c,2.8,true)
+			draw_circle(p+Vector2(-9,11),4.5,c,false,2.5,true)
+			draw_circle(p+Vector2(9,11),4.5,c,false,2.5,true)
+		"Livery":
+			draw_circle(p,12,c,false,2.8,true)
+			draw_circle(p,5,c,true,-1,true)
+		"Quit":
+			draw_arc(p,12,-PI*0.32,PI*1.32,24,c,3,true)
+			draw_line(p+Vector2(0,-15),p+Vector2(0,-2),c,3,true)
 		"Photo","Camera":
 			draw_polyline([p+Vector2(-18,12),p+Vector2(-18,-9),p+Vector2(0,-16),p+Vector2(18,-9),p+Vector2(18,12),p+Vector2(-18,12)],c,3,true)
 			draw_circle(p,6,c,false,3,true)
@@ -379,12 +409,15 @@ func _draw():
 	var x=inset+39
 	var y0=area.get_center().y-416
 	var b=636 if page in ["Title","Garage","Pause","Career"] else 780
-	var step=91.
+	var compact_menu: bool = page in ["Title","Pause"]
+	var step=80. if compact_menu else 91.
+	var row_h=70. if compact_menu else 80.
 	var list=rows()
-	limit=maxf(0,list.size()*step-637)
-	card(self,Rect2(x-28,y0,b+56,832 if limit>0 else (654 if page=="Garage" else 190+step*list.size())),Color("051329dc"),42)
+	limit=maxf(0,list.size()*step-(648. if compact_menu else 637.))
+	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
+	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
-	var title={"Title":"CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %d CR   /   %d CR BANKED"%[r.cosmetic,r.price,r.credits]}.get(page,page.to_upper())
+	var title={"Title":"CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
 		tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
@@ -392,37 +425,65 @@ func _draw():
 	for i in list.size():
 		var a=list[i]
 		var y=y0+167+i*step-scroll
-		if y<y0+156 or y>y0+748: continue
+		if y<y0+156 or y>y0+780: continue
 		var active=i==index
 		var c=INK if active else Color.WHITE
-		var rect=Rect2(x,y,b,80)
+		var rect=Rect2(x,y,b,row_h)
 		if active: card(self,rect,CYAN,29)
 		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
-		symbol(a,Vector2(x+43,y+40),INK if active else CYAN)
+		symbol(a,Vector2(x+43,y+row_h*.5),INK if active else CYAN)
 		var caption=a
 		if a=="Buy / equip":
-			caption="Equipped" if r.equipped else ("Equip" if not r.price else ("Buy" if r.price<=r.credits else "Need %d CR"%(r.price-r.credits)))
-		draw_string(hud.body,Vector2(x+84,y+50),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
+			var kind_lbl: String = "Chassis" if r.garage_mode == 0 else "Livery"
+			caption = (kind_lbl+" Equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
+		draw_string(hud.body,Vector2(x+84,y+row_h*.5+10),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
+		if a=="Camera":
+			draw_string(hud.body,Vector2(x+b-39-176,y+row_h*.5+9),"‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›",HORIZONTAL_ALIGNMENT_RIGHT,176,24,c)
+			hits.append([Rect2(rect.position*k,rect.size*k),a,1])
+			continue
+		if a in ["Chassis","Livery"]:
+			var g_val: String = ("‹  %s  ›" % r.BODIES[r.body_selection].name.to_upper()) if a == "Chassis" else ("‹  %s  ›" % r.ITEMS[r.selection].to_upper())
+			draw_string(hud.body,Vector2(x+b-39-220,y+row_h*.5+9),g_val,HORIZONTAL_ALIGNMENT_RIGHT,220,24,c)
+			hits.append([Rect2(x*k,y*k,b*.5*k,row_h*k),a,-1])
+			hits.append([Rect2((x+b*.5)*k,y*k,b*.5*k,row_h*k),a,1])
+			continue
 		if a in choices or a in pad.keys:
 			var value=str(choices[a][opt[a]]) if a in choices else OS.get_keycode_string(pad.keys[a])
 			if a in ["Resolution","Music","SFX","Engine","Master","Size","Opacity","Sensitivity"]: value+="%"
 			var value_width=386 if a=="Preset" else 176
-			draw_string(hud.body,Vector2(x+b-39-value_width,y+49),value,HORIZONTAL_ALIGNMENT_RIGHT,value_width,25,c)
+			draw_string(hud.body,Vector2(x+b-39-value_width,y+row_h*.5+9),value,HORIZONTAL_ALIGNMENT_RIGHT,value_width,25,c)
 			if a in SLIDERS:
-				var start=Vector2(x+327,y+40)
+				var start=Vector2(x+327,y+row_h*.5)
 				draw_line(start,start+Vector2(270,0),Color(c,.33),6,true)
 				var end=start+Vector2(270.*opt[a]/(choices[a].size()-1),0)
 				draw_line(start,end,c,6,true)
 				draw_circle(end,13,c,true,-1,true)
-				hits.append([Rect2(start.x*k,y*k,270*k,80*k),a,1])
+				hits.append([Rect2(start.x*k,y*k,270*k,row_h*k),a,1])
 				continue
-			hits.append([Rect2(x*k,y*k,b*.5*k,80*k),a,-1])
+			hits.append([Rect2(x*k,y*k,b*.5*k,row_h*k),a,-1])
 		elif a not in ["Back","Previous"]:
-			draw_polyline([Vector2(x+b-49,y+30),Vector2(x+b-39,y+40),Vector2(x+b-49,y+50)],Color(c,.6),3,true)
+			draw_polyline([Vector2(x+b-49,y+row_h*.5-10),Vector2(x+b-39,y+row_h*.5),Vector2(x+b-49,y+row_h*.5+10)],Color(c,.6),3,true)
 		hits.append([Rect2(rect.position*k,rect.size*k),a,1])
+	if page=="Pause" and not mobile and w >= 1180.0:
+		hud.draw_controls_card(self, Rect2(x + b + 60.0, y0 + 167.0, minf(560.0, w - (x + b + 96.0)), 520.0))
 	if page=="Garage":
-		card(self,Rect2(x,y0+570,b,34),Color(r.LIVERY[r.selection]),17)
-		card(self,Rect2(x,y0+620,b,8),Color(r.TRAIL[r.selection]),4)
+		var bd: Dictionary = r.selected_body_data()
+		var sy: float = y0 + 544.
+		text(bd.name.to_upper() + "   —   " + bd.tagline.to_upper(), x + 10, sy, 19, CYAN)
+		var stats := [["TOP SPEED", bd.speed], ["ACCEL", bd.accel], ["AERO GRIP", bd.aero], ["BOOST", bd.boost], ["ARMOR", bd.armor]]
+		for s_i in stats.size():
+			var row_y: float = sy + 28. + s_i * 34.
+			text(stats[s_i][0], x + 10, row_y + 14, 16, Color(Color.WHITE, 0.85))
+			var bar_x: float = x + 170.
+			var bar_w: float = b - 240.
+			draw_line(Vector2(bar_x, row_y + 8), Vector2(bar_x + bar_w, row_y + 8), Color(CYAN, 0.20), 9, true)
+			draw_line(Vector2(bar_x, row_y + 8), Vector2(bar_x + bar_w * float(stats[s_i][1]) * 0.01, row_y + 8), CYAN, 9, true)
+			text(str(stats[s_i][1]), x + b - 52, row_y + 14, 16, Color.WHITE)
+		text("FINISH · " + r.ITEMS[r.selection].to_upper(), x + 10, y0 + 768, 15, Color(Color.WHITE, 0.85))
+		var sw_w: float = (b - 250.0) * 0.55
+		card(self, Rect2(x + 170, y0 + 752, sw_w, 18), Color(r.LIVERY[r.selection]), 9)
+		text("TRAIL", x + 170 + sw_w + 18, y0 + 768, 14, Color(CYAN, 0.85))
+		card(self, Rect2(x + 170 + sw_w + 78, y0 + 756, b - 170 - sw_w - 88, 10), Color(r.TRAIL[r.selection]), 5)
 var cam
 var exposure=1.
 var focus=0.
@@ -435,8 +496,12 @@ func setup():
 	cam=r._chase_camera
 	cam.attributes=CameraAttributesPractical.new()
 	cam.attributes.dof_blur_far_distance=16.
-	if DisplayServer.window_is_hdr_output_supported(): pages.Display.insert(7,"HDR")
-	choices={"Preset":["Low","Medium","High","Ultra","Cinematic · Photo/Replay","Mobile"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
+	if not mobile:
+		pages.Title.append("Quit")
+		pages.Pause.append("Quit")
+		pages.Display.insert(1,"Display mode")
+	if DisplayServer.window_is_hdr_output_supported(): pages.Display.insert(8 if not mobile else 7,"HDR")
+	choices={"Preset":["Low","Medium","High","Ultra","Cinematic · Photo/Replay","Mobile"],"Display mode":["Windowed","Borderless","Fullscreen"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
 	for a in ["Master","Engine","SFX","Music"]: choices[a]=[0,10,20,30,40,50,60,70,80,90,100]
 	choices.Steering=["Floating","Paddles","Tilt"]
 	choices.Size=range(75,126,5)
@@ -448,6 +513,7 @@ func setup():
 			if not a in choices: choices[a]=["Off","On"]
 			opt[a]=0
 	for a in ["Master","Music","Engine","SFX"]: opt[a]=10
+	opt.Copilot=1
 	opt.Size=5
 	opt.Opacity=12
 	opt.Sensitivity=5
@@ -523,6 +589,11 @@ func apply():
 		vp.texture_mipmap_bias=.15 if opt.Temporal else 0.
 		RenderingServer.directional_shadow_atlas_set_size(4096 if opt.Preset in [3,4] else 2048,true)
 		DisplayServer.window_set_vsync_mode(opt.VSync)
+		var automated: bool = r._demo or testing or game.capture or DisplayServer.get_name() == "headless"
+		if not mobile and not automated and "Display mode" in opt:
+			var target_mode: int = [DisplayServer.WINDOW_MODE_WINDOWED,DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][opt["Display mode"]]
+			if DisplayServer.window_get_mode() != target_mode:
+				DisplayServer.window_set_mode(target_mode)
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
@@ -641,7 +712,13 @@ func _process(dt):
 	if page=="Results" and not r.finished: open("")
 	queue_redraw()
 	if page=="" and r.finished and r.result_time>.65: open("Results")
-	if page=="Garage": cam.attributes.dof_blur_far_enabled=false
+	if page=="Garage":
+		cam.attributes.dof_blur_far_enabled=false
+		if not testing:
+			garage_angle += dt * 0.25
+			var pose = r.player.transform
+			cam.position = pose * Vector3(-5.8 * cos(garage_angle) + 2.4 * sin(garage_angle), 2.8, 7.6 * cos(garage_angle) + 3.2 * sin(garage_angle))
+			cam.look_at(pose * Vector3(-1.85, .65, -1.3), pose.basis.y)
 	if page=="Photo":
 		var keys=pad.fingers.values()
 		var move=Vector3(pad.steer(),float(Input.is_key_pressed(KEY_E) or "Up" in keys)-float(Input.is_key_pressed(KEY_Q) or "Down" in keys),float(Input.is_key_pressed(KEY_S) or "Reverse" in keys)-float(Input.is_key_pressed(KEY_W) or "Forward" in keys))
@@ -714,7 +791,7 @@ func test_ui():
 	match frame:
 		30:
 			if forward: game.snapshot("res://captures/title.png")
-		32: click(Vector2(300,690),0)
+		32: click(Vector2(300,636),0)
 		36: click(Vector2(300,335),0)
 		42:
 			assert(page=="Display")
@@ -794,9 +871,12 @@ func test_ui():
 			assert(opt["Auto accelerate"]==1)
 			open("Title")
 			activate("Garage")
-		114: click(Vector2(310,340),0)
+		114: click(Vector2(500,241),0)
+		115: click(Vector2(500,241),0)
+		116: click(Vector2(500,241),0)
+		117: click(Vector2(500,332),0)
 		119:
-			assert(page=="Garage" and r.selection==2)
+			assert(page=="Garage" and r.body_selection==3 and r.selection==2)
 			if forward: game.snapshot("res://captures/garage.png")
 			back()
 			open("Pause")
