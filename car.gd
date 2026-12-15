@@ -4,12 +4,64 @@ extends Node3D
 
 @export var paint: Color = Color.WHITE
 
+# Shared active-aero & chassis telemetry contract (read by cabin.gd).
+var wing_l: float = 0.0
+var wing_r: float = 0.0
+var airbrake: float = 0.0
+var tail_ext: float = 0.0
+var side_flare: float = 0.0
+var thermal: float = 0.0
+var venting: float = 0.0
+var accel_g: float = 0.0
+var lat_g: float = 0.0
+
 var roll=0.
 var fans=[]
 var extension
 var tail_rest
 var contact
 var _vehicle: Node3D
+
+var wing_l_node: Node3D
+var wing_r_node: Node3D
+var endurance_wing: Node3D
+var dorsal_l: Node3D
+var dorsal_r: Node3D
+var side_pod_l: Node3D
+var side_pod_r: Node3D
+var louvres: Array[Node3D] = []
+
+var _wing_l_rest := Vector3.ZERO
+var _wing_r_rest := Vector3.ZERO
+var _endurance_wing_rest := Vector3.ZERO
+var _pod_l_rest := Vector3.ZERO
+var _pod_r_rest := Vector3.ZERO
+
+var aero:=0.0
+var skin=ShaderMaterial.new()
+var scales=[]
+var wheels=[]
+var trails=[]
+var _vortex_trails=[]
+var jet=ShaderMaterial.new()
+var vapor=[]
+var _vent_plumes=[]
+var _vent_particles=[]
+var _vent_mat=ShaderMaterial.new()
+var plasma=ShaderMaterial.new()
+var _ion_mats:Dictionary={}
+var _brake_mats:Array[ShaderMaterial]=[]
+var _brake_base_tint:=Color(2.1,.24,.29)
+var _heat_core_mat:ShaderMaterial
+var hero=false
+var suspension:=0.0
+var _chassis_pitch:=0.0
+
+var _prev_speed:=0.0
+var _prev_pos:=Vector3.ZERO
+var _prev_boosting:=false
+var _vent_timer:=0.0
+var _dyn_init:=false
 
 func _ready() -> void:
 	var model="car" if name=="PlayerCar" else ("Sprint" if str(name).to_int()%2 else "Endurance")
@@ -18,15 +70,18 @@ func _ready() -> void:
 	_vehicle.rotation.y=PI
 	add_child(_vehicle)
 	hero=name=="PlayerCar"
+	_brake_base_tint=Color(2.1,.24,.29) if hero else paint*1.73
 	skin.shader=load("res://paint.gdshader")
 	skin.set_shader_parameter("tint",paint)
 	plasma.shader=preload("res://vehicle_light.gdshader")
 	plasma.set_shader_parameter("radius",0.020)
 	_ion_mats[0.020]=plasma
 	_apply_paint(_vehicle)
+	louvres.sort_custom(func(a: Node3D, b: Node3D): return a.name < b.name)
 	_add_rear_glow()
 	if hero:
 		jet.shader=load("res://jet.gdshader")
+		_vent_mat.shader=preload("res://vent.gdshader")
 		for side in [-1,1]:
 			var plume=MeshInstance3D.new()
 			plume.mesh=PlaneMesh.new()
@@ -43,7 +98,19 @@ func _ready() -> void:
 			trail.color_gradient.colors=PackedColorArray([Color.WHITE,Color.TRANSPARENT])
 			add_child(trail)
 			trails.append(trail)
+			var vortex=Trail3D.new()
+			vortex.position=Vector3(.69*side,.83,2.48)
+			vortex.lifetime=.028
+			vortex.width=.018
+			vortex.color_gradient=Gradient.new()
+			vortex.color_gradient.colors=PackedColorArray([Color(.75,.95,1.0,.42),Color(.75,.95,1.0,0.0)])
+			add_child(vortex)
+			_vortex_trails.append(vortex)
 			spray(side)
+			_add_vent_jet(Vector3(side*1.11,.45,.86),Vector3(-82.,18.*side,0.),.82,.115)
+			_add_vent_jet(Vector3(side*.20,.96,1.92),Vector3(-66.,6.*side,0.),.68,.095)
+		_add_vent_particles(Vector3(0.,.95,1.88))
+		_add_vent_particles(Vector3(0.,.45,.86))
 	_shadow()
 
 func _apply_paint(node: Node) -> void:
@@ -63,9 +130,14 @@ func _apply_paint(node: Node) -> void:
 			elif source and "plasma vermilion" in source.resource_name:
 				var sig=ShaderMaterial.new()
 				sig.shader=plasma.shader
-				sig.set_shader_parameter("radius",0.015 if node.name.begins_with("Wing") else 0.025)
-				sig.set_shader_parameter("tint",Color(2.1,.24,.29) if hero else paint*1.73)
+				var r:=0.015 if (node.name.begins_with("Wing") or node.name=="AeroWing") else (0.011 if node.name=="Shell" else 0.025)
+				sig.set_shader_parameter("radius",r)
+				sig.set_shader_parameter("tint",_brake_base_tint)
 				mesh_instance.set_surface_override_material(surface,sig)
+				if node.name=="Shell":
+					_heat_core_mat=sig
+				else:
+					_brake_mats.append(sig)
 			elif source and "ion cyan" in source.resource_name:
 				var ion_radius:=0.006 if node.name.begins_with("Axle") else (0.011 if node.name.begins_with("Extension") else 0.020)
 				if not _ion_mats.has(ion_radius):
@@ -75,13 +147,87 @@ func _apply_paint(node: Node) -> void:
 					_ion_mats[ion_radius]=ion_mat
 				mesh_instance.set_surface_override_material(surface,_ion_mats[ion_radius])
 		if node.name.begins_with("Turbine"): fans.append(node)
-		if node.name.begins_with("Extension"):
+		elif node.name.begins_with("Extension"):
 			extension=node
 			tail_rest=node.position
-		if node.name.begins_with("Scale"): scales.append(node)
-		if node.name.begins_with("Axle"): wheels.append(node)
+		elif node.name.begins_with("Scale"): scales.append(node)
+		elif node.name.begins_with("Axle"): wheels.append(node)
+		elif node.name=="AeroWingL":
+			wing_l_node=node
+			_wing_l_rest=node.position
+		elif node.name=="AeroWingR":
+			wing_r_node=node
+			_wing_r_rest=node.position
+		elif node.name=="AeroWing":
+			endurance_wing=node
+			_endurance_wing_rest=node.position
+		elif node.name=="DorsalL": dorsal_l=node
+		elif node.name=="DorsalR": dorsal_r=node
+		elif node.name=="SidePodL":
+			side_pod_l=node
+			_pod_l_rest=node.position
+		elif node.name=="SidePodR":
+			side_pod_r=node
+			_pod_r_rest=node.position
+		elif node.name.begins_with("Louvre"):
+			louvres.append(node)
 	for child in node.get_children():
 		_apply_paint(child)
+
+func _add_vent_jet(pos: Vector3, rot_deg: Vector3, length: float, end_rad: float) -> void:
+	var pivot := Node3D.new()
+	pivot.position = pos
+	pivot.rotation_degrees = rot_deg
+	pivot.visible = false
+	var cone := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.020
+	cyl.bottom_radius = end_rad
+	cyl.height = length
+	cyl.radial_segments = 14
+	cyl.rings = 6
+	cyl.cap_top = false
+	cyl.cap_bottom = false
+	cone.mesh = cyl
+	cone.position = Vector3(0.0, -length * 0.5, 0.0)
+	cone.material_override = _vent_mat
+	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pivot.add_child(cone)
+	add_child(pivot)
+	_vent_plumes.append(pivot)
+
+func _add_vent_particles(pos: Vector3) -> void:
+	var puff := CPUParticles3D.new()
+	puff.position = pos
+	puff.amount = 28
+	puff.lifetime = 0.22
+	puff.direction = Vector3(0.0, 0.28, 1.0)
+	puff.spread = 28.0
+	puff.initial_velocity_min = 4.5
+	puff.initial_velocity_max = 10.5
+	puff.damping_min = 6.0
+	puff.damping_max = 12.0
+	var qm := QuadMesh.new()
+	qm.size = Vector2(0.14, 0.14)
+	var mat := StandardMaterial3D.new()
+	var mist := GradientTexture2D.new()
+	mist.fill = GradientTexture2D.FILL_RADIAL
+	mist.fill_from = Vector2(0.5, 0.5)
+	mist.fill_to = Vector2(1.0, 0.5)
+	mist.gradient = Gradient.new()
+	mist.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
+	mat.albedo_texture = mist
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	qm.material = mat
+	puff.mesh = qm
+	puff.emitting = false
+	puff.visible = false
+	add_child(puff)
+	_vent_particles.append(puff)
 
 func _add_rear_glow() -> void:
 	var tail_glow := OmniLight3D.new()
@@ -100,26 +246,154 @@ func _add_rear_glow() -> void:
 	sill_glow.omni_range = 1.7
 	add_child(sill_glow)
 
-var aero:=0.0
-var skin=ShaderMaterial.new()
-var scales=[]
-var wheels=[]
-var trails=[]
-var jet=ShaderMaterial.new()
-var vapor=[]
-var plasma=ShaderMaterial.new()
-var _ion_mats:Dictionary={}
-var hero=false
-var suspension:=0.0
 func _physics_process(delta):
+	var dt := maxf(delta, 0.001)
 	var race=get_parent()
 	var slot=-1 if hero else race.opponents.find(self)
-	var speed=race.speed if hero else race._ai_v[slot]
-	var s=race.distance if hero else race._ai_s[slot]
-	var v=speed/178.
-	var color=race.trail_color if hero else paint
+	if not hero and slot < 0: return
+	var speed: float = race.speed if hero else race._ai_v[slot]
+	var s: float = race.distance if hero else race._ai_s[slot]
+	var v: float = clampf(speed/178.,0.,1.2)
+	var color: Color = race.trail_color if hero else paint
+
+	if not _dyn_init:
+		_prev_speed = speed
+		_prev_pos = global_position
+		_dyn_init = true
+
+	var raw_accel: float = (speed - _prev_speed) / dt
+	_prev_speed = speed
+	accel_g = lerpf(accel_g, clampf(raw_accel / 9.81, -4.5, 4.5), 1.0 - exp(-dt * 9.0))
+
+	var steer: float = 0.0
+	var is_braking := false
+	var is_boosting := false
+	var is_drifting := false
 	if hero:
-		_vehicle.visible=not race.bonnet or race.finished
+		steer = race._steer
+		is_braking = race.braking
+		is_boosting = race.boosting
+		is_drifting = race._drifting
+	else:
+		var world_vel := (global_position - _prev_pos) / dt
+		var lat_vel := world_vel.dot(global_basis.x)
+		steer = clampf(lat_vel / maxf(speed * 0.22, 8.0), -1.0, 1.0)
+		is_braking = raw_accel < -10.0
+		is_boosting = raw_accel > 16.0 and speed > 85.0
+		is_drifting = absf(steer) > 0.45 and speed > 70.0
+	_prev_pos = global_position
+
+	var target_lat_g := steer * v * (2.6 if is_drifting else 1.8)
+	lat_g = lerpf(lat_g, target_lat_g, 1.0 - exp(-dt * 10.0))
+
+	if _prev_boosting and not is_boosting:
+		_vent_timer = 1.15
+	_prev_boosting = is_boosting
+	_vent_timer = maxf(0.0, _vent_timer - dt)
+
+	var hard_decel := is_braking or raw_accel < -14.0
+	var thermal_target := clampf((0.95 if is_boosting else 0.0) + (0.65 if hard_decel else 0.0) + v * 0.28, 0.0, 1.0)
+	thermal = lerpf(thermal, thermal_target, 1.0 - exp(-dt * (3.5 if thermal_target > thermal else 1.4)))
+
+	var purge_wave := clampf(_vent_timer / 1.15, 0.0, 1.0)
+	var vent_target := clampf(maxf(purge_wave, (0.78 if hard_decel and speed > 22.0 else 0.0) * (0.5 + 0.5 * thermal)), 0.0, 1.0)
+	venting = lerpf(venting, vent_target, 1.0 - exp(-dt * (16.0 if vent_target > venting else 6.5)))
+
+	airbrake = lerpf(airbrake, 1.0 if hard_decel else 0.0, 1.0 - exp(-dt * 14.0))
+
+	# Split Rear Wing / Airbrake targets (normalized 0..1 corresponding to 0..44 deg pitch).
+	var base_wing_norm := 0.0
+	var base_lift := 0.0
+	if is_boosting:
+		base_wing_norm = -0.045
+		base_lift = 0.020
+	elif v > 0.35:
+		var hi := smoothstep(0.35, 1.0, v)
+		base_wing_norm = 0.136 * hi
+		base_lift = 0.055 * hi
+
+	var wl_target := base_wing_norm
+	var wr_target := base_wing_norm
+	var wl_lift_target := base_lift
+	var wr_lift_target := base_lift
+	if absf(steer) > 0.12 and v > 0.18:
+		var turn_amt := clampf((absf(steer) - 0.12) / 0.88, 0.0, 1.0)
+		var corner_norm := lerpf(0.50, 0.77, turn_amt)
+		if steer < 0.0:
+			wl_target = maxf(wl_target, corner_norm)
+			wl_lift_target = maxf(wl_lift_target, 0.080)
+			wr_target = minf(wr_target, 0.09)
+			wr_lift_target = minf(wr_lift_target, 0.030)
+		else:
+			wr_target = maxf(wr_target, corner_norm)
+			wr_lift_target = maxf(wr_lift_target, 0.080)
+			wl_target = minf(wl_target, 0.09)
+			wl_lift_target = minf(wl_lift_target, 0.030)
+
+	wl_target = maxf(wl_target, airbrake)
+	wr_target = maxf(wr_target, airbrake)
+	wl_lift_target = lerpf(wl_lift_target, 0.105, airbrake)
+	wr_lift_target = lerpf(wr_lift_target, 0.105, airbrake)
+
+	var wing_k := 1.0 - exp(-dt * 12.0)
+	wing_l = lerpf(wing_l, clampf(wl_target, 0.0, 1.0), wing_k)
+	wing_r = lerpf(wing_r, clampf(wr_target, 0.0, 1.0), wing_k)
+	if wing_l_node:
+		wing_l_node.position.y = lerpf(wing_l_node.position.y, _wing_l_rest.y + wl_lift_target, wing_k)
+		wing_l_node.rotation.x = lerpf(wing_l_node.rotation.x, deg_to_rad(44.0 * wl_target), wing_k)
+	if wing_r_node:
+		wing_r_node.position.y = lerpf(wing_r_node.position.y, _wing_r_rest.y + wr_lift_target, wing_k)
+		wing_r_node.rotation.x = lerpf(wing_r_node.rotation.x, deg_to_rad(44.0 * wr_target), wing_k)
+
+	# Endurance wing & Sprint twin dorsal fins.
+	if endurance_wing:
+		var end_deg := (6.0 * smoothstep(0.30, 1.0, v) if not is_boosting else -3.0) + 24.0 * airbrake
+		endurance_wing.rotation.x = lerpf(endurance_wing.rotation.x, deg_to_rad(end_deg), wing_k)
+	if dorsal_l and dorsal_r:
+		var cant := steer * 0.24
+		dorsal_l.rotation.z = lerpf(dorsal_l.rotation.z, cant + airbrake * 0.08, 1.0 - exp(-dt * 10.0))
+		dorsal_r.rotation.z = lerpf(dorsal_r.rotation.z, cant - airbrake * 0.08, 1.0 - exp(-dt * 10.0))
+
+	# Scale rear-fender louvers (asymmetric cornering + post-boost purge + braking).
+	for i in scales.size():
+		var sc_node: Node3D = scales[i]
+		var is_left_sc := sc_node.position.x > 0.0
+		var turn_in := 1.0 if ((is_left_sc and steer < -0.12) or (not is_left_sc and steer > 0.12)) else 0.0
+		var brake_deg := 42.0 * airbrake + (4.0 * sin(race.elapsed * 16.0 + i) if is_braking else 0.0)
+		var sc_deg := maxf(brake_deg, maxf(18.0 * turn_in * absf(steer), 16.0 * venting))
+		sc_node.rotation.x = lerpf(sc_node.rotation.x, deg_to_rad(sc_deg), 1.0 - exp(-dt * 12.0))
+
+	# Rear spine heat louvres (tilt open under braking & post-boost thermal purge).
+	var louvre_open := clampf(maxf(airbrake, venting), 0.0, 1.0)
+	for i in louvres.size():
+		var stagger := 1.0 - float(i) * 0.04
+		louvres[i].rotation.x = lerpf(louvres[i].rotation.x, deg_to_rad(26.0 * louvre_open * stagger), 1.0 - exp(-dt * 13.0))
+
+	# Side-pod bypass intake doors flare outward.
+	var flare_target := clampf(v * 0.45 + (0.40 if is_boosting else 0.0) + absf(steer) * 0.35 + venting * 0.55, 0.0, 1.0)
+	side_flare = lerpf(side_flare, flare_target, 1.0 - exp(-dt * 10.0))
+	var pod_ang := deg_to_rad(14.0) * side_flare
+	if side_pod_l:
+		side_pod_l.rotation.y = -pod_ang
+		side_pod_l.position.x = _pod_l_rest.x + 0.025 * side_flare
+	if side_pod_r:
+		side_pod_r.rotation.y = pod_ang
+		side_pod_r.position.x = _pod_r_rest.x - 0.025 * side_flare
+
+	# Long-tail Extension morphing.
+	var tail_target := clampf(smoothstep(0.32, 1.0, v) * 0.80 + (0.20 if is_boosting else 0.0) - airbrake * 0.25, 0.0, 1.0)
+	tail_ext = lerpf(tail_ext, tail_target, 1.0 - exp(-dt * 8.0))
+	var lengthening := 0.46 * tail_ext
+	if extension: extension.position = tail_rest + Vector3.FORWARD * lengthening
+	for trail in trails: trail.position.z = 2.68 + lengthening
+
+	# Chassis pitch (accel squat / brake dive) & ground-effect crouch.
+	_chassis_pitch = lerpf(_chassis_pitch, clampf(accel_g * 0.008, -0.036, 0.022), 1.0 - exp(-dt * 10.0))
+	var crouch := -0.032 * smoothstep(0.45, 1.0, v) * (1.15 if is_boosting else 1.0)
+
+	if hero:
+		var show_ext: bool = not race.bonnet or race.finished
+		_vehicle.visible = show_ext
 		skin.set_shader_parameter("tint",paint)
 		skin.set_shader_parameter("damage",race.impact)
 		if race.drift_tier: color=[color,Color.CYAN,Color.ORANGE,Color.MAGENTA][race.drift_tier]
@@ -128,22 +402,45 @@ func _physics_process(delta):
 		for trail in trails:
 			trail.emitting=(race.boosting or race._drifting) and not race.finished
 			trail.color=color*(3. if race.boosting else 1.4)
+		var vortex_on: bool = show_ext and speed > 95.0 and (absf(steer) > 0.30 or race.boosting) and not race.finished
+		for idx in _vortex_trails.size():
+			var vt: Trail3D = _vortex_trails[idx]
+			var tip_lift := 0.105 * (wing_l if idx == 0 else wing_r)
+			vt.position.y = 0.83 + tip_lift
+			vt.emitting = vortex_on
 		for puff in vapor:
 			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished
 			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
-		for i in scales.size():
-			scales[i].rotation.x=lerpf(scales[i].rotation.x,(.55+.2*sin(race.elapsed*16+i)) if race.braking else 0.,delta*12.)
+
+		# Thermal / cryo venting plumes & particles.
+		var vent_active: bool = show_ext and venting >= 0.02 and not race.finished
+		var cryo_mode := purge_wave > 0.08 and not hard_decel
+		var vent_col := Color(0.28, 0.88, 1.0, 1.0) if cryo_mode else Color(1.0, 0.56, 0.22, 1.0)
+		_vent_mat.set_shader_parameter("tint", vent_col)
+		_vent_mat.set_shader_parameter("intensity", venting * (1.35 if cryo_mode else 1.0))
+		_vent_mat.set_shader_parameter("speed", 22.0 if cryo_mode else 13.0)
+		for vp in _vent_plumes:
+			vp.visible = vent_active
+		var p_on: bool = vent_active and bool(race.controls.options.get("Particles", 1))
+		for vp_em in _vent_particles:
+			vp_em.visible = vent_active
+			vp_em.emitting = p_on
+			vp_em.color = Color(vent_col.r, vent_col.g, vent_col.b, 0.38 * venting)
+
 	roll=fmod(roll+speed*delta/.45,TAU)
 	for wheel in wheels:
-		var steer=race._steer*(.075 if wheel.name.ends_with("B") else -.18) if hero else 0.
-		wheel.basis=Basis(Vector3.UP,steer)*Basis(Vector3.RIGHT,roll)
+		var w_steer=race._steer*(.075 if wheel.name.ends_with("B") else -.18) if hero else steer*(.075 if wheel.name.ends_with("B") else -.18)
+		wheel.basis=Basis(Vector3.UP,w_steer)*Basis(Vector3.RIGHT,roll)
 	for fan in fans: fan.rotate_object_local(Vector3.BACK,delta*(14.+v*96.))
-	var lengthening=.38*smoothstep(.38,1.,v)
-	if extension: extension.position=tail_rest+Vector3.FORWARD*lengthening
-	for trail in trails: trail.position.z=2.68+lengthening
 	contact.visible=race.track.air_height(s)==0 and (not hero or race.hop_height<.2)
 	for ion_mat in _ion_mats.values():
 		ion_mat.set_shader_parameter("tint",color*1.55)
+	var brake_tint := _brake_base_tint * (2.1 if is_braking else 1.0)
+	for bm in _brake_mats:
+		bm.set_shader_parameter("tint", brake_tint)
+	if _heat_core_mat:
+		var hc_col := Color(0.28, 0.88, 1.0) if (purge_wave > 0.08 and not hard_decel) else Color(1.4, 0.18, 0.08)
+		_heat_core_mat.set_shader_parameter("tint", hc_col * (0.35 + 2.6 * maxf(thermal, venting)))
 	skin.set_shader_parameter("velocity",v)
 	var up=global_basis.y
 	var sum=0.
@@ -157,8 +454,9 @@ func _physics_process(delta):
 				sum+=(hit.position-hub).dot(up)
 				hits+=1
 	if hits:
-		suspension=lerpf(suspension,clampf(sum/hits,-.09,.09),1.-exp(-delta*20.))
-		_vehicle.position.y=suspension
+		suspension=lerpf(suspension,clampf(sum/hits,-.09,.09),1.-exp(-dt*20.))
+	_vehicle.position.y=suspension+crouch
+	_vehicle.rotation.x=-_chassis_pitch
 
 func _shadow():
 	var sh=MeshInstance3D.new()

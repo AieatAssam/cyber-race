@@ -78,7 +78,7 @@ func _draw():
 		progress()
 		if race.bonnet: windscreen(k)
 		elif not race.controls.touch: radar()
-		power()
+		if not race.bonnet: power()
 		if race.countdown > 0 or race.elapsed < .48: grid()
 		elif race.launch_hint != "":
 			label(race.launch_hint,width*.5,206,25,VOLT,CENTER,true)
@@ -180,14 +180,6 @@ func windscreen(k:float):
 		var tint := Color(ICE,1.-smoothstep(70.,105.,d))
 		label("%.0f M" % d,pt.x,pt.y-15,15,tint,CENTER)
 		draw_polyline(PackedVector2Array([pt+Vector2(-9,-6),pt,pt+Vector2(9,-6)]),tint,2,true)
-	for side in [-1,1]:
-		var pt := Vector2(width*.5+side*190,height*.69)
-		for j in 7:
-			var off := Vector2(side*j*6,-j*9)
-			draw_line(pt+off,pt+off+Vector2(side*(20 if j%3==0 else 10),0),Color(ICE,.7),2)
-	label("AR   /   "+str(roundi(race.speed*3.6))+" KM/H",width*.5,height*.71,19,ICE,CENTER,true)
-	if race.drafting:
-		label("DRAFT   %02d%%" % roundi(100.*minf(1.,race.draft_time)),width*.5,height*.745,16,VOLT,CENTER)
 
 func power():
 	if race.controls.touch: return

@@ -631,30 +631,89 @@ for v in ob.shape_key_add(name='Listen').data:
     v.co.x=x*cos(.13)-y*sin(.13)
     v.co.y=y*cos(.13)+x*sin(.13)
 # dashboard & yoke
-for j in range(-32,32):
-    def dash(k): return (k*.035,-.43+.055*(k/32)**2,-.64+.19*(k/32)**2)
-    if j==-32: solid([[(x,y+.103*cos(t),z+.107*sin(t)) for t in angles(24)] for x,y,z in map(dash,range(-32,33))],'carbon')
-    for dy,m in [(.088,A),(.099,I)]:
-        tube(Vector(dash(j))+Vector((0,dy,.046)),Vector(dash(j+1))+Vector((0,dy,.046)),.004,m)
-box(0,-.366,-.536,.47,.156,.045,D)
-ball(0,-.299,-.64,.138,.021,.06,A)
+def _crot(p,rx,ry):
+    x,y,z=p
+    y,z=y*cos(rx)-z*sin(rx),y*sin(rx)+z*cos(rx)
+    x,z=x*cos(ry)+z*sin(ry),-x*sin(ry)+z*cos(ry)
+    return (x,y,z)
+def _cbox(cx,cy,cz,w,h,d,m,rx=0.0,ry=0.0):
+    hw,hh,hd=w*.5,h*.5,d*.5
+    rows=[[Vector((cx,cy,cz))+Vector(_crot((sx*hw,sy*hh,sz*hd),rx,ry)) for sx,sz in [(-1,-1),(1,-1),(1,1),(-1,1)]] for sy in (-1,1)]
+    solid(rows,m)
+# Dual-tier sweeping carbon dash cowl (vanishing point unobstructed above y=-0.31)
+_cowl_rows=[]
+for k in range(-32,33):
+    u=k/32.0; x=u*1.16; y0=-.458+.056*u*u; z0=-.620+.175*u*u
+    prof=[(0,.082,-.018),(0,.070,.068),(0,.042,.092),(0,-.065,.076),(0,-.088,-.020),(0,.042,-.076)]
+    _cowl_rows.append([(x,y0+py,z0+pz) for _,py,pz in prof])
+solid(_cowl_rows,'carbon')
+# Upper glare-shield binnacle hood & brushed-alloy / cyan holo emitter lip (raised +0.028m for full center screen clearance)
+_hood_rows=[]
+for k in range(-20,21):
+    u=k/20.0; x=u*.58; arch=max(0.0,1.0-u*u)
+    y0=-.350+.066*arch; z0=-.625+.025*u*u
+    prof=[(0,.008,-.055),(0,.010,.032),(0,-.006,.042),(0,-.010,.028),(0,-.006,-.052)]
+    _hood_rows.append([(x,y0+py,z0+pz) for _,py,pz in prof])
+solid(_hood_rows,'carbon')
+# Upper holographic projector emitter bar along the cowl lip
+_cbox(0,-.284,-.598,.46,.012,.034,A,-.12,0)
+_cbox(0,-.280,-.590,.40,.006,.014,I,-.12,0)
+for j in range(-28,29):
+    u=j/28.0
+    _p=Vector((u*1.10,-.458+.056*u*u+.084,-.620+.175*u*u+.032))
+    if j==-28: _alloy_trim=[]
+    _alloy_trim.append([_p+Vector((0,.004*cos(t),.004*sin(t))) for t in angles(8)])
+    if j==28: solid(_alloy_trim,A)
+_lip_pts=[Vector((u*.56,-.350+.066*max(0.0,1.0-u*u)+.009,-.625+.025*u*u+.038)) for u in [k/20.0 for k in range(-11,12)]]
+solid([[p+Vector((0,.0034*cos(t),.0034*sin(t))) for t in angles(8)] for p in _lip_pts],I)
+# 3 recessed curved glass-cockpit screen bezels (left +24 deg, raised center, right -24 deg)
+_cbox(0,-.340,-.588,.378,.130,.018,D,-.18,0)
+_cbox(0,-.277,-.579,.386,.009,.020,A,-.18,0)
+_cbox(0,-.403,-.604,.386,.009,.020,A,-.18,0)
 for d in [-1,1]:
-    tube((d*1.18,-.5,-.66),(d*.49,.94,-.69),.065,'carbon',12)
-    tube((d*1.12,-.5,-.634),(d*.43,.94,-.664),.009,A)
-    ball(.54*d,-.42,-.29,.15,.22,.14,'carbon')
-    for j in range(6): box(d*(.084+j*.021),-.335,-.51,.015,.006,.006,I if j<4 else W)
+    _cbox(d*.193,-.340,-.589,.011,.134,.022,A,-.18,0)
+    # Wing bezels angled inward +-24 deg
+    ry=-d*.419
+    _cbox(d*.355,-.388,-.535,.236,.120,.018,D,-.20,ry)
+    _cbox(d*.355,-.329,-.524,.244,.009,.020,A,-.20,ry)
+    _cbox(d*.355,-.447,-.548,.244,.009,.020,A,-.20,ry)
+    _cbox(d*.468,-.388,-.485,.011,.124,.022,A,-.20,ry)
+# Slim aerodynamic A-pillars with brushed-alloy inner edge trim & lower sill bolsters
 for d in [-1,1]:
-    for j in range(6): box(d*.35,-.45+j*.012,-.49,.20,.004,.013,A)
-    tube((d*.165,-.37,-.446),(d*.143,-.244,-.45),.014,A)
-    box(d*.144,-.253,-.431,.029,.007,.006,I)
+    ap_lo=Vector((d*1.15,-.51,-.65)); ap_hi=Vector((d*.48,.95,-.70))
+    solid([[ap+Vector((d*px,py,pz)) for px,py,pz in [(-.024,0,.026),(.016,0,.042),(.030,0,-.028),(-.020,0,-.042)]] for ap in (ap_lo,ap_hi)],'carbon')
+    tube((d*1.116,-.50,-.624),(d*.446,.95,-.674),.007,A,8)
+    # Sleek lower sill bolster & recessed climate louver slats
+    _cbox(d*.64,-.485,-.36,.18,.11,.34,'carbon',.12,-d*.25)
+    _cbox(d*.55,-.432,-.36,.014,.014,.32,A,.12,-d*.25)
+    for j in range(4):
+        _cbox(d*.355,-.470+j*.009,-.48,.16,.004,.014,A,-.10,-d*.419)
+# Central steering column shroud
+_cbox(0,-.368,-.490,.12,.068,.135,'carbon',-.14,0)
+_cbox(0,-.364,-.455,.126,.072,.018,A,-.14,0)
 emit('Cabin',.005)
-ball(0,-.048,0,.092,.052,.041,'carbon')
+# Ultra-sleek butterfly carbon steering yoke with central mini-screen recess, paddles & LED brow
+_hub_prof=[(-.078,-.070),(.078,-.070),(.092,-.042),(.092,.002),(.076,.012),(-.076,.012),(-.092,.002),(-.092,-.042)]
+solid([[(x,y,z) for x,y in _hub_prof] for z in (-.022,-.018,.010,.014)],'carbon')
+# Central mini-screen dark recess & alloy side brackets
+_cbox(0,-.034,.016,.088,.044,.010,D)
+# Top LED shift/boost light-bar housing brow
+_cbox(0,.012,.012,.142,.014,.024,'carbon')
+_cbox(0,.018,.015,.138,.004,.020,A)
 for d in [-1,1]:
-    tube((0,-.05,0),(d*.2,-.02,0),.033,A)
-    solid([[(d*(x+r*cos(t)),y,r*sin(t)) for t in angles(12)] for x,y,r in [(.19,-.11,.016),(.213,-.04,.027),(.205,.07,.027),(.18,.126,.025),(.14,.139,.018),(.136,.138,.008)]],'carbon')
-    for j in range(4): ball(d*(.12+j*.018),-.023,.034,.006,.006,.005,W)
-    tube((d*.146,.133,0),(d*.16,.128,0),.021,'red')
-for j in range(-1,2): tube((j*.012,-.051,.042),(j*.012+.007,-.031,.042),.003,I)
+    _cbox(d*.052,-.034,.015,.012,.048,.012,A)
+    # Sculpted twin spoke connecting hub to butterfly grip
+    _cbox(d*.126,-.034,.002,.082,.028,.020,'carbon',0,-d*.10)
+    _cbox(d*.124,-.034,.011,.076,.010,.008,A,0,-d*.10)
+    # Contoured F1 butterfly grip (smoothly lofted for subsurf)
+    _grip_path=[(.142,-.106,.004,.012),(.168,-.088,.006,.019),(.186,-.046,.008,.023),(.188,.005,.008,.022),(.176,.048,.006,.020),(.150,.072,.003,.016),(.126,.074,0,.008)]
+    solid([[(d*(gx+r*cos(t)),gy,gz+r*1.15*sin(t)) for t in angles(14)] for gx,gy,gz,r in _grip_path],'carbon')
+    # Ergonomic thumb-rest cyan accent & lower horn alloy tip
+    _cbox(d*.162,-.012,.017,.012,.026,.007,I,0,-d*.18)
+    _cbox(d*.146,-.098,.006,.024,.012,.016,A,d*.25,0)
+    # Metallic paddle shifters behind the spokes (rotate with Yoke!)
+    _cbox(d*.136,-.010,-.030,.052,.072,.006,A,.08,-d*.16)
+    _cbox(d*.106,-.018,-.024,.032,.016,.008,D,0,-d*.10)
 emit('Yoke',0,1)
 # Fluted lighthouse and staggered residential orchard, with occupied sky lobbies.
 for style in range(2):
