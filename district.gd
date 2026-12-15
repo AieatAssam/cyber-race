@@ -169,7 +169,8 @@ func stands(s):
 			var t=track.frame(s+j*8)
 			if j%3==0:
 				var aisle=t.translated_local(Vector3(d*14.22,1,0))
-				c.batch("Fan6",aisle,Color(.76,.29,.055,-1.32-j*.022))
+				var walker="Fan9" if (j+(1 if d>0 else 0))%2==0 and c.models.has("Fan9") else "Fan6"
+				c.batch(walker,aisle,Color(.76,.29,.055,-1.32-j*.022))
 			for h in 4:
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
 				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.12,.18,8))
@@ -180,10 +181,11 @@ func stands(s):
 					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
 					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
 					if (i+j+h)%4==0:
-						pose=7
+						pose=8 if (i+j*2+h+(1 if d>0 else 0))%2==0 and c.models.has("Fan8") else 7
 						p.origin-=p.basis.y*.44
 						c.box("dark",p,Vector3(0,.61,0),Vector3(.55,.37,.42))
-					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase),.36+.32*sin(phase*3.),phase))
+						phase+=pose*1.37
+					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase*1.3),.36+.32*sin(phase*3.),phase))
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -311,7 +313,8 @@ func infrastructure():
 				c.box("alloy",walk,Vector3(j,.43,2*side),Vector3(.08,.9,.08))
 			for j in 4:
 				var foot=walk.translated_local(Vector3(10*side-5+j*3,0,side*.72)).rotated_local(Vector3.UP,PI/2)
-				c.batch("Fan6",foot,Color(.18+j*.16,.31,.63,-1.17-j*.22-side*.09))
+				var walker="Fan9" if (j+(1 if side>0 else 0))%2==0 and c.models.has("Fan9") else "Fan6"
+				c.batch(walker,foot,Color(.18+j*.16,.31,.63,-1.17-j*.22-side*.09))
 		c.flush_batches()
 	for s in [160,810,1260,1920,2510,3400,4070,4550,5200,5720,6410,7190,8520,9100,9960,10400,11180,11970,12520]:
 		for side in [-1,1]:
@@ -430,6 +433,7 @@ func vistas():
 			c.box("ice",t,Vector3(0,d*3.7,0),Vector3(196,.21,.4))
 		for j in 5:
 			var pod=mesh(self,c.models.Train,"",Vector3.ZERO,Vector3.ONE)
+			pod.transform=t
 			pods.append([pod,t,j,1 if at%4 else -1])
 		c.flush_batches()
 	# A heavy lift carrier descends to a pair of runway lights.
@@ -501,7 +505,10 @@ func animate_vistas(s):
 	for cue in venue_audio:
 		var near=cue.position.distance_squared_to(race.player.position)<40000
 		if near!=cue.playing: cue.playing=near
+	var cam=get_viewport().get_camera_3d()
+	var cam_pos=cam.global_position if cam else Vector3.ZERO
 	for p in pods:
+		if cam and p[1].origin.distance_squared_to(cam_pos)>722500.: continue
 		var x=fposmod(clock*39+p[2]*39,195)-97.5
 		p[0].transform=p[1].translated_local(Vector3(x*p[3],0,0)).rotated_local(Vector3.UP,-PI*.5*p[3])
 	carrier.transform=track.frame(6410).translated_local(Vector3(0,34-20*smoothstep(6160.,6390.,s),0)).rotated_local(Vector3.UP,.27).rotated_local(Vector3.RIGHT,-.14)

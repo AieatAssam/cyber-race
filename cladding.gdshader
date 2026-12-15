@@ -37,6 +37,8 @@ void fragment(){
  if(concrete){float stain=.5+.5*sin(p.x*15.+sin(p.x*26.))*resolved; ALBEDO*=.85-.27*stain*exp(-q.y*3.); METALLIC=.04; ROUGHNESS=.84;}
  if(carbon){EMISSION=vec3(.009,.014,.023); float weave=sin(p.x*1600.)*sin(p.y*1600.)*(1.-smoothstep(.00035,.0017,length(fw))); ALBEDO*=.8+.2*weave; ROUGHNESS=.36+.09*weave;}
  AO=surface_map.a*(1.-wear*.53);
- ROUGHNESS=slope_roughness(surface_map.rg*.39,ROUGHNESS+detail*.07*(height-.5));
+ vec2 normal_slope=surface_map.rg*.39+vec2(.11,-.19)*(wear+detail*.16*(height-.5));
  NORMAL=normalize(NORMAL+vec3(surface_map.rg-.5,0.)*.19+vec3(.11,-.19,0.)*(wear+detail*.16*(height-.5)));
+ ROUGHNESS=slope_roughness(normal_slope,ROUGHNESS+detail*.07*(height-.5));
+ ROUGHNESS=max(ROUGHNESS,clamp(length(fwidth(NORMAL))*.65,0.,.55));
 }

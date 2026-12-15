@@ -76,11 +76,14 @@ void fragment(){
  float grazing=pow(1.-abs(dot(VIEW,NORMAL)),3.);
  float wash=pow(1.-fract(grid.y*.125),5.)*(.4+.6*cos(grid.x*1.57));
  float rib=band(-grid.x,.055)-band(-grid.x,.024)*2.;
- NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*((cross(wn,vec3(0.,1.,0.))*rib*.38+vec3(0.,band(-grid.y,.115)*.22,0.))*(1.-farfade)));
+ float mullion=band(-grid.y,.115);
+ NORMAL=normalize(NORMAL+mat3(VIEW_MATRIX)*((cross(wn,vec3(0.,1.,0.))*rib*.38+vec3(0.,mullion*.22,0.))*(1.-farfade)));
  ALBEDO=mix(vec3(.015,.033,.049),mix(vec3(.07,.088,.12),vec3(.12,.098,.085),data.w),frame)*(1.-streak*(.21+.62*data.z));
  AO=pane.a*(1.-frame*.34-streak*.14);
  NORMAL=normalize(NORMAL+vec3(streak*.03,0.,0.)+vec3(pane.rg-.5,0.)*.18);
- ROUGHNESS=slope_roughness(pane.rg*.18,max(.13+.2*farfade,.12+.23*(pane.b-.5)+frame*.33+streak*.19));
+ vec2 facade_slope=pane.rg*.18+vec2(rib*.38,mullion*.22)*(1.-farfade)+vec2(streak*.03,0.);
+ ROUGHNESS=slope_roughness(facade_slope,max(.13+.2*farfade,.12+.23*(pane.b-.5)+frame*.33+streak*.19));
+ ROUGHNESS=max(ROUGHNESS,clamp(length(fwidth(NORMAL))*.65,0.,.55));
  METALLIC=.71-.25*frame;
  EMISSION=reflection*(.25+.69*grazing)*(1.-frame*.94)+mix(lamp*lit*interior,vec3(.064,.053,.047),farfade)*(1.-grazing*.72)+mix(vec3(.12,.53,.87),vec3(1.,.19,.054),step(.59,data.w))*strip*smoothstep(.32,.86,suite)+mix(vec3(.015,.1,.23),vec3(.32,.08,.015),data.w)*mix(wash,.067,farfade);
 }

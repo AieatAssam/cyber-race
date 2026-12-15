@@ -128,8 +128,8 @@ func _ready():
 		layer.add_child(status)
 		status.position=Vector2(46,300)
 		if DisplayServer.get_name()!="headless":
-			initial_tier=tier
-			warming=9 if console.forward and not console.mobile else 2
+			initial_tier=tier if auto_quality else [0,1,1,2,2,0][console.opt.Preset]
+			warming=(9 if auto_quality else 3) if console.forward and not console.mobile else 2
 			shutter=ColorRect.new()
 			layer.add_child(shutter)
 			shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -177,6 +177,7 @@ func quality(level,resize=true):
 		get_viewport().screen_space_aa=2
 		if blur.shader: blur.set_shader_parameter("finish_edges",tier>0)
 		get_viewport().scaling_3d_scale=[.62,1.,1.][tier]
+	if has_node("City"): get_node("City").set_tier(tier)
 	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
 	status_time=2.
 

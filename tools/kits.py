@@ -4,7 +4,14 @@ from math import *
 from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 materials={}
-verts=[]; faces=[]; tags=[]
+verts=[]; faces=[]; tags=[]; vert_uvs=[]; vert_cols=[]; vert_norms=[]
+def _pad_attrs():
+    missing=len(verts)-len(vert_uvs)
+    if missing>0:
+        vert_uvs.extend([(0.65,0.78)]*missing)
+        vert_cols.extend([(0.12,0.24,0.06,1.0)]*missing)
+        vert_norms.extend([None]*missing)
+
 def solid(rows,m):
     n=len(rows[0]); k=len(verts)
     for row in rows: verts.extend(row)
@@ -17,14 +24,17 @@ def solid(rows,m):
     tags.extend([m]*(2+n*(len(rows)-1)))
 
 def emit(name,bevel=0,sub=0):
+    _pad_attrs()
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata([(x,-z,y) for x,y,z in verts],[],faces)
     slots=list(dict.fromkeys(tags))
     for m in slots: mesh.materials.append(materials.setdefault(m,bpy.data.materials.get(m) or bpy.data.materials.new(m)))
     for p,m in zip(mesh.polygons,tags):
-        p.material_index=slots.index(m); p.use_smooth=bool(sub) or m in ('leaf','jacket','skin','hair','denim','silk','disc') or name in ('Drone','Duct','ExpressPod')
+        p.material_index=slots.index(m); p.use_smooth=bool(sub) or m in ('leaf','bark','jacket','skin','hair','denim','silk','disc') or name in ('Drone','Duct','ExpressPod')
+    leaf_idx=slots.index('leaf') if 'leaf' in slots else -1
     bm=bmesh.new(); bm.from_mesh(mesh)
-    bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+    recalc_faces=[f for f in bm.faces if f.material_index!=leaf_idx]
+    if recalc_faces: bmesh.ops.recalc_face_normals(bm,faces=recalc_faces)
     bm.to_mesh(mesh); bm.free()
     ob=bpy.data.objects.new(name,mesh); bpy.context.collection.objects.link(ob)
     if bevel:
@@ -54,7 +64,31 @@ def emit(name,bevel=0,sub=0):
                     loop[xy].uv=(x,1-y)
                     loop[zw].uv=(-z,1)
         bm.to_mesh(mesh); bm.free()
-    verts.clear(); faces.clear(); tags.clear()
+    if 'leaf' in slots and not bevel and not sub:
+        uv_layer=mesh.uv_layers[0] if mesh.uv_layers else mesh.uv_layers.new(name='UVMap')
+        col_attr=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='CORNER')
+        mesh.color_attributes.active_color=col_attr
+        has_custom=any(n is not None for n in vert_norms)
+        base_norms=[tuple(cn.vector) for cn in mesh.corner_normals] if has_custom else None
+        for p in mesh.polygons:
+            is_leaf=(p.material_index==leaf_idx)
+            for li in p.loop_indices:
+                vi=mesh.loops[li].vertex_index
+                if is_leaf:
+                    uv_layer.data[li].uv=vert_uvs[vi]
+                    col_attr.data[li].color=vert_cols[vi]
+                else:
+                    col_attr.data[li].color=(1.0,1.0,1.0,1.0)
+        if has_custom:
+            norms=[]
+            for li,loop in enumerate(mesh.loops):
+                vn=vert_norms[loop.vertex_index]
+                if vn is not None:
+                    norms.append((vn[0],-vn[2],vn[1]))
+                else:
+                    norms.append(base_norms[li])
+            mesh.normals_split_custom_set(norms)
+    verts.clear(); faces.clear(); tags.clear(); vert_uvs.clear(); vert_cols.clear(); vert_norms.clear()
     return ob
 
 def angles(n): return [tau*i/n for i in range(n)]
@@ -69,38 +103,212 @@ def ring(r,y,w,h,m,n=48):
         solid([[(a*cos(u),y+b,a*sin(u)) for a,b in [(r-w,-h),(r+w,-h),(r+w,h),(r-w,h)]] for u in (t,t+tau/n)],m)
 def box(x,y,z,w,h,d,m,rot=0):
     solid([[(a*cos(rot)-b*sin(rot),y+i*h/2,a*sin(rot)+b*cos(rot)) for a,b in [(x+j*w/2,z+k*d/2) for j,k in [(-1,-1),(1,-1),(1,1),(-1,1)]]] for i in [-1,1]],m)
-A,D,G,I,W,L='alloy','dark','glass','ice','amber','leaf'
-# Small folded, rounded leaf clusters. Solid silhouettes avoid alpha sorting.
-def spray(center,t,r,tilt):
-    base=Vector(center)
-    axis=Vector((cos(t),tilt,sin(t)))*r
-    wing=Vector((-sin(t),.32*sin(3*t),cos(t)))*r*.38
-    k=len(verts)
-    verts.extend([base,base+axis*.38+wing,base+axis*.84+wing*.69,base+axis,
-                  base+axis*.84-wing*.69,base+axis*.38-wing,base+axis*.54+Vector((0,r*.24,0))])
-    for j in range(6):
-        faces.append((k+j,k+(j+1)%6,k+6)); tags.append(L)
+A,B,D,G,I,W,L='alloy','bark','dark','glass','ice','amber','leaf'
+# Small folded micro-leaf blades with curved outward normals, UVs and species colors.
+def _hash01(a,b,c=0.0):
+    v=sin(a*12.9898+b*78.233+c*37.719)*43758.5453
+    return v-floor(v)
 
-def tree(x,y,z,s,sprays=False):
-    kind=int(abs(x*5+z*3))%3
-    height=[3.6,4.65,3.1][kind]*s
-    tube((x,y,z),(x,y+height,z),.119*s,D,8,.028*s)
-    for i in range(12):
-        a=i*2.4+x; h=(i+1)/12
-        r=[1.22,.75,1.43][kind]*(1-h**3)*s
-        tip=Vector((x+r*cos(a),y+height*(.51+.49*h),z+r*sin(a)))
-        root=Vector((x,tip.y-.76*s,z))
-        joint=root.lerp(tip,.52)-Vector((0,.14*s,0))
-        tube(root,joint,.059*s,D,5,.036*s)
-        tube(joint,tip,.038*s,D,5,.014*s)
-        for j in range(8 if sprays else 3):
-            t=j*2.4+i
-            bud=tip+Vector((cos(t),.6*sin(4*t)+.31,sin(t)))*s*.46
-            if sprays: tube(tip,bud,.019*s,D,4,.006*s)
-            for k in range(17 if sprays else 6):
-                angle=k*2.4+t
-                spray(bud,angle,s*(.34+.19*sin(angle*7)**2)* ([.62,.54,.69][kind] if sprays else 1.13),
-                      .24+.71*cos(k*3.7+t)+[0,.55,-.36][kind])
+def leaf_blade(pos,axis,wing,fold,depth_v,col,crown_c,jitter):
+    _pad_attrs()
+    k=len(verts)
+    tip_drop=Vector((0,-axis.length*0.08,0))
+    v0=pos
+    v1=pos+axis*0.44+wing+fold
+    v2=pos+axis+tip_drop
+    v3=pos+axis*0.44-wing+fold
+    verts.extend([v0,v1,v2,v3])
+    faces.extend([(k,k+1,k+2),(k,k+2,k+3)])
+    tags.extend([L,L])
+    vert_uvs.extend([(0.0,depth_v),(0.45,depth_v),(1.0,depth_v),(0.45,depth_v)])
+    c4=(col[0],col[1],col[2],1.0)
+    vert_cols.extend([c4,c4,c4,c4])
+    out=(pos+axis*0.5-crown_c)
+    out=out.normalized() if out.length>1e-4 else Vector((0,1,0))
+    base_n=(out*0.68+Vector((0,0.28,0))+jitter*0.30).normalized()
+    w_n=wing.normalized()*0.26 if wing.length>1e-4 else Vector((0,0,0))
+    n0=tuple(base_n)
+    n1=tuple((base_n+w_n).normalized())
+    n2=tuple((base_n+Vector((0,0.12,0))).normalized())
+    n3=tuple((base_n-w_n).normalized())
+    vert_norms.extend([n0,n1,n2,n3])
+
+def _species_col(kind,t_mix,accent_r):
+    if kind==0: # Japanese Maple: vibrant jade-olive + warm copper-maple tip accents
+        if accent_r>0.74:
+            return (0.28+0.06*t_mix,0.115+0.05*t_mix,0.042,1.0)
+        return (0.055+0.18*t_mix,0.19+0.15*t_mix,0.058+0.025*t_mix)
+    if kind==1: # Weeping Willow: luminous silvery sage-green
+        return (0.045+0.14*t_mix,0.18+0.17*t_mix,0.092+0.055*t_mix)
+    if kind==2: # Slender Bamboo: crisp vibrant emerald-jade & lime
+        return (0.035+0.17*t_mix,0.21+0.20*t_mix,0.058+0.03*t_mix)
+    # Full Park Canopy (Linden) / Vines / Ferns: rich forest emerald to sunlit linden
+    return (0.028+0.15*t_mix,0.155+0.19*t_mix,0.048+0.035*t_mix)
+
+def _sprig_rosette(center,dir_v,n_leaves,leaf_len,width_r,tilt_bias,depth_v,kind,crown_c,seed,droop=0.0,spread=0.05):
+    fwd=dir_v.normalized() if dir_v.length>1e-4 else Vector((1,0,0))
+    side=Vector((-fwd.z,0,fwd.x))
+    side=side.normalized() if side.length>1e-4 else Vector((1,0,0))
+    up=side.cross(fwd).normalized()
+    for i in range(n_leaves):
+        h1=_hash01(seed,i*1.73,1.1)
+        h2=_hash01(seed*2.1,i*3.17,2.3)
+        h3=_hash01(seed*0.7,i*5.11,3.7)
+        ang=(i/max(1,n_leaves))*tau+(h1-0.5)*0.65
+        radial=Vector((cos(ang),0,sin(ang))) if droop==0.0 else (fwd*0.35+side*cos(ang)*0.7+Vector((0,-droop,0))).normalized()
+        if droop==0.0:
+            ax_dir=(radial*0.82+fwd*0.28+Vector((0,tilt_bias+(h2-0.5)*0.48,0))).normalized()
+        else:
+            ax_dir=(radial+Vector(((h1-0.5)*0.45,-droop*(0.65+0.45*h2),(h3-0.5)*0.45))).normalized()
+        l_len=leaf_len*(0.78+0.44*h1)
+        axis=ax_dir*l_len
+        w_dir=ax_dir.cross(Vector((0,1,0)))
+        if w_dir.length<1e-4: w_dir=Vector((1,0,0))
+        w_dir=w_dir.normalized()
+        wing=(w_dir*cos((h2-0.5)*0.7)+up*sin((h2-0.5)*0.7))*(l_len*width_r)
+        fold=Vector((0,l_len*0.14*(0.5+h3),0))
+        pos=center+ax_dir*(l_len*0.14)+Vector(((h1-0.5)*spread,(h2-0.5)*spread*0.75,(h3-0.5)*spread))
+        col=_species_col(kind,0.22+0.58*depth_v+0.20*h2,h3)
+        jitter=Vector((h1-0.5,h2-0.5,h3-0.5)).normalized()
+        leaf_blade(pos,axis,wing,fold,depth_v,col,crown_c,jitter)
+
+def spray(center,t,r,tilt,kind=3,depth_v=0.82):
+    # Compact multi-leaf micro-sprig for vines/trellises/low-detail foliage.
+    base=Vector(center)
+    crown=base-Vector((cos(t)*0.3,0.4,sin(t)*0.3))
+    d_v=Vector((cos(t),tilt,sin(t)))
+    _sprig_rosette(base,d_v,5,max(0.085,min(0.15,r*0.48)),0.40,tilt*0.5,depth_v,kind,crown,t*13.7+base.x*5.1+base.y*3.3,spread=0.06)
+
+def tree(x,y,z,s,sprays=False,kind=None):
+    if kind is None: kind=int(abs(x*3.7+z*5.3))%4
+    base=Vector((x,y,z))
+    if kind==0: # Tiered Japanese Maple: curved multi-fork bark + lush layered horizontal leaf clouds
+        h=3.05*s
+        crown_c=base+Vector((0,h*0.68,0))
+        p0=base; p1=base+Vector((0.06*s,h*0.24,0.03*s)); p2=base+Vector((-0.04*s,h*0.45,-0.02*s))
+        tube(p0,p1,0.105*s,B,8,0.078*s); tube(p1,p2,0.078*s,B,7,0.056*s)
+        limbs=4
+        for i in range(limbs):
+            a=i*tau/limbs+0.4+x*0.3
+            tier_h=h*(0.55+0.11*i)
+            r1=(0.78+0.25*(1-i/limbs))*s
+            j1=p2+Vector((r1*0.52*cos(a),tier_h-p2.y-0.07*s,r1*0.52*sin(a)))
+            j2=p2+Vector((r1*cos(a+0.18),tier_h-p2.y,r1*sin(a+0.18)))
+            tube(p2,j1,0.048*s,B,6,0.032*s); tube(j1,j2,0.032*s,B,5,0.018*s)
+            if sprays:
+                _sprig_rosette(j1.lerp(j2,0.65),j2-j1,24,0.135*s,0.44,0.08,0.52,0,crown_c,i*97+x*3,spread=0.14*s)
+            forks=3
+            for f in range(forks):
+                fa=a+(f-1)*0.72
+                fr=(0.56+0.25*sin(f+i))*s
+                tip=j2+Vector((fr*cos(fa),(f-1)*0.15*s,fr*sin(fa)))
+                tube(j2,tip,0.018*s,B,4,0.008*s)
+                pads=13 if sprays else 3
+                for p in range(pads):
+                    pa=fa+p*2.4
+                    pr=(0.08+0.42*(p/max(1,pads)))*s
+                    bud=j2.lerp(tip,0.45+0.55*(p%3)/2.0)+Vector((pr*cos(pa),0.05*sin(p*1.9)*s,pr*sin(pa)))
+                    if sprays and p%4==0: tube(tip,bud,0.007*s,B,4,0.003*s)
+                    depth=min(1.0,max(0.32,(bud-crown_c).length/(1.3*s)))
+                    _sprig_rosette(bud,bud-tip,24 if sprays else 9,0.135*s if sprays else 0.16*s,0.44,0.08,depth,0,crown_c,i*31+f*11+p+x*7,spread=0.12*s)
+    elif kind==1: # Weeping Willow: smooth multi-segment arched boughs + upper crown + draping fronds
+        h=3.85*s
+        crown_c=base+Vector((0,h*0.64,0))
+        p0=base; p1=base+Vector((0.05*s,h*0.32,-0.04*s)); p2=base+Vector((0.02*s,h*0.56,0.02*s))
+        tube(p0,p1,0.125*s,B,8,0.092*s); tube(p1,p2,0.092*s,B,7,0.064*s)
+        boughs=7 if sprays else 5
+        for i in range(boughs):
+            a=i*tau/boughs+0.25+z*0.4
+            r_out=(1.08+0.26*sin(i*2.1))*s
+            # Smooth 5-segment curved arch (no sharp V-elbow)
+            segs=4 if sprays else 3
+            pts=[]
+            for sg in range(segs+1):
+                f=sg/segs
+                rr=r_out*f
+                dy=h*(0.34*sin(f*pi*0.72)-0.12*f*f)
+                pts.append(p2+Vector((rr*cos(a),dy,rr*sin(a))))
+            for sg in range(segs):
+                r0_b=(0.044*(1-0.68*sg/segs))*s
+                r1_b=(0.044*(1-0.68*(sg+1)/segs))*s
+                tube(pts[sg],pts[sg+1],r0_b,B,5,max(0.010*s,r1_b))
+            # Fuller upper crown foliage along the curved arch
+            if sprays:
+                for sg in range(1,segs):
+                    for side_o in (-1,1):
+                        c_pt=pts[sg]+Vector((-sin(a)*0.16*side_o*s,0.08*s,cos(a)*0.16*side_o*s))
+                        _sprig_rosette(c_pt,c_pt-crown_c,22,0.13*s,0.28,-0.25,0.72,1,crown_c,i*73+sg*19+side_o,spread=0.14*s)
+            strands=8 if sprays else 2
+            for st in range(strands):
+                frac=0.35+0.65*(st/max(1,strands-1))
+                idx_f=frac*segs
+                i0=min(segs-1,int(idx_f))
+                anchor=pts[i0].lerp(pts[i0+1],idx_f-i0)+Vector((0.14*s*cos(st*2.4+i),0.04*s,0.14*s*sin(st*2.4+i)))
+                curtain_len=(0.95+0.55*_hash01(i,st,x))*s
+                mid_drop=anchor-Vector((0,curtain_len*0.5,0))
+                bot_drop=anchor-Vector((0,curtain_len,0))
+                if sprays:
+                    tube(anchor,mid_drop,0.007*s,B,4,0.004*s)
+                    tube(mid_drop,bot_drop,0.004*s,B,4,0.0025*s)
+                tiers=6 if sprays else 3
+                for ti in range(tiers):
+                    pt=anchor.lerp(bot_drop,ti/max(1,tiers-1))
+                    depth=min(1.0,max(0.30,(pt-crown_c).length/(1.35*s)))
+                    _sprig_rosette(pt,pt-crown_c,14 if sprays else 7,0.125*s if sprays else 0.155*s,0.24,-0.8,depth,1,crown_c,i*47+st*13+ti,droop=1.15,spread=0.07*s)
+    elif kind==2: # Slender Bamboo: multi-stem clustered canes + lush feathery sprays
+        h=4.65*s
+        crown_c=base+Vector((0,h*0.66,0))
+        canes=7 if sprays else 4
+        for c in range(canes):
+            ca=c*tau/canes+0.3+x*0.2
+            cr=(0.08+0.15*(c%2))*s
+            lean=(0.14+0.18*_hash01(c,x,z))*s
+            ch=h*(0.76+0.24*_hash01(c,z,1.7))
+            c_base=base+Vector((cr*cos(ca),0,cr*sin(ca)))
+            segs=7 if sprays else 4
+            prev=c_base
+            for sg in range(1,segs+1):
+                f=sg/segs
+                nxt=c_base+Vector((lean*f*f*cos(ca),ch*f,lean*f*f*sin(ca)))
+                tube(prev,nxt,0.036*s*(1-0.55*(sg-1)/segs),B,6,0.036*s*(1-0.58*f))
+                if sg>=3:
+                    buds=3 if sprays else 1
+                    for bd in range(buds):
+                        ba=ca+sg*2.1+bd*2.1
+                        twig_tip=nxt+Vector((0.36*s*cos(ba),0.22*s,0.36*s*sin(ba)))
+                        if sprays: tube(nxt,twig_tip,0.006*s,B,4,0.003*s)
+                        for cl in range(3 if sprays else 2):
+                            pt=nxt.lerp(twig_tip,0.35+0.65*(cl/2.0))
+                            depth=min(1.0,max(0.38,0.45+0.55*f))
+                            _sprig_rosette(pt,twig_tip-nxt,20 if sprays else 9,0.13*s if sprays else 0.155*s,0.22,0.18,depth,2,crown_c,c*59+sg*17+bd*7+cl,spread=0.09*s)
+                prev=nxt
+    else: # Full Park Canopy (Linden): gnarled branching crown + lush dense inner & outer canopy
+        h=3.75*s
+        crown_c=base+Vector((0,h*0.65,0))
+        p0=base; p1=base+Vector((-0.05*s,h*0.26,0.04*s)); p2=base+Vector((0.03*s,h*0.46,-0.02*s))
+        tube(p0,p1,0.13*s,B,8,0.095*s); tube(p1,p2,0.095*s,B,7,0.068*s)
+        limbs=6 if sprays else 5
+        for i in range(limbs):
+            a=i*tau/limbs+0.15+z*0.3
+            r_lim=(0.98+0.24*sin(i*1.7))*s
+            j1=p2+Vector((r_lim*0.46*cos(a),h*(0.18+0.08*(i%2)),r_lim*0.46*sin(a)))
+            j2=p2+Vector((r_lim*cos(a+0.15),h*(0.30+0.10*((i+1)%2)),r_lim*sin(a+0.15)))
+            tube(p2,j1,0.055*s,B,6,0.036*s); tube(j1,j2,0.036*s,B,5,0.018*s)
+            if sprays:
+                _sprig_rosette(j1.lerp(j2,0.5),j1-crown_c,38,0.14*s,0.46,0.12,0.42,3,crown_c,i*89+z*5,spread=0.18*s)
+            subs=3
+            for sb in range(subs):
+                sa=a+(sb-1)*0.68
+                sr=(0.48+0.22*cos(sb*2.1))*s
+                tip=j2+Vector((sr*cos(sa),(0.28-0.16*sb)*s,sr*sin(sa)))
+                tube(j2,tip,0.018*s,B,4,0.008*s)
+                clusters=4 if sprays else 2
+                for cl in range(clusters):
+                    ca=sa+cl*1.7
+                    offset=Vector((0.32*s*cos(ca),(cl-1.5)*0.22*s,0.32*s*sin(ca)))
+                    bud=j1.lerp(tip,0.32+0.68*(cl/max(1,clusters-1)))+offset
+                    depth=min(1.0,max(0.28,(bud-crown_c).length/(1.25*s)))
+                    _sprig_rosette(bud,bud-crown_c,54 if sprays else 15,0.14*s if sprays else 0.165*s,0.46,0.16,depth,3,crown_c,i*41+sb*13+cl*5,spread=0.16*s)
 def skin(stations,m=G,n=8):
     solid([[(x+r*cos(t+rot),y,z+r*sin(t+rot)) for t in angles(n)] for y,r,rot,x,z in stations],m)
 
@@ -334,22 +542,50 @@ emit('Mast',.028)
 box(0,0,-.56,22,14,.84,D)
 for x in [-11,11]: tube((x,-8,0),(x,8,0),.25,A)
 emit('Frame',.19)
-box(0,0,0,12,1.4,5,A)
-for j in range(-4,5,2): tree(j,.7,sin(j),1+.27*cos(j),True)
-for i in range(21):
-    x=5.72*sin(i*8.1)
-    for j in range(3+i%5):
-        for side in [-1,1]:
-            base=(x+.09*sin(j*2+i),.74-j*.32,side*2.54)
-            if j==0: tube((x,.49,side*2.53),(x,.81,side*2.53),.22,D,8,.31)
-            for k in range(7): spray(base,k*2.4+j,.36,-.9+.58*sin(k))
-# Climbing jasmine on two trellises above the outer planter lips.
+box(0,0,0,12,1.3,5,A)
+# Neat recessed planter boxes & coping around the deck perimeter.
+box(0,.68,0,11.3,.12,4.3,B)
+for side in (-1,1):
+    box(0,.74,side*2.32,11.8,.28,.36,A)
+    for j in range(-5,6):
+        box(j*1.05,.90,side*2.32,.92,.06,.44,A)
+for x_s in (-5.78,5.78): box(x_s,.74,0,.44,.28,4.6,A)
+# Place all 4 distinct species prominently across the planter (Maple, Willow, Bamboo, Linden).
+for idx,j in enumerate(range(-4,5,2)):
+    species=[0,1,2,3,0][idx]
+    tree(j,.7,sin(j)*.85,[0.96,1.04,1.08,1.02,0.92][idx],True,kind=species)
+# Low groundcover ferns & moss tufts around tree bases so the planter bed reads lush.
+for i in range(34):
+    gx=-5.0+10.0*(i/33.0)+0.22*sin(i*3.7)
+    gz=-1.65+3.3*_hash01(i,2.9,1.3)
+    gc=Vector((gx,0.74,gz))
+    _sprig_rosette(gc,Vector((0,1,0)),16,0.24+0.10*_hash01(i,4.1,2.2),0.36,0.18,0.72,1 if i%3==0 else 3,gc-Vector((0,0.4,0)),i*23.1,spread=0.20)
+# Lush trailing vines draping cleanly over the planter edges.
+for i in range(28):
+    x=-5.4+10.8*(i/27.0)+0.15*sin(i*3.1)
+    for side in (-1,1):
+        vine_len=0.72+0.55*_hash01(i,side,4.2)
+        p_top=Vector((x,0.88,side*2.52))
+        p_mid=Vector((x+0.08*sin(i*2.3),0.45,side*2.62))
+        p_bot=Vector((x-0.06*cos(i*1.9),0.88-vine_len,side*2.58))
+        tube(p_top,p_mid,0.015,B,4,0.010)
+        tube(p_mid,p_bot,0.010,B,4,0.005)
+        for st in range(5):
+            pt=p_top.lerp(p_mid,st/4.0) if st<3 else p_mid.lerp(p_bot,(st-2)/2.0)
+            spray(pt,i*1.7+st+side*1.2,0.24,-0.65+0.25*sin(st+i),kind=3,depth_v=0.78)
+# Dense climbing jasmine on framed lattice trellises.
 for x in (-5.4,5.4):
-    for i in range(2):
-        tube((x+i*.36,.68,-1.8),(x+i*.36,3.2,-1.8),.032,A)
-    for j in range(15):
-        base=(x+.18+.2*sin(j*.74),.74+.16*j,-1.8)
-        for k in range(4): spray(base,j+k*1.57,.27,.57*sin(k+j))
+    for i in range(3):
+        tube((x+i*.26,.72,-1.8),(x+i*.26,3.35,-1.8),.028,A)
+    for h in (1.25,1.95,2.65,3.25):
+        tube((x-.05,h,-1.8),(x+.57,h,-1.8),.022,A)
+    for st in range(3):
+        prev=Vector((x+st*0.24,0.74,-1.76))
+        for j in range(1,16):
+            nxt=Vector((x+0.26+0.22*sin(j*0.68+st*1.8),0.74+0.165*j,-1.74+0.05*cos(j+st)))
+            tube(prev,nxt,0.013,B,4,0.009)
+            spray(nxt,j*1.9+st,0.25,0.28*sin(j+st),kind=3,depth_v=0.86)
+            prev=nxt
 emit('Garden')
 for d in [-1,1]:
     box(0,d*3,0,24,.6,5,A)
@@ -455,74 +691,424 @@ for x in [-3.8,3.8]:
 for i in range(3): tube((-4,4.25+i*.46,0),(4,4.25+i*.46,0),.185,A,10)
 emit('Kiosk')
 
-# Local +Z faces the race. Different hand positions share a shoulder pivot.
-for pose in range(8):
-    width=[1,.94,1.07,.89,1.13,.97,1,.95][pose]
+# Local +Z faces the race. Ten distinct poses (Fan0..Fan9) with sculpted faces, hair & hands.
+def _rot_x(p,a,pivot):
+    if abs(a)<1e-5: return Vector(p)
+    v=Vector(p)-Vector(pivot)
+    c,s=cos(a),sin(a)
+    return Vector((v.x,v.y*c-v.z*s,v.y*s+v.z*c))+Vector(pivot)
+
+def _open_shell(rings,mat,th=0.015):
+    # Each ring is a list of (x, y, z) points along the open C-arc from right-front to left-front.
+    # Build clean quad-only outer, inner, front-edge and top/bottom rim faces.
+    m=len(rings[0]); r_cnt=len(rings)
+    out_idx=[]; in_idx=[]
+    for row in rings:
+        center=Vector((0,row[0][1],0))
+        ko=len(verts); verts.extend(row); out_idx.append(ko)
+        ki=len(verts)
+        for p in row:
+            pv=Vector(p)
+            d=(pv-center)
+            dn=d.normalized() if d.length>1e-4 else Vector((0,0,-1))
+            verts.append(pv-dn*th)
+        in_idx.append(ki)
+    for j in range(r_cnt-1):
+        ko0,ko1=out_idx[j],out_idx[j+1]
+        ki0,ki1=in_idx[j],in_idx[j+1]
+        for i in range(m-1):
+            faces.append((ko0+i,ko0+i+1,ko1+i+1,ko1+i)); tags.append(mat)
+            faces.append((ki0+i+1,ki0+i,ki1+i,ki1+i+1)); tags.append(mat)
+        # Front vertical opening edges
+        faces.append((ki0,ko0,ko1,ki1)); tags.append(mat)
+        faces.append((ko0+m-1,ki0+m-1,ki1+m-1,ko1+m-1)); tags.append(mat)
+    # Top and bottom rim quads
+    for i in range(m-1):
+        faces.append((out_idx[0]+i+1,out_idx[0]+i,in_idx[0]+i,in_idx[0]+i+1)); tags.append(mat)
+        faces.append((out_idx[-1]+i,out_idx[-1]+i+1,in_idx[-1]+i+1,in_idx[-1]+i)); tags.append(mat)
+
+def _make_hand(elbow,hand,d,grip=0.35,palm_inward=None):
+    e_v=Vector(elbow); h_v=Vector(hand)
+    u=(h_v-e_v).normalized()
+    inward=Vector(palm_inward if palm_inward is not None else (-d,0.0,0.18))
+    palm_n=inward-u*inward.dot(u)
+    if palm_n.length<1e-4: palm_n=u.orthogonal()
+    palm_n.normalize()
+    thumb_side=palm_n.cross(u).normalized()*d
+    # Wrist -> palm base -> knuckles -> knuckle arch (flattened sculpted palm)
+    palm_rings=[]
+    for f,ws,wt in [(0.0,0.023,0.016),(0.026,0.033,0.016),(0.068,0.036,0.014),(0.082,0.028,0.010)]:
+        c=h_v+u*f+palm_n*(0.004*sin(f*40))
+        palm_rings.append([c+thumb_side*(ws*cos(t))+palm_n*(wt*sin(t)) for t in angles(10)])
+    solid(palm_rings,'skin')
+    # Four graduated curved fingers in local forearm frame
+    knuckle_base=h_v+u*0.072
+    for k,flen in enumerate([0.065,0.072,0.066,0.052]):
+        off=(1.5-k)*0.017
+        p0=knuckle_base+thumb_side*off+palm_n*0.003
+        p1=p0+u*(flen*0.52)+palm_n*(flen*0.32*grip)
+        p2=p1+u*(flen*0.44)+palm_n*(flen*0.62*grip)
+        tube(p0,p1,0.0085,'skin',6,0.0072)
+        tube(p1,p2,0.0072,'skin',6,0.0052)
+    # Angled thumb along radial/anterior side
+    t0=h_v+u*0.018+thumb_side*0.026+palm_n*0.005
+    t1=h_v+u*0.044+thumb_side*0.044+palm_n*0.014
+    t2=h_v+u*0.064+thumb_side*0.040+palm_n*(0.022+0.012*grip)
+    tube(t0,t1,0.0115,'skin',6,0.009)
+    tube(t1,t2,0.009,'skin',6,0.0065)
+
+def _make_arm(shoulder,elbow,hand,d,sleeve_mat,width=1.0,rolled=False,grip=0.35,palm_inward=None):
+    s_v=Vector(shoulder); e_v=Vector(elbow); h_v=Vector(hand)
+    # Shoulder joint uses the pose's actual sleeve material, never hardcoded 'jacket'.
+    ball(s_v.x,s_v.y-0.012,s_v.z,0.068*width,0.064,0.068,sleeve_mat,10)
+    def seg_loft(a,b,r0,r1,mat,steps=5):
+        u=(b-a).normalized(); v=u.orthogonal().normalized(); w=u.cross(v)
+        rows=[]
+        for i in range(steps+1):
+            f=i/steps
+            r=(r0+(r1-r0)*f)*(1.0+0.04*sin(f*pi))
+            rows.append([a.lerp(b,f)+(v*cos(t)+w*sin(t))*r for t in angles(10)])
+        solid(rows,mat)
+    seg_loft(s_v,e_v,0.068*width,0.056*width,sleeve_mat,5)
+    ball(*e_v,0.058*width,0.058,0.058,sleeve_mat,8)
+    if rolled:
+        cuff_pt=e_v.lerp(h_v,0.34)
+        seg_loft(e_v,cuff_pt,0.060*width,0.057*width,sleeve_mat,3)
+        tube(cuff_pt-0.012*(h_v-e_v).normalized(),cuff_pt+0.015*(h_v-e_v).normalized(),0.063*width,sleeve_mat,10,0.061*width)
+        seg_loft(cuff_pt,h_v,0.048,0.033,'skin',4)
+    else:
+        seg_loft(e_v,h_v,0.058*width,0.040*width,sleeve_mat,5)
+    _make_hand(elbow,hand,d,grip=grip,palm_inward=palm_inward)
+
+def _make_head_and_hair(hair_style,hood_mat=None,cap_mat=None,tilt_x=0.0,lean_z=0.0):
+    piv=(0,1.49,lean_z)
+    def P(x,y,z): return _rot_x((x,y,z+lean_z),tilt_x,piv)
+    # Defined neck
+    solid([[P(r*cos(t),h,z+r*0.92*sin(t)) for t in angles(14)] for h,r,z in
+           [(1.42,0.060,0.0),(1.47,0.052,0.004),(1.52,0.050,0.010),(1.55,0.055,0.014)]],'skin')
+    # Sculpted head: cranium + narrowed jaw/chin + recessed eye sockets + brow ridge
+    head_spec=[
+        (1.530,0.028,0.082,0.012,0.015),
+        (1.552,0.052,0.095,0.042,0.010),
+        (1.576,0.068,0.099,0.072,0.008),
+        (1.602,0.080,0.101,0.092,0.005),
+        (1.634,0.085,0.097,0.104,0.002),
+        (1.658,0.088,0.104,0.108,0.000),
+        (1.695,0.089,0.097,0.112,-0.003),
+        (1.740,0.081,0.082,0.104,-0.005),
+        (1.775,0.052,0.052,0.065,-0.005),
+        (1.792,0.016,0.016,0.020,-0.005),
+    ]
+    head_rows=[]
+    for h,rx,rzf,rzb,zf in head_spec:
+        row=[]
+        for t in angles(20):
+            ct,st=cos(t),sin(t)
+            rz=rzf if st>=0 else rzb
+            px=rx*ct
+            pz=zf+rz*st
+            if st>0.55:
+                # Narrow chin/jaw toward centerline
+                if h<1.59: px*=0.82+0.18*abs(ct)
+                # Recessed orbital eye sockets below brow ridge
+                if 1.618<=h<=1.648 and 0.16<abs(ct)<0.62:
+                    pz-=0.009*(1.0-abs(h-1.633)/0.018)*sin((abs(ct)-0.16)/0.46*pi)
+                # Subtle brow ridge prominence
+                if 1.650<=h<=1.668 and abs(ct)<0.55:
+                    pz+=0.0055*(1.0-abs(ct)/0.55)
+            row.append(P(px,h,pz))
+        head_rows.append(row)
+    solid(head_rows,'skin')
+    # Contoured triangular nose bridge (no round bead)
+    nose_rows=[
+        [P(0,1.658,0.104),P(-0.008,1.654,0.096),P(0,1.654,0.092),P(0.008,1.654,0.096)],
+        [P(0,1.630,0.114),P(-0.010,1.628,0.099),P(0,1.627,0.094),P(0.010,1.628,0.099)],
+        [P(0,1.606,0.123),P(-0.013,1.604,0.103),P(0,1.602,0.097),P(0.013,1.604,0.103)],
+        [P(0,1.594,0.104),P(-0.010,1.595,0.098),P(0,1.595,0.094),P(0.010,1.595,0.098)],
+    ]
+    solid(nose_rows,'skin')
+    # Subtle sculpted lips & mouth contour
+    solid([[P(0.020*cos(t),1.573+0.003*sin(t),0.099+0.005*max(0,sin(t))) for t in angles(8)],
+           [P(0.018*cos(t),1.564+0.003*sin(t),0.098+0.004*max(0,sin(t))) for t in angles(8)]],'skin')
+    tube(P(-0.017,1.568,0.100),P(0.017,1.568,0.100),0.0022,'hair',6)
+    # Recessed eyes, brows and ears
     for d in (-1,1):
-        leg=(.081 if pose in (2,3,5) else .102)*d*width
-        if pose==7:
-            tube((leg,.91,0),(leg,.91,.435),.106,'denim',10,.083)
-            tube((leg,.94,.43),(leg,.55,.38),.083,'denim',10,.061)
-            ball(leg,.51,.43,.077,.066,.148,'hair',10)
+        ball(*P(0.031*d,1.634,0.094),0.0095,0.0055,0.005,'hair',8)
+        tube(P(0.016*d,1.656,0.105),P(0.044*d,1.655,0.096),0.0038,'hair',5,0.0022)
+        ball(*P(0.088*d,1.624,-0.006),0.011,0.024,0.015,'skin',7)
+    # Sculpted hair cap fitted tightly to skull (+0.011m shell, no sphere blobs)
+    def hair_cap(back_bot=1.60,front_bot=1.695,thick=0.013,top_lift=0.012,bob=False,part=0.0):
+        cap_rows=[]
+        for idx,f in enumerate([0.0,0.22,0.50,0.78,0.94,1.0]):
+            row=[]
+            for t in angles(20):
+                ct,st=cos(t),sin(t)
+                y_bot=front_bot if st>0.3 else (back_bot+0.35*(front_bot-back_bot)*max(0,st+0.3))
+                if bob and st>-0.4 and abs(ct)>0.45: y_bot=min(y_bot,1.535)
+                h=y_bot+(1.792+top_lift-y_bot)*f
+                r_fac=sin(acos(min(0.99,max(-0.99,f*0.92)))) if f>0.15 else 1.0
+                rx=(0.090 if f<0.6 else 0.088*r_fac)+thick
+                rzf=(0.096 if f<0.6 else 0.090*r_fac)+thick
+                rzb=(0.112 if f<0.6 else 0.105*r_fac)+thick
+                if bob and h<1.63 and st>-0.3: rx+=0.010; rzb+=0.008
+                if part!=0.0 and st>0.2 and f>0.55 and f<0.95:
+                    h+=0.012*max(0,ct*part)
+                rz=rzf if st>=0 else rzb
+                row.append(P(rx*ct,h,-0.005+rz*st))
+            cap_rows.append(row)
+        solid(cap_rows,'hair')
+    if hair_style=='short_crop':
+        hair_cap(back_bot=1.61,front_bot=1.692,thick=0.012,top_lift=0.014)
+    elif hair_style=='hood_crop':
+        hair_cap(back_bot=1.63,front_bot=1.695,thick=0.010,top_lift=0.009)
+        if hood_mat:
+            # Open-front hood wrapping collar & back of head cleanly
+            hood_rows=[]
+            arc_ts=[pi*0.64+i*(tau-pi*0.28)/14 for i in range(15)]
+            for h,rx,rz,z0 in [(1.45,0.128,0.118,-0.01),(1.56,0.125,0.128,-0.015),(1.68,0.126,0.138,-0.015),(1.78,0.112,0.122,-0.015),(1.825,0.068,0.085,-0.02)]:
+                hood_rows.append([P(rx*cos(t),h,z0+rz*sin(t)) for t in arc_ts])
+            _open_shell(hood_rows,hood_mat,th=0.014)
+    elif hair_style=='swept_medium':
+        hair_cap(back_bot=1.555,front_bot=1.688,thick=0.014,top_lift=0.015,part=1.0)
+    elif hair_style=='bun':
+        hair_cap(back_bot=1.615,front_bot=1.695,thick=0.010,top_lift=0.008)
+        solid([[P(r*cos(t),1.735+0.02*f,z+r*sin(t)) for t in angles(12)]
+               for f,r,z in [(0.0,0.032,-0.105),(0.4,0.056,-0.125),(0.8,0.048,-0.148),(1.0,0.018,-0.160)]],'hair')
+    elif hair_style=='cap':
+        hair_cap(back_bot=1.615,front_bot=1.702,thick=0.008,top_lift=0.005)
+        cm=cap_mat or 'denim'
+        # Sculpted billed cap seated snugly above the brow
+        solid([[P(r*cos(t),h,-0.004+r*1.10*sin(t)) for t in angles(16)]
+               for h,r in [(1.674,0.101),(1.714,0.099),(1.755,0.083),(1.788,0.048),(1.800,0.015)]],cm)
+        # Curved visor brim projecting forward above brow
+        visor=[]
+        for r_f,vy,vz in [(0.0,1.682,0.094),(0.5,1.673,0.140),(1.0,1.662,0.180)]:
+            vrow=[]
+            for i in range(9):
+                ang=pi*0.18+i*(pi*0.64)/8
+                vrow.append(P(0.102*cos(ang),vy-0.006*abs(cos(ang)),vz*sin(ang)))
+            visor.append(vrow)
+        _open_shell(visor,cm,th=0.006)
+    elif hair_style=='bob':
+        hair_cap(back_bot=1.535,front_bot=1.686,thick=0.015,top_lift=0.014,bob=True,part=-1.0)
+    elif hair_style=='ponytail':
+        hair_cap(back_bot=1.615,front_bot=1.695,thick=0.010,top_lift=0.009)
+        tube(P(0,1.72,-0.112),P(0,1.71,-0.130),0.022,'silk',10,0.020)
+        solid([[P(r*cos(t),py,pz+r*sin(t)) for t in angles(10)]
+               for py,pz,r in [(1.71,-0.125,0.020),(1.67,-0.155,0.036),(1.58,-0.172,0.032),(1.49,-0.168,0.020),(1.43,-0.160,0.008)]],'hair')
+    elif hair_style=='parted_quiff':
+        hair_cap(back_bot=1.59,front_bot=1.690,thick=0.013,top_lift=0.020,part=1.2)
+
+def _make_legs(style,width,seated=False,lean_z=0.0):
+    for d in (-1,1):
+        lx=(0.082 if style in ('slim','skirt') else 0.102)*d*width
+        if seated:
+            # Seated pose preserves stadium bench coordinates: hip y=0.91, foot y=0.50
+            hip=Vector((lx,0.91,lean_z))
+            knee=Vector((lx,0.91,0.425))
+            ankle=Vector((lx,0.54,0.385))
+            solid([[hip.lerp(knee,f)+Vector((r*cos(t),r*sin(t),0)) for t in angles(10)]
+                   for f,r in [(0.0,0.100),(0.5,0.090),(1.0,0.078)]],'denim')
+            solid([[knee.lerp(ankle,f)+Vector((r*cos(t),0,r*sin(t))) for t in angles(10)]
+                   for f,r in [(0.0,0.078),(0.45,0.070),(1.0,0.056)]],'denim')
+            ball(lx,0.505,0.435,0.068,0.056,0.132,'hair',9)
         else:
-            solid([[(leg*(1+.24*(1-h))+r*cos(t),h,.021*sin(h*3)+r*sin(t)*(.78 if h>.53 else 1)) for t in angles(9)]
-                   for h,r in [(.09,.065),(.14,.078),(.18,.069),(.4,.082),(.46,.076),(.49,.09),(.53,.082),(.77,.09),(.92,.08)]],'denim')
-            ball(leg*1.24,.072,.054,.078,.069,.146,'hair',8)
-        shoulder=(.188*d*width,1.37,0)
-        raised=pose==1 or (pose==0 and d>0)
-        elbow=(d*(.34 if raised else .247)*width,1.58 if raised else 1.10,.068)
-        hand=(d*.39,1.89,.15) if raised else [(d*.23,.89,.16),None,(d*.215,1.29,.26),(d*.075,1.21,.31),(d*.17,1.03,.34),(d*.24,.865,.04),(d*.24,.87,.05),(d*.145,1.04,.33)][pose]
-        if pose==7: elbow=(d*.23,1.14,.13)
-        for start,end,r,q in [(shoulder,elbow,.096,.073),(elbow,hand,.074,.049)]:
-            a=Vector(start); b=Vector(end); u=(b-a).normalized()
-            v=u.orthogonal().normalized(); w=u.cross(v)
-            solid([[a.lerp(b,f)+(v*cos(t)+w*sin(t))*(r+(q-r)*f+fold)*width for t in angles(10)]
-                   for f,fold in [(-.07,-.014),(.1,.005),(.52,0),(.68,.008),(.74,-.005),(.84,.007),(.94,.001),(1,-.006)]],'denim' if pose in (0,3,6) else 'jacket')
-        ball(*shoulder,.094*width,.094,.094,'jacket',8)
-        u=(Vector(hand)-Vector(elbow)).normalized()
-        palm=Vector(hand)+u*.042
-        ball(*palm,.033,.044,.039,'skin',10)
-        for k in range(4):
-            knuckle=palm+Vector((0,0,(k-1.5)*.018)) if abs(u.y)>.65 else palm+Vector(((k-1.5)*.018,0,0))
-            tube(knuckle,knuckle+u*(.069-.011*abs(k-1.5))-Vector((d*.018,0,0)),.011,'skin',5,.008)
-        tube(palm,palm+Vector((-d*.048,.019,.04)),.018,'skin',6,.011)
-    hem=[.87,.81,.52,.89,.79,.37,.85,.82][pose]
-    flare=[.215,.245,.283,.205,.25,.325,.22,.213][pose]
-    if pose in (0,3,6,7):
-        tube((0,.83,0),(0,.95,0),.193,'denim',16,.17)
-    if pose in (0,6):
-        tube((0,.85,0),(0,.91,0),.222,'silk',16)
-    if pose in (3,5,7):
-        tube((-.17,1.4,.132),(.171,.96,.157),.026,'hair',8)
-        ball(.18,.98,.153,.11,.094,.062,'silk',12)
-    solid([[(w*width*cos(t),h+.013*sin(3*t+h*16),w*.75*sin(t)) for t in angles(16)] for h,w in
-           [(hem,flare),(hem+.043,flare-.006),(.94,.232),(.99,.219),(1.022,.199),(1.064,.21),(1.13,.205),(1.31,.246),(1.38,.225),(1.43,.192),(1.47,.104)]],'silk' if pose in (3,7) else 'jacket')
-    tube((0,1.39,0),(0,1.57,0),.068,'skin')
-    tube((0,1.395,0),(0,1.495,0),.126,'silk',12,.107)
-    solid([[(w*cos(t),h,z+r*sin(t)) for t in angles(16)] for h,w,r,z in
-           [(1.49,.038,.047,.058),(1.52,.074,.081,.032),(1.59,.096,.103,.018),(1.68,.099,.113,.008),(1.74,.079,.09,0),(1.77,.034,.039,0)]],'skin')
-    ball(0,1.704,-.019,.112,.095,.126,'hair',14)
-    ball(0,1.627,-.062,.104,.109,.077,'hair',10)
-    if pose==3: ball(.047,1.757,-.104,.071,.072,.067,'hair')
-    if pose in (2,3,6): ball(0,1.59,-.112,.118,.183,.089,'hair')
-    if pose in (1,4): ball(0,1.65,-.065,.146,.187,.168,'jacket',14)
+            r_list=[(0.08,0.056),(0.15,0.066),(0.26,0.062),(0.42,0.072),(0.49,0.074),(0.68,0.084),(0.91,0.082)]
+            if style=='cargo':
+                r_list=[(h,r*1.16) for h,r in r_list]
+            elif style=='slim' or style=='skirt':
+                r_list=[(h,r*0.92) for h,r in r_list]
+            mat='hair' if style=='skirt' else 'denim'
+            solid([[(lx*(1.0+0.18*(1.0-h))+r*cos(t),h,0.015*sin(h*3.0)+r*sin(t)*(0.80 if h>0.52 else 1.0)) for t in angles(10)]
+                   for h,r in r_list],mat)
+            if style=='cargo':
+                box(lx*1.12+d*0.075,0.58,0.01,0.036,0.15,0.11,'denim')
+            # Sculpted boot / shoe (sole + upper)
+            ball(lx*1.18,0.055,0.050,0.064,0.048,0.132,'hair',8)
+            tube((lx*1.18,0.09,0.0),(lx*1.18,0.16,0.0),0.062,'hair',8,0.060)
+    if style=='skirt':
+        # A-line midi skirt from waist (0.93) down to mid-calf (0.50)
+        solid([[(w*width*cos(t),h,w*0.86*sin(t)) for t in angles(18)]
+               for h,w in [(0.50,0.255),(0.64,0.232),(0.78,0.206),(0.90,0.188),(0.94,0.175)]],'jacket')
+
+def _closed_torso(stations,mat,width=1.0,lean_z=0.0):
+    solid([[(wx*width*cos(t),h,lean_z*(h-0.90)/0.55+wz*sin(t)) for t in angles(18)]
+           for h,wx,wz in stations],mat)
+
+def _open_coat(stations,mat,width=1.0,gap=0.42,th=0.015,lean_z=0.0,front_flare=0.0):
+    arc_ts=[pi*0.5+gap+i*(tau-2.0*gap)/13 for i in range(14)]
+    rings=[]
+    for h,wx,wz in stations:
+        lz=lean_z*max(0.0,(h-0.90)/0.55)
+        rings.append([((wx*width+front_flare*max(0,sin(t)))*cos(t),h,lz+(wz+front_flare*max(0,sin(t)))*sin(t)) for t in arc_ts])
+    _open_shell(rings,mat,th=th)
+
+def _belt(h,wx,wz,mat='hair',buckle='silk'):
+    solid([[(wx*cos(t),h+dy,wz*sin(t)) for t in angles(18)] for dy in (-0.022,0.022)],mat)
+    box(0,h,wz+0.008,0.052,0.044,0.014,buckle)
+
+for pose in range(10):
+    width=[1.0,0.96,1.03,0.91,1.06,0.96,1.0,0.95,0.93,0.96][pose]
+    lean_z=-0.035 if pose==8 else 0.0
+
+    # 1. Legs & Footwear
+    if pose==3: _make_legs('skirt',width)
+    elif pose==1: _make_legs('cargo',width)
+    elif pose in (2,5): _make_legs('slim',width)
+    elif pose in (7,8): _make_legs('slim',width,seated=True,lean_z=lean_z)
+    else: _make_legs('regular',width)
+
+    # 2. Torso Silhouette & Garment Layering (no sinusoidal ripple!)
+    if pose==0:
+        # Tailored cropped tech jacket with stand-collar, inner hem peek
+        tube((0,0.85,0),(0,0.92,0),0.192*width,'silk',16,0.185*width)
+        _closed_torso([(0.88,0.205,0.148),(0.94,0.195,0.140),(1.04,0.184,0.132),(1.16,0.198,0.142),
+                       (1.31,0.228,0.155),(1.40,0.212,0.140),(1.46,0.110,0.095)],'jacket',width)
+        # Angled stand-collar
+        _closed_torso([(1.43,0.095,0.088),(1.485,0.088,0.082),(1.51,0.084,0.078)],'jacket',width)
+        sleeve_mat='jacket'
+    elif pose==1:
+        # Open-front hooded parka over contrasting inner chest panel (silk)
+        _closed_torso([(0.84,0.186,0.132),(0.98,0.178,0.126),(1.18,0.195,0.138),(1.34,0.212,0.145),(1.44,0.115,0.096)],'silk',width)
+        _open_coat([(0.77,0.235,0.172),(0.90,0.228,0.165),(1.08,0.218,0.158),(1.28,0.238,0.170),(1.40,0.220,0.155),(1.46,0.118,0.105)],'jacket',width,gap=0.38,th=0.016)
+        sleeve_mat='jacket'
+    elif pose==2:
+        # Long belted rain trench/duster (hem=0.44) with wide lapel collar + inner shirt
+        _closed_torso([(0.88,0.178,0.125),(1.18,0.190,0.132),(1.38,0.195,0.132),(1.46,0.095,0.082)],'silk',width)
+        _open_coat([(0.44,0.268,0.195),(0.65,0.248,0.182),(0.88,0.222,0.162),(1.02,0.196,0.146),(1.20,0.214,0.158),(1.36,0.232,0.166),(1.44,0.145,0.115)],'jacket',width,gap=0.30,th=0.015)
+        _belt(1.02,0.204*width,0.152,'hair','silk')
+        # Wide trench lapels
+        for d in (-1,1):
+            box(0.085*d,1.33,0.148,0.075,0.17,0.018,'jacket',rot=0.28*d)
+        sleeve_mat='jacket'
+    elif pose==3:
+        # Sleeveless structured vest (silk) over fitted long-sleeve shirt (denim!)
+        _closed_torso([(0.88,0.180,0.128),(1.05,0.170,0.122),(1.26,0.192,0.135),(1.41,0.185,0.125),(1.46,0.092,0.082)],'denim',width)
+        _open_coat([(0.89,0.196,0.142),(1.04,0.186,0.134),(1.24,0.205,0.148),(1.38,0.198,0.140),(1.44,0.118,0.098)],'silk',width,gap=0.22,th=0.014)
+        # Crossbody sling bag
+        tube((-0.165,1.41,0.125),(0.168,0.95,0.145),0.020,'hair',8)
+        box(0.18,0.97,0.145,0.16,0.14,0.08,'hair',rot=-0.2)
+        sleeve_mat='denim'
+    elif pose==4:
+        # Vendor: boxy workwear overshirt with contoured wrap-around front apron
+        _closed_torso([(0.78,0.232,0.165),(0.94,0.228,0.162),(1.12,0.225,0.160),(1.30,0.234,0.164),(1.40,0.212,0.148),(1.46,0.112,0.095)],'jacket',width)
+        # Contoured wrap-around work apron hugging torso curve + neck strap
+        apron_rows=[]
+        for h,wx,wz,ang_w in [(0.77,0.244,0.178,0.95),(0.94,0.240,0.175,0.88),(1.12,0.237,0.173,0.68),(1.28,0.244,0.176,0.44)]:
+            apron_rows.append([(wx*width*cos(t),h,wz*sin(t)) for t in [pi*0.5-ang_w+i*(2*ang_w)/9 for i in range(10)]])
+        _open_shell(apron_rows,'denim',th=0.008)
+        for d in (-1,1): tube((0.08*d,1.28,0.162),(0.07*d,1.44,0.06),0.010,'hair',6)
+        sleeve_mat='jacket'
+    elif pose==5:
+        # Asymmetric draped cape/poncho over slim trousers + scarf/cowl collar
+        _closed_torso([(0.85,0.178,0.125),(1.15,0.190,0.132),(1.36,0.198,0.134),(1.45,0.092,0.080)],'silk',width)
+        solid([[((w*width+0.025*cos(t+0.6))*cos(t),h+0.065*sin(t-0.4)*(1.0-(h-0.52)/0.92),w*0.86*sin(t)) for t in angles(20)]
+               for h,w in [(0.52,0.31),(0.68,0.29),(0.88,0.27),(1.08,0.25),(1.28,0.24),(1.41,0.20),(1.46,0.115)]],'jacket')
+        # Scarf / cowl collar
+        _closed_torso([(1.40,0.125,0.112),(1.46,0.112,0.102),(1.51,0.104,0.095)],'silk',width)
+        sleeve_mat='silk'
+    elif pose==6:
+        # Walking 1: bomber/moto jacket + clean small backpack
+        _closed_torso([(0.86,0.182,0.132),(0.91,0.204,0.148),(1.03,0.194,0.140),(1.20,0.212,0.152),(1.34,0.232,0.160),(1.42,0.208,0.140),(1.46,0.105,0.092)],'jacket',width)
+        _closed_torso([(1.43,0.085,0.078),(1.48,0.078,0.072)],'silk',width)
+        # Small sleek backpack on back (-Z)
+        box(0,1.16,-0.195,0.24,0.32,0.11,'denim')
+        for d in (-1,1): tube((0.10*d,1.40,0.09),(0.11*d,1.04,-0.14),0.016,'hair',6)
+        sleeve_mat='jacket'
+    elif pose==7:
+        # Seated 1: fitted mock-neck sweater (silk) under open cropped jacket
+        _closed_torso([(0.88,0.185,0.132),(1.04,0.178,0.126),(1.24,0.198,0.140),(1.38,0.195,0.135),(1.46,0.088,0.078),(1.51,0.074,0.068)],'silk',width)
+        _open_coat([(0.90,0.205,0.150),(1.04,0.198,0.144),(1.24,0.218,0.156),(1.38,0.214,0.148),(1.45,0.120,0.100)],'jacket',width,gap=0.45,th=0.016)
+        sleeve_mat='jacket'
+    elif pose==8:
+        # Seated 2: draped open long cardigan/coat over knees, relaxed leaning-back posture
+        _closed_torso([(0.88,0.180,0.128),(1.06,0.174,0.124),(1.24,0.192,0.134),(1.38,0.186,0.128),(1.46,0.090,0.080)],'silk',width,lean_z=lean_z)
+        _open_coat([(0.77,0.212,0.165),(0.90,0.206,0.155),(1.08,0.198,0.145),(1.26,0.210,0.152),(1.39,0.202,0.142),(1.45,0.118,0.098)],'jacket',width,gap=0.40,th=0.015,lean_z=lean_z,front_flare=0.09)
+        # Drape hem resting across thighs
+        for d in (-1,1):
+            tube((0.12*d,0.92,0.08),(0.11*d,0.89,0.31),0.065,'jacket',8,0.052)
+        sleeve_mat='jacket'
+    else:
+        # Walking 2 (pose 9): long open overcoat (slim skirt <= 0.195 so arms clear at abs(x) > 0.21) + messenger bag
+        _closed_torso([(0.87,0.176,0.124),(1.05,0.172,0.122),(1.24,0.192,0.134),(1.39,0.188,0.128),(1.47,0.085,0.075)],'silk',width)
+        _open_coat([(0.47,0.198,0.165),(0.68,0.194,0.155),(0.88,0.190,0.148),(1.05,0.186,0.142),(1.24,0.200,0.152),(1.39,0.202,0.145),(1.45,0.120,0.098)],'jacket',width,gap=0.34,th=0.015)
+        for d in (-1,1):
+            box(0.08*d,1.32,0.142,0.068,0.16,0.016,'jacket',rot=0.24*d)
+        # Shoulder messenger bag
+        tube((-0.15,1.41,0.12),(0.18,0.88,-0.02),0.016,'hair',8)
+        box(0.185,0.86,-0.02,0.075,0.20,0.25,'denim')
+        sleeve_mat='jacket'
+
+    # 3. Arms & Local-Frame Sculpted Hands
     for d in (-1,1):
-        ball(.096*d,1.603,.004,.016,.031,.017,'skin',6)
-        tube((.019*d,1.656,.122),(.077*d,1.65,.088),.008,'hair',6,.005)
-        ball(.043*d,1.63,.111,.019,.004,.006,'hair',8)
-    ball(0,1.604,.123,.015,.026,.019,'skin',8)
-    ball(0,1.558,.115,.022,.004,.005,'hair',10)
-    ball(0,1.551,.113,.018,.006,.006,'skin',10)
-    if pose in (5,7):
-        for d in (-1,1): ball(.098*d,1.568,-.047,.038,.158,.078,'hair',12)
-        ball(0,1.69,.063,.107,.04,.069,'hair',12)
-    if pose in (0,1,4,6):
-        ball(0,1.636,.059,.117,.046,.092,'hair',16)
-        ball(0,1.645,.067,.118,.011,.089,'silk',16)
-    if pose==3: box(0,1.23,.32,.109,.184,.024,'hair')
+        sx=0.192*d*width if pose not in (6,9) else 0.205*d*width
+        shoulder=(sx,1.37,lean_z)
+        if pose==0:
+            if d>0:
+                elbow=(0.33*width,1.56,0.06); hand=(0.37,1.87,0.13); grip=0.45; pin=(-0.4,0,0.85)
+            else:
+                elbow=(-0.24*width,1.11,0.02); hand=(-0.23,0.87,0.13); grip=0.25; pin=(1,0,0.2)
+        elif pose==1:
+            elbow=(0.33*d*width,1.57,0.07); hand=(0.38*d,1.88,0.14); grip=0.40; pin=(-0.4*d,0,0.85)
+        elif pose==2:
+            if d>0:
+                elbow=(0.25*width,1.13,0.11); hand=(0.22,1.27,0.25); grip=0.75; pin=(-1,0,0)
+            else:
+                elbow=(-0.24*width,1.11,0.02); hand=(-0.23,0.87,0.11); grip=0.25; pin=(1,0,0.2)
+        elif pose==3:
+            elbow=(0.21*d*width,1.15,0.12); hand=(0.068*d,1.22,0.29); grip=0.65; pin=(-d,0.3,-0.4)
+        elif pose==4:
+            elbow=(0.26*d*width,1.13,0.12); hand=(0.17*d,1.04,0.31); grip=0.45; pin=(-d,0.5,0.2)
+        elif pose==5:
+            elbow=(0.235*d*width,1.12,0.03); hand=(0.225*d,0.86,0.08); grip=0.22; pin=(-d,0,0.2)
+        elif pose==6:
+            elbow=(0.248*d*width,1.11,0.02); hand=(0.242*d,0.85,0.04); grip=0.28; pin=(-d,0,0.15)
+        elif pose==7:
+            elbow=(0.23*d*width,1.13,0.11); hand=(0.155*d,0.99,0.31); grip=0.45; pin=(-d*0.5,-0.8,0.2)
+        elif pose==8:
+            if d>0:
+                elbow=(0.23*width,1.13,0.08+lean_z); hand=(0.10,1.16,0.23); grip=0.72; pin=(-1,0,0)
+            else:
+                elbow=(-0.23*width,1.12,0.04+lean_z); hand=(-0.16,0.97,0.29); grip=0.35; pin=(0.5,-0.8,0.2)
+        else: # pose 9 walking 2
+            elbow=(0.258*d*width,1.11,0.02); hand=(0.252*d,0.84,0.04); grip=0.25; pin=(-d,0,0.15)
+        _make_arm(shoulder,elbow,hand,d,sleeve_mat,width=width,rolled=(pose==4),grip=grip,palm_inward=pin)
+
+    # 4. Sculpted Head, Face & Hair
+    h_style=['short_crop','hood_crop','swept_medium','bun','cap','bob','short_crop','swept_medium','ponytail','parted_quiff'][pose]
+    h_tilt=0.14 if pose==3 else (-0.08 if pose==1 else (0.04 if pose==8 else 0.0))
+    _make_head_and_hair(h_style,hood_mat=('jacket' if pose==1 else None),cap_mat=('denim' if pose==4 else None),tilt_x=h_tilt,lean_z=lean_z)
+
+    # 5. Pose Props (all using spectator slots so shader animation stays synchronized)
     if pose==2:
-        tube((.215,1.08,.26),(.215,2.28,.26),.012,'hair')
-        solid([[ (.215+r*cos(t),h,.26+r*sin(t)) for t in angles(24)] for h,r in [(1.96,.69),(2.12,.54),(2.22,.31),(2.26,.03)]],'silk')
+        # Multi-rib curved umbrella canopy + J-handle shaft
+        ux,uz=0.22,0.255
+        tube((ux,1.14,uz),(ux,2.27,uz),0.011,'hair',8,0.008)
+        tube((ux,1.14,uz),(ux+0.035,1.10,uz),0.013,'hair',6,0.012)
+        # Multi-rib umbrella dome (16 radial ribs with subtle scalloped curve)
+        u_rows=[]
+        for h,r in [(1.95,0.68),(2.06,0.58),(2.16,0.42),(2.23,0.22),(2.27,0.02)]:
+            row=[]
+            for i in range(16):
+                ang=i*tau/16
+                scallop=0.016*(1.0-abs((i%2)*2-1)) if h<2.18 else 0.0
+                row.append((ux+(r+scallop)*cos(ang),h-scallop*0.6,uz+(r+scallop)*sin(ang)))
+            u_rows.append(row)
+        _open_shell(u_rows,mat='silk',th=0.008)
+        # Subtle rib spines underneath + ferrule tip
+        for i in range(0,16,2):
+            ang=i*tau/16
+            tube((ux,2.25,uz),(ux+0.67*cos(ang),1.945,uz+0.67*sin(ang)),0.005,'hair',4)
+        tube((ux,2.27,uz),(ux,2.33,uz),0.009,'hair',6,0.004)
+    elif pose==3:
+        # Smartphone held between hands
+        box(0,1.24,0.315,0.078,0.148,0.012,'hair')
+        box(0,1.24,0.308,0.068,0.132,0.006,'silk')
+    elif pose==8:
+        # Warm beverage cup in right hand
+        tube((0.08,1.13,0.24),(0.08,1.23,0.24),0.032,'silk',12,0.038)
+        tube((0.08,1.23,0.24),(0.08,1.245,0.24),0.040,'hair',12,0.038)
+
     emit('Fan'+str(pose))
 tube((0,0,-.5),(0,0,.5),.5,A,10)
 emit('Duct')
@@ -539,4 +1125,4 @@ for j in range(49):
         faces.append((k-2,k-1,k+1,k)); tags.append('silk')
 emit('Ribbon')
 
-bpy.ops.export_scene.gltf(filepath=os.path.abspath('kits.glb'),export_format='GLB',export_apply=False,export_morph=True)
+bpy.ops.export_scene.gltf(filepath=os.path.abspath('kits.glb'),export_format='GLB',export_apply=False,export_morph=True,export_vertex_color='ACTIVE',export_all_vertex_colors=False)

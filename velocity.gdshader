@@ -35,10 +35,10 @@ void fragment(){
   }
  }
  vec3 col=textureLod(screen_texture,uv,0.).rgb;
- if(amount*mask>.004) for(int i=1;i<=5;i++){
+ if(amount*mask>.018) for(int i=1;i<=5;i++){
   col+=textureLod(screen_texture,uv-step_uv*float(i),0.).rgb;
  }
- col=col/(amount*mask>.004?6.:1.)+bead*vec3(.64,.84,1.);
+ col=col/(amount*mask>.018?6.:1.)+bead*vec3(.64,.84,1.);
  if(finish_edges || sharpening>0.){
   vec2 dx=vec2(SCREEN_PIXEL_SIZE.x,0.),dy=vec2(0.,SCREEN_PIXEL_SIZE.y);
   vec3 a=texture(screen_texture,uv-dx).rgb,b=texture(screen_texture,uv+dx).rgb;
@@ -61,8 +61,10 @@ void fragment(){
   vec3 delta=col-mean;
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
  }
- col.r=mix(col.r,texture(screen_texture,uv+v*.0025).r,boost*mask);
- col.b=mix(col.b,texture(screen_texture,uv-v*.0025).b,boost*mask);
+ if(boost*mask>.001){
+  col.r=mix(col.r,texture(screen_texture,uv+v*.0025).r,boost*mask);
+  col.b=mix(col.b,texture(screen_texture,uv-v*.0025).b,boost*mask);
+ }
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
  streak*=1.-smoothstep(.16,.48,length(fwidth(p)));

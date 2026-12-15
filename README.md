@@ -26,10 +26,10 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 
 | Grid | Promenade | Air traffic |
 | --- | --- | --- |
-| ![Sprint bodywork and dished aero wheels](captures/detail-cars.png) | ![Spectators in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
-| ![Twin fans and diffuser on the player car](captures/detail-rear.png) | ![Trees on the upper gantry](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
+| ![Sprint swept dorsal fins and dished aero wheels](captures/detail-cars.png) | ![Ten-pose spectator crowd with varied outfits in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
+| ![Smooth wraparound tail bar, twin fans and carbon diffuser](captures/detail-rear.png) | ![Four procedural tree species on the upper gantry](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
 
-The close-ups use fixed in-game cameras. Look for seated fans and walkers in the stands, pedestrians on the bridges, queues at transit stops and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
+The close-ups use fixed in-game cameras. Look for seated and walking crowd variants in varied coats, trenches, vests, aprons and capes, pedestrians on the bridges, queues at transit stops, four procedural tree species with matte bark trunks and translucent canopies, and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [cambered Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
 
 ## Features
 
@@ -48,21 +48,27 @@ The close-ups use fixed in-game cameras. Look for seated fans and walkers in the
 
 ## Graphics presets
 
-Compare the same chase camera at 510 m on seed 2062. All five frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt and pools](captures/undercity.png) and the light around the rival car.
+Compare the same chase camera at 510 m on seed 2062. All five frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt, smooth puddles and concentric rain ripples](captures/undercity.png) and the light around the rival car.
+
+| Low | High · Balanced |
+| --- | --- |
+| ![Low preset at 510 m](captures/preset-low.png) | ![High preset at 510 m](captures/preset-high.png) |
+| **Ultra** | **Cinematic · Photo/Replay** |
+| ![Ultra preset at 510 m](captures/preset-ultra.png) | ![Cinematic preset at 510 m](captures/preset-cinematic.png) |
 
 | Preset | What changes |
 | --- | --- |
-| [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
-| [Medium](captures/preset-medium.png) | Native resolution, temporal filtering, bloom, rain and more traffic |
-| [High · Balanced](captures/preset-high.png) | Full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
-| [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog and additional track lights |
-| [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI, denser fog and shadows out to 480 m |
+| [Low](captures/preset-low.png) | 55% internal scale, simplified L2 towers and light traffic |
+| [Medium](captures/preset-medium.png) | 86% internal scale, temporal filtering, bloom, rain and busier traffic |
+| [High · Balanced](captures/preset-high.png) | 100% native scale, full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
+| [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog shafts, lateral track lights and extended LOD range |
+| [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI bounce lighting, dense 64³ volumetric fog, shadowed hero spotlights, film grain and shadows out to 480 m |
 
 High is the desktop default for a new profile. Saved graphics settings take precedence. Use `-- --auto` for adaptive quality on an unsaved profile.
 
 ## Edge quality
 
-High uses native resolution with temporal AA, SMAA and 16× anisotropic filtering. It combines a reflected camera on wet roads with sparse reflection probes. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
+High uses native resolution with temporal AA, SMAA, 16× anisotropic filtering, fragment curvature roughness clamping on cladding, facades and foliage, and cylindrical anti-aliased rain streaks. It combines a 640×360 reflected camera and smooth Perlin-noise wet puddles with sparse reflection probes. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
 
 | Previous High | Current High |
 | --- | --- |
@@ -154,7 +160,7 @@ Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. To rege
 
 ## How it was made
 
-The game was built by AI coding agents working from written briefs: [BRIEF.md](BRIEF.md), [BRIEF2.md](BRIEF2.md), [BRIEF3.md](BRIEF3.md) and [BRIEF4.md](BRIEF4.md). [HANDOFF.md](HANDOFF.md) documents the architecture, performance numbers and known limitations.
+The game was built by AI coding agents working from written briefs: [BRIEF.md](BRIEF.md) through [BRIEF10.md](BRIEF10.md). [HANDOFF.md](HANDOFF.md) documents the architecture, performance numbers and known limitations.
 
 ## Licence
 

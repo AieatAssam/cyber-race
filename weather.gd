@@ -6,12 +6,13 @@ var particles=[]
 func _ready():
 	pool.screen_space_aa=1
 	pool.mesh_lod_threshold=3.
-	pool.size=Vector2i(800,450) if get_viewport().size.y>900 else Vector2i(448,252)
+	pool.positional_shadow_atlas_size=0
+	pool.size=Vector2i(640,360) if get_viewport().size.y>900 else Vector2i(416,234)
 	pool.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(pool)
 	pool.add_child(mirror)
 	mirror.cull_mask=9
-	mirror.far=164
+	mirror.far=130
 	for s in range(130,4240,320):
 		city.mist(city.track.frame(s).translated_local(Vector3(0,-8,0)),Vector3(95,18,245),.024)
 		city.mist(city.track.frame(s).translated_local(Vector3(12,3,0)),Vector3(5,17,8),.19)

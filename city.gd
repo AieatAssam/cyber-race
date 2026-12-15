@@ -47,25 +47,46 @@ func load_models():
 	var library=load("res://kits.glb").instantiate()
 	mats.stone=metal("a39389")
 	mats.stone.set_shader_parameter("concrete",true)
+	mats.stone_lod=metal("a39389",0.,true)
+	mats.stone_lod.set_shader_parameter("concrete",true)
 	mats.carbon=metal("262d39")
 	mats.carbon.set_shader_parameter("carbon",true)
+	mats.carbon_lod=metal("262d39",0.,true)
+	mats.carbon_lod.set_shader_parameter("carbon",true)
 	mats.mirror=ShaderMaterial.new()
 	mats.mirror.shader=load("res://mirror.gdshader")
 	for item in library.get_children():
 		if not item is MeshInstance3D: continue
 		var mesh=item.mesh.duplicate()
+		var is_lod=item.name.begins_with("Bay") or item.name.begins_with("Icon") or item.name in ["Barrier","RailFar"]
 		for i in mesh.get_surface_count():
 			var slot=mesh.surface_get_material(i).resource_name
 			if slot=="ice" and item.name in ["Barrier","RailFar"]:
-				mesh.surface_set_material(i,mats.dark)
+				mesh.surface_set_material(i,mats.dark_lod)
 				continue
-			mesh.surface_set_material(i,distant if slot=="glass" and item.name.ends_with("L2") else insets.get(slot,mats[slot]))
+			if slot=="glass":
+				mesh.surface_set_material(i,distant if item.name.ends_with("L2") else (mats.glass_lod if is_lod else mats.glass))
+			elif slot=="leaf":
+				mesh.surface_set_material(i,mats.leaf_lod if item.name in ["Bay3L0","Bay3L1"] else mats.leaf)
+			elif is_lod and slot in ["alloy","dark","stone","carbon"]:
+				mesh.surface_set_material(i,mats[slot+"_lod"])
+			else:
+				mesh.surface_set_material(i,insets.get(slot,mats[slot]))
 		models[str(item.name)]=mesh
 	models.air=models.ExpressPod
 	models.commuters=models.Commuter
-	models.Shade=models.Bay0L2
+	models.Shade=models.Bay0L2.duplicate()
+	for i in models.Shade.get_surface_count(): models.Shade.surface_set_material(i,mats.dark)
 	library.free()
-	for i in 6: models["Sky"+str(i)]=models["Icon"+str(i)+"L2"]
+	for i in 6:
+		var sky_mesh=models["Icon"+str(i)+"L2"].duplicate()
+		for j in sky_mesh.get_surface_count():
+			var m=sky_mesh.surface_get_material(j)
+			if m==mats.alloy_lod: sky_mesh.surface_set_material(j,mats.alloy)
+			elif m==mats.dark_lod: sky_mesh.surface_set_material(j,mats.dark)
+			elif m==mats.stone_lod: sky_mesh.surface_set_material(j,mats.stone)
+			elif m==mats.carbon_lod: sky_mesh.surface_set_material(j,mats.carbon)
+		models["Sky"+str(i)]=sky_mesh
 
 func module(key,t,data):
 	var cell=Vector3i((t.origin/Vector3(192,192,192)).floor())
@@ -106,13 +127,15 @@ func set_cell(node,center,index):
 func actor(key):
 	var n=MeshInstance3D.new()
 	n.mesh=models[key]
+	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 	return n
 
-func metal(hex,energy=0.0):
+func metal(hex,energy=0.0,lod=false):
 	if energy==0.:
 		var panel=ShaderMaterial.new()
-		panel.shader=load("res://cladding.gdshader")
+		var shader_path="res://cladding.gdshader" if lod or not ResourceLoader.exists("res://cladding_solid.gdshader") else "res://cladding_solid.gdshader"
+		panel.shader=load(shader_path)
 		panel.set_shader_parameter("metal_color",Color(hex))
 		var surface={"a39389":"concrete","262d39":"carbon","283344":"cladding"}.get(hex,"panel")
 		panel.set_shader_parameter("micro",load("res://surfaces/"+surface+".png"))
@@ -166,20 +189,20 @@ func flush_batches():
 		# vehicles would otherwise leave stale radiance in the moving GI grid.
 		if not (key in ["Lobby","Subdeck","marquee","ice","amber","pink","alloy","dark","glass"] or ((key.begins_with("Bay") or key.begins_with("Icon")) and key.ends_with("2"))):
 			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-		if key.begins_with("Bay") or key.begins_with("Icon") or key in ["Garden","Roof0","Roof1","Roof2","Roof3","Barrier","RailFar","Fan0","Fan1","Fan2","Farm","Orchard","Gallery","Transfer","Spire"]:
+		if key.begins_with("Bay") or key.begins_with("Icon") or key in ["Garden","Roof0","Roof1","Roof2","Roof3","Barrier","RailFar","Fan0","Fan1","Fan2","Farm","Orchard","Gallery","Transfer","Spire","Duct","Mast","Lantern","Kiosk","stud_amber","stud_white","Shuttle","Drone","Beacon","Saddle","Frame","Guide"]:
 			node.layers=16
 		if key.begins_with("Bay"):
 			node.set_meta("lod",key.right(1).to_int())
 		if key.begins_with("Fan") or key in ["air","commuters"]: node.set_meta("traffic",true)
 		if key in ["air","drones","launch","lift","commuters","falls"]: node.extra_cull_margin=180
 		if mats.has(key): node.material_override=filaments.get(key,mats[key])
-		if key in ["ice","pink","amber","red","white","pulse","lift","launch","drones","air","Fan0","Fan1","Fan2","cascade","falls","wave","spill","marquee","storm","Kiosk","Farm","Gallery","commuters"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if key in ["ice","pink","amber","red","white","stud_amber","stud_white","pulse","lift","launch","drones","air","Fan0","Fan1","Fan2","cascade","falls","wave","spill","marquee","storm","Kiosk","Farm","Gallery","commuters"]: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.visibility_range_end=1250 if key=="glass" else 760
 		if key in ["Fan0","Fan1","Fan2","Kiosk","commuters","falls","cascade","Gallery","wave","Lantern"]:
 			node.visibility_range_end=395
 		if key.begins_with("Fan"):
 			node.layers=16
-			if key=="Fan6": node.extra_cull_margin=10
+			if key in ["Fan6","Fan9"]: node.extra_cull_margin=10
 		if key.begins_with("Fan") or key=="Ribbon":
 			node.visibility_range_end=66 if key!="Ribbon" else 270
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -200,7 +223,7 @@ func flush_batches():
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			node.visibility_range_end=650
 		if key=="Barrier": node.visibility_range_end=220
-		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train"]:
+		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train","Orchard","Spire","Mirror","water","Bell","Frame","Guide","Saddle"]:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","Kiosk","Garden","Farm"]:
 			node.visibility_range_end=110 if key=="Garden" else 270
@@ -352,9 +375,9 @@ func road():
 		for d in [-1,1]:
 			batch("Barrier",mid.translated_local(Vector3(d*11.4,0,0)))
 			if s%12==0:
-				box("amber",mid,Vector3(d*10.34,.023,0),Vector3(.13,.05,.29))
-				box("white",mid,Vector3(d*3.69,.015,0),Vector3(.11,.03,.19))
-			if s%8==0: box("white",mid,Vector3(d*10.91,.25,0),Vector3(.09,.18,.41))
+				box("stud_amber",mid,Vector3(d*10.34,.023,0),Vector3(.13,.05,.29))
+				box("stud_white",mid,Vector3(d*3.69,.015,0),Vector3(.11,.03,.19))
+			if s%8==0: box("stud_white",mid,Vector3(d*10.91,.25,0),Vector3(.09,.18,.41))
 		if not clear and s%48==0 and (s<7500 or s>8450):
 			box("alloy",Transform3D(Basis.IDENTITY,a.origin),Vector3(0,-a.origin.y*.5-4,0),Vector3(5,a.origin.y+2,5))
 			for d in [-1,1]:
@@ -435,7 +458,7 @@ func terminal(point):
 
 func transit():
 	for s in range(120,13200,164):
-		flush_batches()
+		if (s-120)%328==0: flush_batches()
 		if protected_span(s) or (s>=9510 and s<=9830): continue
 		var t=track.frame(s).rotated_local(Vector3.UP,rng.randf_range(-.48,.48))
 		var y=rng.randf_range(34,69)
@@ -473,14 +496,26 @@ var filaments={}
 func build(route_node):
 	track=route_node
 	rng.seed=track.course_seed
-	glass.shader=load("res://facade.gdshader")
+	glass.shader=load("res://facade_solid.gdshader" if ResourceLoader.exists("res://facade_solid.gdshader") else "res://facade.gdshader")
 	glass.set_shader_parameter("micro",preload("res://surfaces/glass.png"))
 	mats={"glass":glass,"alloy":metal("8798a8"),"dark":metal("283344"),"ice":metal("46e3ff",4),"amber":metal("ff922f",5),"red":metal("ff3421",5),"white":metal("ffeeda",4)}
+	var glass_lod=ShaderMaterial.new()
+	glass_lod.shader=load("res://facade.gdshader")
+	glass_lod.set_shader_parameter("micro",preload("res://surfaces/glass.png"))
+	mats.glass_lod=glass_lod
+	mats.alloy_lod=metal("8798a8",0.,true)
+	mats.dark_lod=metal("283344",0.,true)
 	mats.marquee=ShaderMaterial.new()
 	mats.marquee.shader=preload("res://marquee.gdshader")
 	shell()
 	mats.leaf=ShaderMaterial.new()
 	mats.leaf.shader=load("res://foliage.gdshader")
+	mats.leaf_lod=ShaderMaterial.new()
+	mats.leaf_lod.shader=load("res://foliage_lod.gdshader" if ResourceLoader.exists("res://foliage_lod.gdshader") else "res://foliage.gdshader")
+	mats.bark=StandardMaterial3D.new()
+	mats.bark.albedo_color=Color("2a2019")
+	mats.bark.roughness=.88
+	mats.bark.metallic=0.
 	mats.cabinLight=metal("ffe1aa",1.85)
 	mats.pink=metal("ff3684",3.35)
 	mats.guide=metal("ee7719",1.45)
@@ -491,6 +526,10 @@ func build(route_node):
 		strip.set_shader_parameter("tint",mats[key].albedo_color)
 		strip.set_shader_parameter("power",mats[key].emission_energy_multiplier)
 		filaments[key]=strip
+	mats.stud_amber=mats.amber
+	mats.stud_white=mats.white
+	filaments.stud_amber=filaments.amber
+	filaments.stud_white=filaments.white
 
 	landmarks()
 	if DisplayServer.get_name()!="headless":
@@ -515,15 +554,22 @@ func build(route_node):
 var trains=[]
 var transit_time=0.
 func train(t,index):
-	var root=Node3D.new()
-	add_child(root)
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=models.Train
+	mm.instance_count=7
 	for j in 7:
-		var car=MeshInstance3D.new()
-		car.mesh=models.Train
-		car.transform=Transform3D(Basis(Vector3.UP,PI/2),Vector3((j-3)*16.,0,0))
-		car.visibility_range_end=690
-		root.add_child(car)
+		mm.set_instance_transform(j,Transform3D(Basis(Vector3.UP,PI/2),Vector3((j-3)*16.,0,0)))
+	var root=MultiMeshInstance3D.new()
+	root.multimesh=mm
+	root.transform=t
+	root.visibility_range_end=690
+	root.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(root)
 	trains.append([root,t,index])
+
+func set_tier(tier):
+	for lamp in hero_lights: lamp.visible=tier==2
 
 func _process(delta):
 	if get_tree().paused: return
@@ -538,7 +584,6 @@ func _process(delta):
 	sentinel.get_child(0).set_blend_shape_value(0,.5+.5*sin(transit_time*1.5))
 	whale.get_child(1).set_blend_shape_value(0,whale.get_child(0).get_blend_shape_value(0))
 	sentinel.get_child(1).set_blend_shape_value(0,sentinel.get_child(0).get_blend_shape_value(0))
-	for lamp in hero_lights: lamp.visible=get_parent().tier==2
 	var s=get_parent().race.distance
 	mats.launch.set_shader_parameter("launch_phase",clampf((s-9600.)/110.,0.,1.))
 	var sea_phase=smoothstep(1460.,1840.,s)
@@ -549,7 +594,10 @@ func _process(delta):
 	for item in rotors: item[0].transform=item[1].rotated_local(Vector3.BACK,transit_time*1.7)
 	for i in express.size(): express[i].transform=rail(clampf(s*.79+1060,4650,5700)-i*16.5).translated_local(Vector3(0,2.6,0))
 	for label in signs: label.modulate.a=.85+.15*sin(transit_time*6+label.position.z)
+	var cam=get_viewport().get_camera_3d()
+	var cam_pos=cam.global_position if cam else Vector3.ZERO
 	for item in trains:
+		if cam and item[1].origin.distance_squared_to(cam_pos)>1210000.: continue
 		var x=fposmod(transit_time*31.+item[2]*79.,390.)-195.
 		item[0].transform=item[1].translated_local(Vector3(x if item[2]%2==0 else -x,0,0))
 
@@ -577,6 +625,7 @@ func habitats():
 		flush_batches()
 
 func guidance():
+	var start=get_child_count()
 	for s in range(96,12980,16):
 		var t=track.frame(s)
 		if in_gap(s): continue
@@ -588,7 +637,10 @@ func guidance():
 		for j in [-1,0,1]:
 			for y in [-1,1]:
 				beam("amber",arrow*Vector3(j*.82+side*.25,y*.57,.12),arrow*Vector3(j*.82-side*.23,0,.12),.15,.16)
-		flush_batches()
+		if s>96 and (s-96)%256==0: flush_batches()
+	flush_batches()
+	for i in range(start,get_child_count()):
+		get_child(i).layers=16
 
 func kinetic(key,kind):
 	var mat=ShaderMaterial.new()
@@ -769,15 +821,16 @@ func landmarks():
 		probe.max_distance=170
 		probe.blend_distance=16
 		add_child(probe)
-	for s in range(50,13000,96):
-		var lamp=AreaLight3D.new() if RenderingServer.get_current_rendering_method()=="forward_plus" and s in [50,914] else OmniLight3D.new()
+	for s in range(50,13000,80):
+		var lamp=AreaLight3D.new() if RenderingServer.get_current_rendering_method()=="forward_plus" and s in [50,930] else OmniLight3D.new()
+		var odd=((s-50)/80)%2==0
 		if lamp is AreaLight3D:
 			hero_lights.append(lamp)
 			lamp.visible=get_parent().tier==2
 			lamp.area_size=Vector2(10,5)
 			lamp.area_range=24
 		else: lamp.omni_range=17
-		lamp.light_color=Color("ff1573") if s%192==50 else Color("12cfff")
+		lamp.light_color=Color("ff1573") if odd else Color("12cfff")
 		lamp.light_energy=13 if s<4300 else 9
 		lamp.light_volumetric_fog_energy=1.2
 		lamp.distance_fade_enabled=true
@@ -785,14 +838,15 @@ func landmarks():
 		lamp.distance_fade_length=35
 		# A staggered second row of lateral pools lights the outer lane.
 		var fill=OmniLight3D.new()
-		fill.transform=track.frame(s+48).translated_local(Vector3(-8,4,0))
-		fill.light_color=Color("ff386b") if s%192==50 else Color("20ccff")
-		fill.light_energy=32
+		fill.transform=track.frame(s+32).translated_local(Vector3(-8,4,0))
+		fill.visible=get_parent().tier==2
+		fill.light_color=Color("ff386b") if odd else Color("20ccff")
+		fill.light_energy=43.2
 		fill.light_volumetric_fog_energy=3.
-		fill.omni_range=22
+		fill.omni_range=28.
 		fill.distance_fade_enabled=true
-		fill.distance_fade_begin=75
-		fill.distance_fade_length=35
+		fill.distance_fade_begin=95.
+		fill.distance_fade_length=45.
 		hero_lights.append(fill)
 		add_child(fill)
 		lamp.transform=track.frame(s).translated_local(Vector3(7,6,0))
@@ -848,15 +902,16 @@ func gantry(t,s):
 func flood(t,c):
 	var lamp=SpotLight3D.new()
 	lamp.transform=t.translated_local(Vector3(0,10,0)).rotated_local(Vector3.RIGHT,-PI*.5)
-	lamp.spot_range=24
+	lamp.spot_range=34
 	lamp.spot_angle=49
 	lamp.light_color=c
-	lamp.light_energy=66
+	lamp.light_energy=76
 	lamp.light_volumetric_fog_energy=2.1
 	lamp.distance_fade_enabled=true
 	lamp.distance_fade_begin=94
 	lamp.distance_fade_length=35
 	add_child(lamp)
+	return lamp
 
 var sentinel=Node3D.new()
 var weather
@@ -864,14 +919,15 @@ var reflection_environment:Environment
 
 func configure_bounce(source:Environment):
 	# The two planar views supply specular radiance. Reuse direct light,
-	# probes and sky there instead of building two extra SDFGI volumes.
-	reflection_environment=null
-	if source.sdfgi_enabled or source.ssr_enabled:
-		reflection_environment=source.duplicate()
-		reflection_environment.sdfgi_enabled=false
-		# Keep a single specular bounce. Tracing the main scene again
-		# inside the two small reflection textures adds unstable feedback.
-		reflection_environment.ssr_enabled=false
+	# probes and sky there instead of building extra screen-space or GI passes.
+	reflection_environment=source.duplicate()
+	reflection_environment.ssao_enabled=false
+	reflection_environment.ssil_enabled=false
+	reflection_environment.volumetric_fog_enabled=false
+	reflection_environment.glow_enabled=false
+	reflection_environment.adjustment_enabled=false
+	reflection_environment.sdfgi_enabled=false
+	reflection_environment.ssr_enabled=false
 	mirror_cam.environment=reflection_environment
 	if weather: weather.mirror.environment=reflection_environment
 
@@ -909,12 +965,13 @@ func specials():
 	var t=track.frame(3500).translated_local(Vector3(-17,0,0))
 	mirror_plane=Plane(t.basis.x,t.origin)
 	mirror_view.screen_space_aa=1
+	mirror_view.positional_shadow_atlas_size=0
 	mirror_view.size=Vector2i(640,360)
 	mirror_view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 	add_child(mirror_view)
 	mirror_view.add_child(mirror_cam)
-	mirror_cam.cull_mask=17
-	mirror_cam.far=760
+	mirror_cam.cull_mask=9
+	mirror_cam.far=420.
 	mats.mirror.set_shader_parameter("reflection",mirror_view.get_texture())
 	for j in range(-490,500,20):
 		reserve(t*Vector3(-8,0,j),12)
@@ -979,6 +1036,7 @@ func update_specials():
 		mirror_cam.fov=cam.fov
 
 func promenades():
+	var p_start=get_child_count()
 	for start in [35,260,650,1290,1770,1960,2460,2860,4060,4440,5720,6440,7280,8530,9430,10920,12320]:
 		for side in [-1,1]:
 			for j in 9:
@@ -991,7 +1049,7 @@ func promenades():
 						var tip=t*Vector3(segment*3.95,7.5-2.4*sin(segment*PI/6),2.6)
 						beam("Duct",span_start,tip,.11,.11)
 						span_start=tip
-					flood(t.translated_local(Vector3(0,-3,6)),Color("ff9955") if side<0 else Color("ff447a"))
+					flood(t.translated_local(Vector3(0,-3,6)),Color("ff9955") if side<0 else Color("ff447a")).set_meta("minor_spot",true)
 				if start<4300 and (j+side+start)%4!=0:
 					batch("Kiosk",t)
 					batch("Fan4",t.translated_local(Vector3(0,0,1.27)),Color(.72,.22,.045,j))
@@ -1006,12 +1064,14 @@ func promenades():
 					menu.modulate=Color("ff915f") if side<0 else Color("74eef7")
 					menu.transform=storefront.translated_local(Vector3.BACK*.23)
 					menu.visibility_range_end=172
+					menu.layers=16
 					add_child(menu)
 					if j%4==0: mist(t.translated_local(Vector3(0,2,3)),Vector3(5,8,4),.085)
 				elif j%3==0:
 					batch("Garden",t.scaled_local(Vector3(.67,1,.52)))
 				if j==4:
-					batch("Fan6",t.translated_local(Vector3(0,0,2.66)).rotated_local(Vector3.UP,PI/2),Color(.23,.44,.71,-1.24-side*.15))
+					var walker="Fan9" if (int(start/10)+(1 if side>0 else 0))%2==0 and models.has("Fan9") else "Fan6"
+					batch(walker,t.translated_local(Vector3(0,0,2.66)).rotated_local(Vector3.UP,PI/2),Color(.23,.44,.71,-1.24-side*.15))
 				if j==5 and start>4300:
 					box("alloy",t,Vector3(3,1.45,3.35),Vector3(.19,2.9,.21))
 					box("ice",t,Vector3(3,2.63,3.35),Vector3(1.37,.61,.25))
@@ -1027,6 +1087,10 @@ func promenades():
 					cable(t*Vector3(-4.1,h,4.8),t*Vector3(4.1,h,4.8),.086)
 				for x in [-3,0,3]: box("alloy",t,Vector3(x,.55,4.8),Vector3(.1,1.1,.1))
 		flush_batches()
+		for idx in range(p_start,get_child_count()):
+			var ch=get_child(idx)
+			if ch is MultiMeshInstance3D and ch.material_override==mats.alloy: ch.layers=16
+		p_start=get_child_count()
 
 func spectacles():
 	kinetic("cascade",8)

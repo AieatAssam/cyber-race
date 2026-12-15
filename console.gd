@@ -477,7 +477,7 @@ func preset(p):
 	var n=0 if p==5 else p
 	# Keep cost increases cumulative. Medium used to turn on contact shadows,
 	# SSAO, a longer view and more shadow taps than High.
-	opt.Resolution=[1,5,5,5,5,1][p]
+	opt.Resolution=[1,4,5,5,5,1][p]
 	opt.Upscaler=0
 	opt.AA=2
 	opt.MSAA=[0,0,0,1,2,1][p] if forward else int(compatibility or p==5)
@@ -506,17 +506,22 @@ func apply():
 	if not game.auto_quality:
 		game.tier=[0,1,1,2,2,0][opt.Preset]
 		var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
-		vp.scaling_3d_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
+		var next_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
+		if opt.Upscaler==2:
+			vp.msaa_3d=0
+			vp.use_taa=false
+		vp.scaling_3d_mode=next_mode
 		vp.scaling_3d_scale=choices.Resolution[opt.Resolution]*.01
 		if not compatibility: vp.screen_space_aa=opt.AA
-		vp.msaa_3d=opt.MSAA
-		vp.use_taa=forward and bool(opt.Temporal) and opt.Upscaler!=2
+		if opt.Upscaler!=2:
+			vp.msaa_3d=opt.MSAA
+			vp.use_taa=forward and bool(opt.Temporal)
 		vp.anisotropic_filtering_level=opt.Anisotropy
 		vp.fsr_sharpness=2.
 		game.blur.set_shader_parameter("finish_edges",forward and opt.AA==2)
 		game.blur.set_shader_parameter("sharpening",opt.Sharpening*.1)
 		vp.texture_mipmap_bias=.15 if opt.Temporal else 0.
-		RenderingServer.directional_shadow_atlas_set_size(4096 if opt.Preset in [2,3,4] else 2048,true)
+		RenderingServer.directional_shadow_atlas_set_size(4096 if opt.Preset in [3,4] else 2048,true)
 		DisplayServer.window_set_vsync_mode(opt.VSync)
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
@@ -525,7 +530,10 @@ func apply():
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)
-		env.volumetric_fog_density=.007 if opt.Fog==2 else .0035
+		env.volumetric_fog_length=240. if opt.Fog==2 else 180.
+		env.volumetric_fog_density=.0095 if opt.Fog==2 else .0048
+		env.volumetric_fog_anisotropy=.55
+		env.volumetric_fog_ambient_inject=.45 if opt.Fog==2 else .22
 		env.volumetric_fog_enabled=forward and opt.Fog>0
 		if forward: RenderingServer.environment_set_volumetric_fog_volume_size(64 if opt.Fog==2 else 36,64 if opt.Fog==2 else 36)
 		env.ssr_enabled=forward and opt.SSR>0
@@ -533,28 +541,37 @@ func apply():
 		if forward: RenderingServer.environment_set_ssr_half_size(opt.SSR<3)
 		env.ssao_enabled=forward and opt.SSAO>0
 		env.ssil_enabled=forward and opt.SSIL>0
+		env.ssil_radius=9.
+		env.ssil_intensity=2.15 if opt.Preset==4 else 1.85
+		env.ssil_sharpness=.85
 		# Coarse world bounce complements short-range SSIL at racing speed.
 		env.sdfgi_min_cell_size=2.
 		env.sdfgi_cascades=2
+		env.sdfgi_energy=1.35
+		env.sdfgi_bounce_feedback=.65
 		if forward:
-			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==2 else 2,50.,300.)
+			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==2 else 2,40. if opt.Preset==2 else 50.,160. if opt.Preset==2 else 300.)
 			RenderingServer.environment_set_ssil_quality(3 if opt.Preset==4 else 1,true,.5,2,50.,300.)
 		env.sdfgi_enabled=forward and opt.GI>0
 		env.glow_enabled=bool(opt.Bloom)
 		city.configure_bounce(env)
+		city.set_tier(game.tier)
 		var i=0
 		for node in city.get_children():
 			if node.has_meta("lod"):
 				var lod=node.get_meta("lod")
 				node.visible=opt.Preset not in [0,5] or lod==2
-				node.visibility_range_begin=0 if opt.Preset in [0,5] else [0,112,250][lod]
-				node.set_instance_shader_parameter("lod_cell",Vector4.ZERO if opt.Preset in [0,5] else node.get_meta("cell"))
+				var begins=[0,150,320] if opt.Preset==3 else ([0,200,400] if opt.Preset==4 else [0,112,250])
+				var ends=[151,321,1300] if opt.Preset==3 else ([201,401,1300] if opt.Preset==4 else [161,318,1300])
+				node.visibility_range_begin=0 if opt.Preset in [0,5] else begins[lod]
+				node.visibility_range_end=1300 if opt.Preset in [0,5] else ends[lod]
+				node.set_instance_shader_parameter("lod_cell",node.get_meta("cell") if opt.Preset in [1,2] else Vector4.ZERO)
 			if node is ReflectionProbe:
 				node.visible=opt.Probes==2 or (opt.Probes==1 and i%3==0)
 				i+=1
 			if node is SpotLight3D:
-				node.shadow_enabled=bool(opt["Hero lights"])
-				node.light_volumetric_fog_energy=2.8*opt.Shafts
+				node.shadow_enabled=bool(opt["Hero lights"]) and not node.has_meta("minor_spot")
+				node.light_volumetric_fog_energy=(6.5 if opt.Preset==4 else 4.2)*opt.Shafts
 			if node is MultiMeshInstance3D and node.has_meta("traffic"):
 				node.multimesh.visible_instance_count=roundi(node.multimesh.instance_count*[.25,.65,1.][opt.Traffic])
 	vp.mesh_lod_threshold=[4.,2.5,1.55,1.,.8,4.][opt.Preset]
@@ -575,8 +592,8 @@ func apply():
 	city.road_material.set_shader_parameter("line_hint",float(opt["Racing line"]))
 	city.road_material.set_shader_parameter("weather",float(opt.Weather))
 	city.road_material.set_shader_parameter("detail",float(opt.Detail))
-	for key in ["glass","stone","carbon","dark","alloy"]:
-		city.mats[key].set_shader_parameter("relief",float(opt.Detail))
+	for key in ["glass","stone","carbon","dark","alloy","glass_lod","stone_lod","carbon_lod","dark_lod","alloy_lod"]:
+		if city.mats.has(key): city.mats[key].set_shader_parameter("relief",float(opt.Detail))
 func enter_camera(a):
 	bookmark=[cam.transform,cam.fov,r.distance,r.player.transform,r.bonnet]
 	r.bonnet=false
