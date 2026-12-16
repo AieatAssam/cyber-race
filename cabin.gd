@@ -165,7 +165,7 @@ class HoloCanvas extends Control:
 		_frame(inner, ICE if race.boosting else Color(0.35, 0.88, 1.0))
 		var cx := r.get_center().x
 		var tier: int = 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
-		var stratum: String = ["01 // UNDERCITY", "02 // AEROPORT", "03 // SKYLINE"][tier]
+		var stratum: String = (["01 // UNDERCITY", "02 // AEROPORT", "03 // SKYLINE"] if race.track.stage == "city" else (["01 // TRANQUILITY", "02 // DUNE SEA", "03 // HIGHLANDS"] if race.track.stage == "moon" else ["01 // OLD GROWTH", "02 // REWILD", "03 // ALPINE"]))[tier]
 		var alt_m := roundi(race.player.global_position.y) if race.player else 0
 		_txt(stratum, Vector2(r.position.x + 26, 38), 14, VOLT, HORIZONTAL_ALIGNMENT_LEFT, true)
 		_txt("%04d M ALT" % alt_m, Vector2(r.end.x - 26, 38), 14, SOFT, HORIZONTAL_ALIGNMENT_RIGHT)

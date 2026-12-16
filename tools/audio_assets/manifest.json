@@ -1,0 +1,560 @@
+{
+ "moon_dawn": {
+  "channels": 2,
+  "hash": "2437bf358802",
+  "kind": "music",
+  "loop": true,
+  "lufs": -27.6,
+  "seam": {
+   "jump_vs_p99": 0.419,
+   "rms_ratio": 1.045
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "moon",
+  "true_peak_db": -18.4
+ },
+ "moon_lead": {
+  "channels": 2,
+  "hash": "2437bf358802",
+  "kind": "music",
+  "loop": true,
+  "lufs": -27.0,
+  "seam": {
+   "jump_vs_p99": 0.035,
+   "rms_ratio": 4.254
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "moon",
+  "true_peak_db": -14.3
+ },
+ "moon_pad": {
+  "channels": 2,
+  "hash": "2437bf358802",
+  "kind": "music",
+  "loop": true,
+  "lufs": -23.2,
+  "seam": {
+   "jump_vs_p99": 0.098,
+   "rms_ratio": 1.586
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "moon",
+  "true_peak_db": -14.3
+ },
+ "moon_pulse": {
+  "channels": 2,
+  "hash": "2437bf358802",
+  "kind": "music",
+  "loop": true,
+  "lufs": -18.1,
+  "seam": {
+   "jump_vs_p99": 0.478,
+   "rms_ratio": 221017769.269
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "moon",
+  "true_peak_db": -9.9
+ },
+ "preserve_dawn": {
+  "channels": 2,
+  "hash": "da641a6fdcb4",
+  "kind": "music",
+  "loop": true,
+  "lufs": -30.3,
+  "seam": {
+   "jump_vs_p99": 2.965,
+   "rms_ratio": 19.957
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "preserve",
+  "true_peak_db": -9.8
+ },
+ "preserve_lead": {
+  "channels": 2,
+  "hash": "da641a6fdcb4",
+  "kind": "music",
+  "loop": true,
+  "lufs": -29.4,
+  "seam": {
+   "jump_vs_p99": 2.128,
+   "rms_ratio": 5.339
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "preserve",
+  "true_peak_db": -11.2
+ },
+ "preserve_pad": {
+  "channels": 2,
+  "hash": "da641a6fdcb4",
+  "kind": "music",
+  "loop": true,
+  "lufs": -24.3,
+  "seam": {
+   "jump_vs_p99": 0.58,
+   "rms_ratio": 0.757
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "preserve",
+  "true_peak_db": -13.4
+ },
+ "preserve_pulse": {
+  "channels": 2,
+  "hash": "da641a6fdcb4",
+  "kind": "music",
+  "loop": true,
+  "lufs": -17.1,
+  "seam": {
+   "jump_vs_p99": 0.301,
+   "rms_ratio": 231748676.894
+  },
+  "seconds": 24.0,
+  "source": "local",
+  "stage": "preserve",
+  "true_peak_db": -8.8
+ },
+ "sfx_mn_airlock_in": {
+  "channels": 1,
+  "hash": "b769e33cc8ec",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -11.1,
+  "seconds": 2.666,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.1
+ },
+ "sfx_mn_airlock_out": {
+  "channels": 1,
+  "hash": "fa4a074d10b7",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -15.7,
+  "seconds": 2.723,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.4
+ },
+ "sfx_mn_klaxon": {
+  "channels": 1,
+  "hash": "6fc24b91bea8",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.153,
+   "rms_ratio": 0.808
+  },
+  "seconds": 2.885,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -13.9
+ },
+ "sfx_mn_landing": {
+  "channels": 1,
+  "hash": "73d674f7195e",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -18.1,
+  "seconds": 1.712,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.5
+ },
+ "sfx_mn_mass_driver": {
+  "channels": 1,
+  "hash": "7fcd7f3975fa",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -14.7,
+  "seconds": 2.82,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.1
+ },
+ "sfx_mn_regolith": {
+  "channels": 2,
+  "hash": "620088359c8f",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.082,
+   "rms_ratio": 1.213
+  },
+  "seconds": 5.889,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -6.8
+ },
+ "sfx_mn_structure_road": {
+  "channels": 1,
+  "hash": "f7c0b0eb08d1",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.021,
+   "rms_ratio": 0.459
+  },
+  "seconds": 3.904,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -7.2
+ },
+ "sfx_mn_tube_pass": {
+  "channels": 1,
+  "hash": "0ea3013432e7",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -11.2,
+  "seconds": 1.187,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.5
+ },
+ "sfx_mn_tunnel_hum": {
+  "channels": 2,
+  "hash": "b68c38dd2dfc",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.026,
+   "rms_ratio": 1.391
+  },
+  "seconds": 14.902,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -13.5
+ },
+ "sfx_mn_vacuum_cabin": {
+  "channels": 1,
+  "hash": "3a1805b55fe2",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.303,
+   "rms_ratio": 1.41
+  },
+  "seconds": 9.886,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -1.4
+ },
+ "sfx_pr_alpine_wind": {
+  "channels": 2,
+  "hash": "5200bed1209e",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.8,
+  "seam": {
+   "jump_vs_p99": 0.199,
+   "rms_ratio": 0.643
+  },
+  "seconds": 19.891,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -1.0
+ },
+ "sfx_pr_baffle_pass": {
+  "channels": 1,
+  "hash": "6e3e7f374480",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -16.7,
+  "seconds": 0.567,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -1.4
+ },
+ "sfx_pr_forest_dawn": {
+  "channels": 2,
+  "hash": "f23228277a84",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.143,
+   "rms_ratio": 1.895
+  },
+  "seconds": 19.891,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -6.0
+ },
+ "sfx_pr_meadow": {
+  "channels": 2,
+  "hash": "6dbbc1893a22",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.2,
+  "seam": {
+   "jump_vs_p99": 0.068,
+   "rms_ratio": 0.856
+  },
+  "seconds": 19.891,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -1.0
+ },
+ "sfx_pr_river": {
+  "channels": 2,
+  "hash": "009cb57d7d8a",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.279,
+   "rms_ratio": 0.998
+  },
+  "seconds": 14.902,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -8.6
+ },
+ "sfx_pr_tunnel_tone": {
+  "channels": 2,
+  "hash": "ec2cb912f7e3",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.202,
+   "rms_ratio": 0.764
+  },
+  "seconds": 9.886,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -9.5
+ },
+ "sfx_pr_underpass": {
+  "channels": 1,
+  "hash": "6160b501435d",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": null,
+  "seconds": 0.334,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -1.5
+ },
+ "sfx_pr_waterfall": {
+  "channels": 2,
+  "hash": "db1b2e7e5084",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.12,
+   "rms_ratio": 1.028
+  },
+  "seconds": 14.902,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -8.3
+ },
+ "sfx_pr_wetland": {
+  "channels": 2,
+  "hash": "fbc3fe7d54d9",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.297,
+   "rms_ratio": 1.12
+  },
+  "seconds": 19.891,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -6.8
+ },
+ "sfx_sh_boost": {
+  "channels": 1,
+  "hash": "d7aa1b2696ef",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -13.0,
+  "seconds": 2.013,
+  "source": "elevenlabs",
+  "stage": "shared",
+  "true_peak_db": -0.5
+ },
+ "sfx_sh_impact": {
+  "channels": 1,
+  "hash": "3c71dcacb84e",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -11.8,
+  "seconds": 0.753,
+  "source": "elevenlabs",
+  "stage": "shared",
+  "true_peak_db": -1.0
+ },
+ "sfx_sh_rival_pass": {
+  "channels": 2,
+  "hash": "bfa315aea3fc",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -11.2,
+  "seconds": 1.19,
+  "source": "elevenlabs",
+  "stage": "shared",
+  "true_peak_db": -1.5
+ },
+ "sfx_sh_scrape": {
+  "channels": 1,
+  "hash": "b313c44653cc",
+  "kind": "sfx",
+  "loop": true,
+  "lufs": -20.0,
+  "seam": {
+   "jump_vs_p99": 0.438,
+   "rms_ratio": 0.95
+  },
+  "seconds": 2.885,
+  "source": "elevenlabs",
+  "stage": "shared",
+  "true_peak_db": -6.8
+ },
+ "vo_pr_online": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.623
+ },
+ "vo_pr_old_growth": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.112
+ },
+ "vo_pr_wetlands": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.29
+ },
+ "vo_pr_meadow": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.587
+ },
+ "vo_pr_overpass": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.052
+ },
+ "vo_pr_canyon": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.825
+ },
+ "vo_pr_seed_vault": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 1.433
+ },
+ "vo_pr_jump": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.465
+ },
+ "vo_pr_glacier": {
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.766
+ },
+ "vo_mn_online": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.348
+ },
+ "vo_mn_airlock": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 1.309
+ },
+ "vo_mn_vacuum": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.645
+ },
+ "vo_mn_pressure": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 1.314
+ },
+ "vo_mn_low_g": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 3.11
+ },
+ "vo_mn_crater": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 1.205
+ },
+ "vo_mn_mass_driver": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 1.645
+ },
+ "vo_mn_dust": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.002
+ },
+ "vo_mn_jump": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.712
+ },
+ "vo_mn_breach": {
+  "source": "elevenlabs",
+  "stage": "moon",
+  "kind": "voice",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
+  "seconds": 2.486
+ }
+}

@@ -1,0 +1,45 @@
+shader_type spatial;
+// Opaque rock and bark from flora.glb: scanned albedo times the baked vertex
+// colour. A world-space field varies tone from one instance to the next and
+// roughness follows the scan. Above the snowline, snow settles on whatever faces the sky.
+uniform sampler2D albedo_tex:source_color,filter_linear_mipmap_anisotropic;
+uniform sampler2D normal_tex:hint_normal,filter_linear_mipmap_anisotropic;
+uniform sampler2D macro:repeat_enable,filter_linear_mipmap;
+uniform float snowline=440.;
+uniform float lift=1.;
+uniform float rough=.88;
+uniform float bump=1.;
+uniform float alpine=0.; // rock only: high ground weathers to cold grey
+uniform vec4 wet_top[8];
+uniform vec4 wet_bot[8];
+uniform int wet_count=0;
+// Spray-soaked rock beside each fall: 1 on the sheet's line, 0 a fall-width away.
+float soak(vec3 p){
+ float w=0.;
+ for(int i=0;i<wet_count;i++){
+  vec3 a=wet_top[i].xyz,b=wet_bot[i].xyz,ab=b-a;
+  float t=clamp(dot(p-a,ab)/dot(ab,ab),0.,1.);
+  w=max(w,(1.-smoothstep(wet_top[i].w*.3,wet_top[i].w,length(p-a-ab*t)))*smoothstep(a.y+1.,a.y-8.,p.y));
+ }
+ return w;
+}
+varying vec3 wpos;
+varying float up;
+void vertex(){
+ wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+ up=normalize(mat3(MODEL_MATRIX)*NORMAL).y;
+}
+void fragment(){
+ vec3 t=texture(albedo_tex,UV).rgb;
+ float mv=texture(macro,wpos.xz*.011+wpos.y*.007).r;
+ vec3 c=t*COLOR.rgb*lift*mix(vec3(.78,.8,.84),vec3(1.16,1.12,1.04),mv);
+ c=mix(c,vec3(dot(c,vec3(.36)))*vec3(.93,.97,1.05),alpine*smoothstep(300.,420.,wpos.y));
+ float cap=smoothstep(.45,.8,up+(t.g-.3)*.4)*smoothstep(snowline-30.,snowline+10.,wpos.y);
+ float sk=soak(wpos)*(1.-cap);
+ ALBEDO=mix(c,vec3(.88,.92,.98),cap)*mix(1.,.45,sk);
+ NORMAL_MAP=texture(normal_tex,UV).rgb;
+ NORMAL_MAP_DEPTH=bump*(1.-.8*cap);
+ // Pale, dry faces scatter; dark crevices and lichen hold a little sheen.
+ ROUGHNESS=mix(mix(clamp(rough+(dot(t,vec3(.33))-.3)*.35,.55,1.),.5,cap),.25,sk);
+ SPECULAR=.3;
+}

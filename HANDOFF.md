@@ -3,13 +3,13 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
-## Resume here (state at 15 Dec 2026)
+## Resume here (state at 16 Dec 2026)
 
 Written for whichever agent picks this up next (Gemini, Codex or other). Read this section first; later sections are the history of each pass, newest last.
 
 **Workflow**
 - BRIEF10.md is complete. Earlier BRIEF*.md files are kept for context only.
-- Constraints: Godot 4.8 only, fully procedural assets (`tools/kits.py`, `tools/car.py`, `tools/audio.py`, plus `tools/copilot_voice.py` processed WAVs in `tools/audio_assets/`), no web target. Keep export preset names and paths in `export_presets.cfg`.
+- Constraints: Godot 4.8 only, fully procedural assets (`tools/kits.py`, `tools/car.py`, `tools/audio.py`, plus `tools/copilot_voice.py` processed WAVs in `tools/audio_assets/`), no web target. **User-approved exception (16 Dec):** the preserve stage may use Poly Haven CC0 scans, on condition they are high quality and suit the game; every one is credited in `nature/CREDITS.md`. No other downloads, and none for the city. Keep export preset names and paths in `export_presets.cfg`.
 - Work in capture–review–improve rounds: change, regenerate captures, look at them at 100% and 300%, fix what is weak.
 - Standing rule: README screenshots come from the native 1080p build and must be regenerated whenever visuals change (see "Standing rule: README screenshots"). Every image README.md references must exist.
 - Git: repo is github.com/AieatAssam/cyber-race, branch main. CI (.github/workflows/ci.yml) runs a Linux headless import and demo; release.yml exports Windows, Linux, macOS and Android on `v*` tags. Commit only when the user asks.
@@ -35,6 +35,120 @@ Low 59.63 (59.52–59.72), Medium 58.35 (57.88–59.00), High/Balanced 57.51 (55
 - **Richer Futuristic City & Sky (`tools/kits.py`, `city.gd`, `sky.gdshader`, `distant.gdshader`):** Upgraded `Bay0..4` / `Icon0..5` / `Roof0..3` / `Bridge`, added `Arcology` and `HoloArch`, outer horizon ring + sky-traffic light trails, orbital ring + distant skyline shader layers, with optimized `visibility_range_end` / `FogVolume` budgeting.
 - **UI, Controls Readability, Fullscreen & Quit (`console.gd`, `hud.gd`, `touch_art.gd`):** Added `V` / `C` / `Tab` cockpit toggles + Pause `Camera` toggle + `[V / C]` HUD pill; distinct `VOLT` keycaps + white labels on Grid and Pause Controls panel; `Display mode` (`Windowed` / `Borderless` / `Fullscreen`) + `F11` / `Alt+Enter`; `Quit` in Title and Pause menus.
 - **ElevenLabs Copilot Navigation Voices (`tools/copilot_voice.py`, `tools/audio_assets/vo_*.wav`, `audio.gd`, `race.gd`, `hud.gd`, `console.gd`):** Added 10 futuristic AI copilot callouts (sharp turns, boost pads, turbo ready, electroadhesion lock/release, tower jump, hull warning, final km, systems online) with intercom chime/shimmer, priority/cooldown speech queue, Settings → Audio `Copilot` toggle, and live HUD comms pill.
+
+**16 Dec · Stage system and THE PRESERVE (uncommitted)**
+- **Stages.** `--stage=preserve` (`main.gd` `STAGES`) swaps `city.gd` for `preserve.gd` under the same node name `City`; `track.gd` takes the stage name for its altitude profile and parks the wall, glass deck and two of the rings off the course. A stage script must offer `track, mats, models, road_material, glass_deck, set_tier(), configure_bounce(), mist(), atmosphere(game,s)` and `SHOTS`. `main.gd` calls `atmosphere()` every frame for sun, fog, exposure and sky; `district.gd` and rain are city only. Everything else (race, HUD, audio, career) is shared, so the city result is untouched: seed 2062 still finishes `81.3219714338681 position 1`.
+- **New files.** `preserve.gd` (threaded terrain chunks, water sheets, scatter rules, road, tunnel, structures, falls, the `AIR` table), `terrain/water/falls/flora/rock/sky_day.gdshader`, `nature/flora.glb` and `nature/preserve_kit.glb` (their textures are extracted beside them by the importer; nothing belongs in the project root), `surfaces/nature/*.png`, `tools/polyhaven.py`, `tools/flora.py`, `tools/preserve_kit.py`, `nature/CREDITS.md`.
+- **Rebuild (Poly Haven workflow).** `/opt/homebrew/bin/python3 tools/polyhaven.py` downloads the pinned scans into `nature/polyhaven/` (git-ignored; the pyenv `python3` has a broken `ssl` module, so use the Homebrew one). Then `blender -b --factory-startup --python tools/flora.py`, `blender -b --factory-startup --python tools/preserve_kit.py`, then `godot --headless --import`. `nature/polyhaven/.gdignore` (tracked) keeps Godot from importing 630 MB of sources; recreate it if the folder is ever deleted. After a rebuild delete extracted `nature/flora_*` / `nature/preserve_kit_*` images that the GLBs no longer name. New extracted textures arrive lossless: set their `.import` to `compress/mode=2`, `mipmaps/generate=true`, `compress/normal_map=1` on normals, `compress/high_quality=true` on albedo and `mipmaps/preserve_alpha_test_coverage=true` on leaf atlases, as the existing ones are (headless runs never trigger Godot's detect-3D reimport), and import again.
+- **Lookup.** Objects are found by name through `mesh()`; a missing one becomes a primitive from `FALLBACK`. Materials are swapped by name prefix in `_adopt()`: `leaf_`/`flower_` → `flora.gdshader` (`leaf_far`, the tree impostor atlas, sets `card`: no flutter, bends only above the bole), `rock_`/`bark_` → `rock.gdshader` (scan times vertex colour, world-space tone variation, cold-grey weathering and snow ledges at altitude for `rock_`), `glass_`, `frit_dots`, `fabric_net` (alpha scissor), `soil_top`, `emit_`. Only `concrete_vault` uses vertex colour among the kit materials (checked in the imported scene).
+- **Terrain shader.** Vertex colour = forest, meadow, wetness, snow bias; `UV.x` = canyon weight (rock and scree take the sandstone of `Cliff_A`). Each scan is sampled at 4 m and 26 m and tinted by a macro field; wet ground turns to `mud`; rock gets fracture normals from the macro normal map; `light()` adds the blue sky fill on snow out of the sun. All normal samplers must share one filter mode or `nxy()` fails to compile.
+- **Ground shape.** `height_at()` lifts knolls and banks to a few metres above the deck 20–150 m out (skipped over water, canyon, tunnel hill, eco-bridge and gorge) and eases the deck-clearance cap in instead of cutting a plane, so forest floor, herds and trunks show over the baffles. Cliff scans are laid back along the slope and sunk so only their relief shows; `Cliff_B` lines the gorge and the tunnel cuttings, `Cliff_A` the canyon.
+- **Review tools.** `--demo --verify --balanced --capture --shots=DIR` saves a frame at every distance in `SHOTS`; `--look=s[:right:up[:ahead[:aim right[:aim up]]]],…` parks the camera and saves `look-*.png` without racing. README frames: `godot --audio-driver Dummy --resolution 1920x1080 --fixed-fps 30 -- --stage=preserve --demo --balanced --capture --verify --shots=DIR`, then copy the chosen `s<metres>.png` to `captures/preserve-<name>.png` (current picks: 500, 1500, 3400, 5000, 7240, 7800, 9550, 11150, 11260, 12700) and run `python3 tools/captures.py --check`.
+- **Performance rules that matter.** The camera never leaves the road, so only trees within `HERO_BAND` (110 m) of the centreline exist as full meshes (48 m cells, shown inside `NEAR_TREES` = 150 m, `lod_bias` 64 so auto LODs never decimate trunks and leaf cards); every other tree is its 12-triangle `_far` impostor, which also casts the shadows. Measured 16 Dec on the M5, 1280×720 Balanced, cool: forest 83–84 fps (1.1–1.4 M triangles), wetland 115, meadow 114–116, canyon 111–113, alpine 104–119, glacier 117–120. The M5 is fanless: a second back-to-back run reads 15–25 % lower, so compare cool runs only.
+- **Verified.** Preserve seeds 2062, 7 and 101 and the headless run finish in position 1; the city result is unchanged.
+- **Still weak.** Far tree impostors are flat silhouettes in the dawn haze and pop a little at the 150 m hand-over; the meadow is a smooth lawn between sparse tufts (no dense grass layer); cliff scans still show a straight end or a tiled ledge pattern where the slope curves away under them, and the gorge wall reads busy from mid-air; falls are streaked sheets with billboard spray, with no plunge-pool foam ring and no lake-bed or river carving upstream; canopy closes overhead only in the old-growth rows; rocks carry no wetness near water; scanned sources add about 165 MB to the repository (the GLBs embed the same textures the importer extracts); a tall pine at a frame edge leans on the banked climb near 10.4 km (camera roll and perspective, the meshes are plumb); the baffle glass still mirrors a pale sky at grazing angles; the stage has no menu entry, music or copilot lines of its own; `tools/clearance.gd`, `tools/gallery.sh` and the shot list in `tools/captures.py` cover the city only. A run with the real audio driver ends with `WARNING: 20 ObjectDB instances were leaked at exit` (AudioStreamWAV/Generator objects from `audio.gd`, on both stages if it appears on the city run too; absent with `--audio-driver Dummy`).
+
+**16 Dec · Stage audio pipeline (uncommitted, not wired into Godot)**
+- `tools/elevenlabs.py` is a stdlib ElevenLabs client covering TTS, sound effects, music, and music stem separation. It reads the pinned catalogue in `tools/audio_catalogue.json` (54 entries: 10 existing Ava lines kept as they are, 19 new voice lines, 23 SFX, 2 stage scores rendered as 4 stems each). Raw responses are cached in `tools/audio_raw/` (gitignored). The key comes from `$ELEVENLABS_API_KEY` or `~/.config/elevenlabs/api_key`.
+- **Generated 16 Dec with the user's ElevenLabs key (free plan):** all 23 SFX are real ElevenLabs output (`source: elevenlabs` in `tools/audio_assets/manifest.json`, ~60 credits each). Music stems are still procedural NumPy placeholders. Key lives in `~/.config/elevenlabs/api_key` (never in the repo). Run with a Python that has working ssl and NumPy (the pyenv python3 has broken ssl).
+- **Copilot lines done 16 Dec (late):** all 19 `vo_pr_*` / `vo_mn_*` generated through the ElevenLabs MCP (`creative_generate_speech`, eleven_v4, voice `weA4Q36twV5kwSaTEL0Q`, flow RcP5qjQeA6ntRvFVYgcC, ~560 credits), raw mp3s in `/tmp/vo_raw/`, polished with `copilot_voice.sci_fi_polish` into `tools/audio_assets/`. Wired: `audio.gd` loads them and swaps `vo_online`/`vo_jump` to the stage version (moon hull warning → `vo_mn_breach`); `preserve.gd` calls the biome lines on biome change. `vo_pr_overpass` and `vo_pr_seed_vault` are loaded but not triggered yet (need their track distances). Music is still procedural (free plan has no Music API).
+- The integration spec lives in `tools/audio_assets/README.md`. It covers buses (new Voice, Cabin and Ambience buses; voice moves off SFX), per-stage trigger distances, levels, the stage music stems (`preserve_*`, `moon_*`, 24 s at 160 BPM; the Music routing list in `audio.gd:92` must be extended), and the moon vacuum rule (fade times; only voice and the structure-borne cabin remain).
+- The city WAVs are byte-identical. Running `tools/audio.py` or `copilot_voice.py --local` would overwrite them.
+
+**16 Dec (later) · Preserve polish pass (uncommitted)**
+- **Forest light.** Forest rows of `AIR` plus `atmosphere()` (weight `wood`): cool volumetric albedo, no ambient injection, a faint teal fog emission, half-sky ambient blended with a cool colour, sun scatter cut, and `sky_day` `glow` uniform removes the low-sun orange horizon. Two layers of `mist()` (dense ground layer, thin mid-trunk layer). `shafts()` adds 70 additive crossed cards along the dawn sun. Impostor cards get 20 % transmission.
+- **LOD.** Full trees, `_mid` (when present) and `_far` cross-fade: a range end fades over [end, end+FADE], a begin over [begin-FADE, begin]. Full → mid at 120–150 m, mid → card at 270–300 m.
+- **Optional flora.** `OPTIONAL` names (`GrassPatch_A/B`, `FlowerPatch_A`, `Log_B`) are dropped from a rule, never boxed, when flora.glb lacks them (`_rules` is the filtered list). Patches: 2.4 m spacing to 78 m, thinned past 26 m, 24 m MultiMesh cells, tinted green and blended to the lawn colour with distance (`flora.gdshader` `ground_fade`). Drifts follow a noise mask. Logs tilt to the slope normal and sink a third.
+- **Gorge.** Falls are planned before the terrain threads (`_plan_falls`, `_spots`): water chunks get a foam ring (COLOR.g) round each plunge, terrain and `rock_` materials darken and gloss inside each fall's capsule (`soak()`, `_wet()`). The far wall under the flight line carries no cliff scans; the side faces use 3 rows of larger, near-parallel slabs. A river (`RIVER`, carved in `height_at`, sheet in `river()`) feeds the centre fall. Terrain adds scree aprons and aspect-dependent snow.
+- **Wildlife.** `_plan_herds()` picks the rises before scatter, which then keeps trees and shrubs 40 m clear; deer herds of 5–12, three bison herds, cranes in groups of 5–9, and seven shader-animated bird `flocks()`.
+- **Glass.** `glass_baffle` has `disable_ambient_light` and roughness .2: no sky mirror at grazing angles.
+- **Audio.** `audio.gd` starts its players only once the driver has mixed (`_start_voices`). The exit leak (20 preserve / 54 city, present at HEAD 0d5e828 too) came from a CoreAudio driver that never mixed in this session (`get_time_since_last_mix()` equalled uptime), so stopped playbacks were never retired. City district players still start unconditionally (district.gd untouched). On non-city stages the wall lines and the "tower gap" WAV are skipped; the jump shows its subtitle only. Missing VO files are skipped silently.
+- **Repo size.** Both GLB imports use `gltf/embedded_image_handling=2` (Basis Universal): no extracted `nature/flora_*` / `preserve_kit_*` images to track (a fresh clone with ignored extractions failed: Godot does not re-extract when the `.import` exists). Verified with a fresh `.godot` import in a scratch copy. Stale `.godot/imported` entries (sources no longer at that path) were deleted: 1.5 GB → 0.5 GB.
+- **Tools.** `tools/clearance.gd` also scans preserve seeds 2062/7/101 (kit, hollow frames, eco-bridge deck, canopy walks, trees by height band); all clear. `tools/gallery.sh` regenerates `captures/preserve-*` via `python3 tools/captures.py --preserve DIR`.
+- **FPS** (M5, 1280×720 Balanced, `Preserve biome … fps` lines from `--verify`): forest 94, wetland 114, meadow 93, canyon 104, alpine 101, glacier 106. Blender running in parallel drops these by 3–5×; measure with it idle.
+- **Still weak.** Deer read only as specks from the chase camera; meadow sward is mostly hidden by the baffles at race height; shafts are subtle; the gorge far wall is plain triplanar terrain rock (calm but flat); falls remain streaked sheets.
+
+**16 Dec (night) · MOON stage, MARE TRANQUILLITATIS (uncommitted)**
+- **Run it.** `godot --path . -- --stage=moon --demo --verify --balanced --seed=2062`. Console "Location" cycles city → preserve → moon (`main.gd` `STAGES`). Career keys are `moon/<seed>`.
+- **Course (`track.gd`, all moon branches explicit `stage == "moon"`).**
+  - Mostly sealed glass tubes on pylons. Moon `_altitude` climbs the Shackleton rim (3150), plunges 120 m into the bowl, climbs out, rides a dune sea (4500–6700) and the highlands, then makes a second crater plunge (9180–9850).
+  - `VACUUM = [[2000,2650],[6900,7500],[10950,12450]]`. Vacuum begins 8 m inside each airlock, at the forcefield. `_turn_rate` is zero through each vacuum stretch and the jump.
+  - `HABITATS = [[600,250],[8700,270]]`: Tranquility Colony and the Highland Farm dome, both driven through on a flat deck.
+  - `GAP_START/END` and `STRIPS` became `var` (city values unchanged). Moon gap: 11200–12160 behind a 1.2 m ramp, with a physical apex of 9.7 m (`MOON_APEX`) and about 6.5 s of airtime. The strip at 11710 is dropped on the moon.
+  - Helpers: `vacuum(s)`, `habitat(s)`, `barriers()`.
+- **Physics (`race.gd`, moon only).**
+  - Grip: tyre load scales with gravity, so mechanical grip is ×0.8 in tubes and ×0.62 in vacuum. Lateral response is ×0.7 in vacuum.
+  - Vacuum: no downforce, constant 2.6 m/s² rolling drag (no speed term), brakes 34 m/s² mechanical only, no slipstream or sling. The HUD aero label reads `VACUUM / NO AERO`.
+  - Hop: 1.8 s and 3 m on the moon (0.75 s and 1.25 m elsewhere). `_drive_ai` is untouched.
+  - `Moon barriers N` prints after FINISH. It was 0 on all three seeds.
+- **World (`moon.gd`, modelled on preserve.gd).**
+  - Terrain: threaded chunks to 1450 m plus a far ring of 1536 m chunks out to 7 km with horizon massifs. There is no fog on the surface.
+  - Craters and dunes: 170 seeded craters plus 3 course craters (bucketed by 256 m cell), and ridged crescent dunes.
+  - Ground under the course: graded regolith with cuttings in vacuum, and a tube clearance cap elsewhere.
+  - Tube kit:
+    - Tube and TubeFloor every 12 m.
+    - TubePylon, shaft and foot every 48 m where clearance exceeds 10.5 m.
+    - Airlocks at the vacuum ends, kerbs, beacons and light masts in vacuum.
+    - JumpRamp scaled y 0.3, and Gates at start, finish and the dome portals.
+  - Glass surfaces are split into `<id>_glass` meshes that cast no shadow, so the frames stripe the road.
+  - Shaders: `moon_terrain.gdshader` (5 regolith sets, Lommel-Seeliger-ish light, crater normals) and `sky_moon.gdshader` (stars.png, a hard sun disc, Earth in phase from earth_albedo.png).
+- **Colonies.** Each is a 250–270 m hemisphere (`dome_glass.gdshader`: geodesic ribs, with portals cut where the road crosses the wall) over a plaza (`plaza.gdshader`).
+  - Tranquility Colony: terraced hab blocks with lit windows (`hab_block.gdshader`), roof gardens, HabModules, greenhouses, an elevated tram ring with 4 cars, and drones.
+  - Highland Farm: about 36k crop bushes and 52k fruit instances (tomato, pepper, orange, lemon, strawberry colours), about 4.5k flowers including continuous kerb borders, hydroponic racks with magenta grow bars and vines, water channels, and pink grow-light haze.
+  - Both colonies have grandstands and a gallery bridge with about 1–1.7k spectators each. `people.gdshader` gives instance-coloured clothes, sway, and jumping and waving within about 100 m of the car.
+  - Inside a dome, `atmosphere()` turns on a faint warm haze (pink in the farm) and lowers exposure.
+- **Forcefields.** At every vacuum door and dome portal: `forcefield.gdshader` (additive hex lattice, interference bands, ripple, rim, and a flash ring at the car's lateral position on crossing), an emitter torus, and three faint haze sheets on the pressurised side.
+- **Surface life.**
+  - 10 rovers and haulers drive surface tracks.
+  - Lit hab clusters stand on six crater-rim spots.
+  - Kepler Spaceport (s 7350, 190 m left): three pads and a parked lander. A second lander cycles up and down every 20 s with engine glow and a ballistic dust plume.
+  - Two mass-driver cargo pods streak off the rail every 6 s.
+  - Blinking red beacons sit on the tube crowns every 96 m.
+  - Label3D distance boards in the tubes every 500 m, and colony names over the dome entrances.
+- **Dust.** A CPUParticles3D per car with `local_coords=false`, gravity −1.62, zero damping and no growth. It emits only on the vacuum surface above 25 m/s.
+- **Audio (`audio.gd`, everything behind `moon`).**
+  - Moon stems (`moon_pad/pulse/lead/dawn`). Voice, Cabin (900 Hz low-pass) and Ambience buses are created once; `voice_player` moves to Voice on the moon only.
+  - Vacuum rule, using per-player envelopes, never bus volumes:
+    - outside sound goes to 0 in 0.35 s,
+    - music crossfades to moon_dawn in 1.2 s,
+    - `sfx_mn_vacuum_cabin` and `structure_road` rise to −6 dB in 0.5 s,
+    - the Engine low-pass drops to 120 Hz and drive/road fall to 0.4,
+    - pass, surge and skill cues and the landmark accents are skipped,
+    - `airlock_out` plus a 1.5 s klaxon burst play on entry (the klaxon loops if hull is below 35%), and `airlock_in` on exit.
+  - Domes: tunnel hum down, `sfx_pr_meadow` garden bed up, lead stem on, reverb 0.28. Dome forcefields play `airlock_in` at pitch 1.7.
+  - Also: tube-pass ticks every 48 m, the mass driver at 7000, and landing at GAP_END.
+  - New players start only after the driver mixes (`_play`).
+  - Missing `vo_mn_*` lines show their subtitle only. `--verify` prints a `vacuum-check` line 1 s after each transition.
+- **Tools.** `tools/clearance.gd` class `Lunar` covers moon seeds 2062/7/101, with Tube, Airlock and Gate tested as hollow frames. `tools/captures.py --moon DIR` (`moon_shots`) and a gallery.sh block collect `captures/moon-*.png`.
+- **Import.** `moon/moon_kit.glb.import` is now `gltf/embedded_image_handling=2`; the extracted `moon/moon_kit_*.jpg` were removed. All `surfaces/moon/*` are VRAM-compressed with mipmaps (normals `normal_map=1`); stars.png is lossless with mipmaps.
+- **FPS** (M5, 1280×720 Balanced, headed, `Moon zone … fps` lines from `--verify`, Blender open but idle; capped by the 60 Hz compositor):
+
+  | Zone | Seed 7 | Seed 101 |
+  |---|---|---|
+  | Tranquility (incl. colony) | 59.9 | 59.5 |
+  | Mare surface | 59.5 | 58.8 |
+  | Shackleton rim | 55.5 | 54.7 |
+  | Dune sea | 59.5 | 59.9 |
+  | Mass driver | 59.7 | 60.0 |
+  | Highlands (incl. farm dome) | 50.3 | 52.0 |
+  | Highland crater | 57.3 | 57.2 |
+  | Copernicus leap | 59.5 | 59.9 |
+  | Vault approach | 60.0 | 60.0 |
+
+- **Verified 16 Dec, all headed:**
+  - City `-- --demo --verify --balanced --seed=2062`: `FINISH 81.3219714338681 position 1`.
+  - Preserve 2062/7/101: position 1.
+  - Moon 2062/7/101: position 1, 0 barrier hits, no warnings or errors.
+  - `tools/clearance.gd` (headed, `--script`): `{}` on all 11 scans. It still prints exit-time RID leak errors from its city `main.gd` instances.
+- **Still weak.**
+  - People, crops and fruit are primitive shapes (boxes and spheres) built procedurally in GDScript, not Blender meshes. They read as colour at speed but not up close.
+  - Tube interiors read dark, because the sky outside is black.
+  - Spectator grandstands are plain stepped boxes.
+  - Dome shells are scaled spheres: the tubes end along s, not exactly at the wall circle.
+  - The far horizon ring can show seams against the near chunks from crater floors.
+  - No moon copilot recordings yet (subtitles only).
+  - The sfx_sh_* upgrades are not wired in (they would change city audio).
+  - The spaceport sits 190 m off the road and is easy to miss.
 
 **Not yet verified by anyone**
 Touch controls on a real phone, launching the packaged builds, audio by ear, Linux run locally (CI covers it).

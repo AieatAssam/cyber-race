@@ -5,3 +5,7 @@
 .astra-*
 build/
 dist/
+nature/polyhaven/*
+!nature/polyhaven/.gdignore
+__pycache__/
+tools/audio_raw/

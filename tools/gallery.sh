@@ -28,6 +28,16 @@ python3 -B -c 'from tools.captures import check_png; from pathlib import Path; i
 for metre in range(0,13001,250): check_png(Path(f"/tmp/b7-{metre:05}.png"), int(sys.argv[1]))
 for frame in range(179,187): check_png(Path(f"/tmp/motion7-{frame}.png"), int(sys.argv[1]))' "$start"
 python3 tools/captures.py --since "$start"
+# THE PRESERVE: one frame per biome landmark.
+rm -rf /tmp/strata-preserve && mkdir -p /tmp/strata-preserve
+native --fixed-fps 30 -- --stage=preserve --demo --balanced --capture --verify --shots=/tmp/strata-preserve
+grep -q '^FINISH' "$log"
+python3 tools/captures.py --preserve /tmp/strata-preserve --since "$start"
+# MOON: tubes, airlocks, vacuum surface and the low-g leap.
+rm -rf /tmp/strata-moon && mkdir -p /tmp/strata-moon
+native --fixed-fps 30 -- --stage=moon --demo --balanced --capture --verify --shots=/tmp/strata-moon
+grep -q '^FINISH' "$log"
+python3 tools/captures.py --moon /tmp/strata-moon --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"
 native --fixed-fps 10 -- --demo --balanced --playback-test

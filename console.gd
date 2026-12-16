@@ -20,7 +20,7 @@ var pages={
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Announcer","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Buy / equip","Back"],
-	"Career":["Start stage","Back"],
+	"Career":["Location","Start stage","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
 	"Surfaces":["SSR","Probes","Planar","Refraction","SSAO","SSIL","Detail","Back"],
@@ -133,6 +133,12 @@ func activate(a,d=1):
 				for car in r.opponents: car.visible=not r.trial
 				open("")
 			"Camera": r.bonnet=not r.bonnet
+			"Location":
+				var next=game.STAGES[posmod(game.STAGES.find(game.stage)+d,game.STAGES.size())]
+				await r.sound.shutdown()
+				game.stage=next
+				get_tree().reload_current_scene()
+				return
 			"Chassis": r.cycle_body(d)
 			"Livery": r.cycle_livery(d)
 			"Previous": r._shop(KEY_LEFT); preview()
@@ -152,7 +158,7 @@ func activate(a,d=1):
 const stages=[2062,101,1551,819,247]
 func stage():
 	for i in stages.size():
-		if r.profile.runs.get("13km/"+str(stages[i]),{}).get("stars",0)<2: return i
+		if r.profile.runs.get(r._stage_key("13km")%stages[i],{}).get("stars",0)<2: return i
 	return stages.size()-1
 var art=preload("res://touch_art.gd").new()
 var area=Rect2(0,0,1600,900)
@@ -393,7 +399,7 @@ func _draw():
 			tile("Done",cx+120,y,189,82,"",true)
 		if pad.touch or page: art.paint(self,page!="")
 	if page in ["","Customise layout"]:
-		if opt.Subtitles and game.district.announcement!="": text(game.district.announcement.to_upper(),w*.5-96,240,25,CYAN)
+		if opt.Subtitles and game.district and game.district.announcement!="": text(game.district.announcement.to_upper(),w*.5-96,240,25,CYAN)
 		if opt["Frame stats"]: text("%d FPS   %.1f ms"%[Engine.get_frames_per_second(),frame_ms],inset+18,284,22)
 		return
 	if page=="Results":
@@ -417,7 +423,8 @@ func _draw():
 	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
-	var title={"Title":"CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
+	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS"}[game.track.stage]
+	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if game.track.stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
 		tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
@@ -437,8 +444,8 @@ func _draw():
 			var kind_lbl: String = "Chassis" if r.garage_mode == 0 else "Livery"
 			caption = (kind_lbl+" Equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
 		draw_string(hud.body,Vector2(x+84,y+row_h*.5+10),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
-		if a=="Camera":
-			draw_string(hud.body,Vector2(x+b-39-176,y+row_h*.5+9),"‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›",HORIZONTAL_ALIGNMENT_RIGHT,176,24,c)
+		if a in ["Camera","Location"]:
+			draw_string(hud.body,Vector2(x+b-39-260,y+row_h*.5+9),"‹  %s  ›"%place_name if a=="Location" else ("‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›"),HORIZONTAL_ALIGNMENT_RIGHT,260,24,c)
 			hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 			continue
 		if a in ["Chassis","Livery"]:
@@ -661,7 +668,7 @@ func apply():
 	for a in ["Grain","Flares"]: game.blur.set_shader_parameter(a.to_lower(),float(opt[a]))
 	city.glass_deck.set_shader_parameter("refract_strength",float(opt.Refraction))
 	city.road_material.set_shader_parameter("line_hint",float(opt["Racing line"]))
-	city.road_material.set_shader_parameter("weather",float(opt.Weather))
+	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage=="city" else 1.)
 	city.road_material.set_shader_parameter("detail",float(opt.Detail))
 	for key in ["glass","stone","carbon","dark","alloy","glass_lod","stone_lod","carbon_lod","dark_lod","alloy_lod"]:
 		if city.mats.has(key): city.mats[key].set_shader_parameter("relief",float(opt.Detail))

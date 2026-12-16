@@ -30,9 +30,14 @@ var auto_quality=true
 var status=Label.new()
 var status_time=0.
 static var seed_value=2062
+const STAGES=["city","preserve","moon"]
+static var stage="city"
+var shot_path="/tmp/strata-s%d.png"
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	verify="--verify" in OS.get_cmdline_user_args()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--shots="): shot_path=arg.get_slice("=",1)+"/s%d.png"
 	if "--sweep" in OS.get_cmdline_user_args():
 		sweep=0
 		RenderingServer.frame_post_draw.connect(record_courier)
@@ -95,14 +100,16 @@ func _ready():
 	if not Engine.has_meta("strata_seed_initialized"):
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--seed="): seed_value=int(arg.get_slice("=",1))
+			if arg.begins_with("--stage=") and arg.get_slice("=",1) in STAGES: stage=arg.get_slice("=",1)
 		Engine.set_meta("strata_seed_initialized",true)
-	track.build(seed_value)
-	var city=load("res://city.gd").new()
+	track.build(seed_value,stage)
+	var city=load("res://city.gd" if stage=="city" else "res://"+stage+".gd").new()
 	city.name="City"
 	env.ssao_radius=2.4
 	env.ssao_intensity=2.3
 	add_child(city)
 	city.build(track)
+	if stage!="city": shots=city.SHOTS.duplicate()
 	if FileAccess.file_exists("res://race.gd") and FileAccess.file_exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
 		race=load("res://race.gd").new()
 		race.track=track
@@ -115,9 +122,10 @@ func _ready():
 		layer.add_child(velocity)
 		velocity.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		if DisplayServer.get_name()!="headless":
-			district=preload("res://district.gd").new()
-			add_child(district)
-			district.build(city,race)
+			if stage=="city":
+				district=preload("res://district.gd").new()
+				add_child(district)
+				district.build(city,race)
 			var hud=load("res://hud.gd").new()
 			hud.race=race
 			layer.add_child(hud)
@@ -276,7 +284,7 @@ func _process(delta):
 		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
-		if not race.bonnet or point==1070: snapshot("/tmp/strata-s%d.png"%point)
+		if not race.bonnet or point==1070: snapshot(shot_path%point)
 		if point==1070 and race.bonnet and race._demo and "--cabin-shot" in OS.get_cmdline_user_args():
 			set_process(false)
 			await race.sound.shutdown()
@@ -286,16 +294,21 @@ func _process(delta):
 		var mid=smoothstep(4030.,4370.,race.distance)
 		var high=smoothstep(8400.,8800.,race.distance)
 		var phase=mid*.57+high*.43
-		if phase!=sky_phase:
+		var urban=track.stage=="city"
+		if not urban:
+			# Each other stage owns its sky, sun, fog and exposure.
+			get_node("City").atmosphere(self,race.distance)
+		elif phase!=sky_phase:
 			env.sky.sky_material.set_shader_parameter("daybreak",phase)
 			sky_phase=phase
-		env.tonemap_exposure=.886-.076*mid-.177*high-.048*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
-		env.fog_light_color=Color("161e32").lerp(Color("4d4256"),mid).lerp(Color("455777"),high)
-		env.fog_density=.0022-mid*.00065-high*.0006
-		sun.light_energy=.68+mid*.42+high*.32
+		if urban:
+			env.tonemap_exposure=.886-.076*mid-.177*high-.048*smoothstep(8850.,9040.,race.distance)*(1.-smoothstep(9360.,9520.,race.distance))
+			env.fog_light_color=Color("161e32").lerp(Color("4d4256"),mid).lerp(Color("455777"),high)
+			env.fog_density=.0022-mid*.00065-high*.0006
+			sun.light_energy=.68+mid*.42+high*.32
 		var settings=race.controls.options
 		blur.set_shader_parameter("cab",float(race.bonnet))
-		blur.set_shader_parameter("rain",[1.-mid,0.,1.][settings.get("Weather",0)])
+		blur.set_shader_parameter("rain",[1.-mid,0.,1.][settings.get("Weather",0)] if urban else 0.)
 		blur.set_shader_parameter("boost",race.zoom*settings.get("Aberration",1))
 		blur.set_shader_parameter("heat",0. if race.bonnet else race.zoom*settings.get("Refraction",1))
 		blur.set_shader_parameter("draft",float(race.drafting))
@@ -334,6 +347,7 @@ func _process(delta):
 				print("Seed ",seed_value," race ms p99 ",verification_frames[int(verification_frames.size()*.99)]," max ",verification_frames[-1])
 			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
 			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
+			if stage=="moon": print("Moon barriers ",race.barriers)
 			set_process(false)
 			await race.sound.shutdown()
 			get_tree().quit()

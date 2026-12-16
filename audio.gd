@@ -30,6 +30,18 @@ var copilot_timer := 0.0
 var _vo_cooldowns := {}
 var _vo_gap := 0.0
 var _vo_priority := 0
+var _fx: AudioStreamPlayer
+# Moon only: vacuum envelopes (0 = pressurised) and the beds and cues that go with them.
+var moon := false
+var vac_out := 0.0
+var vac_music := 0.0
+var vac_cabin := 0.0
+var was_vacuum := false
+var moon_beds := {}
+var moon_cues := {}
+var last_rib := 0
+var klaxon_left := 0.0
+var _vac_check := -1.0
 
 func _ready():
 	race = get_parent()
@@ -87,10 +99,12 @@ func _ready():
 			var left=data.decode_s16(i*stride)/32768.
 			pcm[i]=Vector2(left,data.decode_s16(i*stride+2)/32768. if wav.stereo else left)
 		clips[id]=pcm
+	moon = track.stage == "moon"
+	if moon: _moon_buses()
 	for id in ["pad", "pulse", "lead", "dawn", "drive", "air", "road", "scrub", "plasma"]:
 		var player := AudioStreamPlayer.new()
 		player.bus = "Music" if id in ["pad","pulse","lead","dawn"] else "Engine"
-		player.stream = _read(id, true)
+		player.stream = _read(("moon_" + id) if moon and id in ["pad","pulse","lead","dawn"] else id, true)
 		player.volume_db = -65
 		add_child(player)
 		loops[id] = player
@@ -100,16 +114,56 @@ func _ready():
 	fx.stream.mix_rate=32000
 	fx.stream.buffer_length=.065
 	add_child(fx)
-	fx.play()
-	mixer=fx.get_stream_playback()
-	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km"]:
+	_fx=fx
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach"]:
 		var vo_path := "res://tools/audio_assets/%s.wav" % id
 		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
 			voice_clips[id] = _read(id, false)
 	voice_player = AudioStreamPlayer.new()
-	voice_player.bus = "SFX"
+	voice_player.bus = "Voice" if moon else "SFX"
 	voice_player.volume_db = -1.5
 	add_child(voice_player)
+	if moon:
+		# Beds loop from the start inside `loops`; one-shot cues are separate players.
+		for id in ["sfx_mn_tunnel_hum", "sfx_mn_regolith", "sfx_mn_vacuum_cabin", "sfx_mn_structure_road", "sfx_pr_meadow"]:
+			var bed := AudioStreamPlayer.new()
+			bed.bus = "Cabin" if id in ["sfx_mn_vacuum_cabin", "sfx_mn_structure_road"] else "Ambience"
+			bed.stream = _read(id, true)
+			bed.volume_db = -80
+			add_child(bed)
+			loops[id] = bed
+			moon_beds[id] = bed
+		for id in ["sfx_mn_airlock_out", "sfx_mn_airlock_in", "sfx_mn_klaxon", "sfx_mn_landing", "sfx_mn_mass_driver", "sfx_mn_tube_pass"]:
+			var cue_player := AudioStreamPlayer.new()
+			cue_player.bus = "Voice" if id == "sfx_mn_klaxon" else "SFX"
+			cue_player.stream = _read(id, false)
+			cue_player.max_polyphony = 3
+			add_child(cue_player)
+			moon_cues[id] = cue_player
+
+# Voice, Cabin and Ambience buses (tools/audio_assets/README.md). Created once; the
+# layout persists across reloads and the city/preserve never route to them.
+func _moon_buses():
+	for bus in ["Voice", "Cabin", "Ambience"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+		var index := AudioServer.get_bus_index(bus)
+		AudioServer.set_bus_send(index, "Master")
+		if bus == "Cabin" and AudioServer.get_bus_effect_count(index) == 0:
+			# Structure-borne: only the low end travels through the chassis.
+			var lp := AudioEffectLowPassFilter.new()
+			lp.cutoff_hz = 900
+			AudioServer.add_bus_effect(index, lp)
+		AudioServer.set_bus_volume_db(index, -8. if bus == "Ambience" else 0.)
+
+# Voices start once the driver has mixed. The server retires a stopped playback only on a
+# mix, so one started under a driver that never mixes (no output device) outlives the
+# process and is reported as leaked at exit.
+func _start_voices():
+	if mixer != null or stopping or AudioServer.get_time_since_last_mix() > .5: return
+	_fx.play()
+	mixer=_fx.get_stream_playback()
 	for player in loops.values():
 		player.play()
 
@@ -133,7 +187,26 @@ func _unhandled_key_input(event):
 func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.0) -> void:
 	if stopping or race == null or race._demo or race.calibrating or race.paused: return
 	if not race.controls.options.get("Copilot", 1): return
-	if not voice_clips.has(id): return
+	# Stage-specific recordings of the shared callouts.
+	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_"}.get(race.track.stage, "")
+	if pre != "" and id in ["vo_online", "vo_jump"] and voice_clips.has(pre + id.substr(3)):
+		id = pre + id.substr(3)
+	elif moon and id == "vo_hull_warn" and voice_clips.has("vo_mn_breach"):
+		id = "vo_mn_breach"
+	if moon and not voice_clips.has(id):
+		# No recorded moon line: subtitle only, never a placeholder voice.
+		if _vo_cooldowns.get(id, 0.0) > 0.0: return
+		_vo_cooldowns[id] = cooldown
+		copilot_line = subtitle
+		copilot_timer = 3.0
+		return
+	if not voice_clips.has(id) or mixer == null: return
+	# The recorded wall and tower-gap lines only fit the city. Elsewhere the jump gets its subtitle alone.
+	if race.track.stage != "city" and id in ["vo_wall_engage", "vo_wall_release", "vo_jump", "vo_online"] and (id != "vo_online" or moon):
+		if id == "vo_jump" or id == "vo_online":
+			copilot_line = subtitle
+			copilot_timer = 3.0
+		return
 	if _vo_cooldowns.get(id, 0.0) > 0.0: return
 	if voice_player and voice_player.playing:
 		if priority >= 3 and _vo_priority < priority:
@@ -155,6 +228,8 @@ func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.
 
 func cue(id: String, level: int = 1):
 	if not clips.has(id) or race.paused: return
+	# Nothing outside reaches the cabin in vacuum; cockpit tones still play.
+	if moon and vac_out > .5 and id in ["pass", "surge", "skill"]: return
 	if id in ["go","tick","finish","tier"]:
 		duck_time = maxf(duck_time, 1.1 if id=="finish" else .35)
 	var pitch=pow(2., (level-1)*(.25 if id=="tier" else .125))
@@ -163,6 +238,7 @@ func cue(id: String, level: int = 1):
 # Reuse one stream across retries. One-shot polyphony does not allocate new
 # server playback objects for each crossing, overtake or tier change.
 func _fill_sfx():
+	if mixer == null: return
 	var count=mixer.get_frames_available()
 	if count==0: return
 	var out=PackedVector2Array()
@@ -195,6 +271,7 @@ func _mix(id: String, gain: float, pitch: float, k: float):
 	p.pitch_scale = lerpf(p.pitch_scale, pitch, k)
 
 func _process(delta):
+	_start_voices()
 	if metering:
 		for index in AudioServer.bus_count:
 			var bus := AudioServer.get_bus_name(index)
@@ -228,7 +305,7 @@ func _process(delta):
 		var rem: float = _vo_cooldowns[k_vo] - delta
 		if rem <= 0.0: _vo_cooldowns.erase(k_vo)
 		else: _vo_cooldowns[k_vo] = rem
-	if racing and not race.paused:
+	if racing and not race.paused and not (moon and vac_out > .5):
 		for marker in moments:
 			if last_distance < marker and s >= marker:
 				var accent = moments[marker]
@@ -249,6 +326,7 @@ func _process(delta):
 	_mix("pulse",music*(.87 if racing else 0.),1.,fade)
 	_mix("lead",music*(.73 if racing and (power > 0 or lift_time > 0 or s > track.length_m*.8) else 0.),1.,fade)
 	_mix("dawn",music*(.95 if race.finished else 0.),1.,fade)
+	if moon: _moon_mix(delta, s, v, music, racing)
 	if race.paused: drive = 0.
 	_mix("drive",drive*(.33+.35*v),.49+v*1.83,k)
 	_mix("air",drive*(v*v*.82 + (.28 if race.braking else 0.)),.71+v*.49+(.34 if race.braking else 0.),k)
@@ -257,13 +335,108 @@ func _process(delta):
 	_mix("scrub",drive*.82 if race._drifting else 0.,.84+v*.31,k)
 	var wall_hum: float = race.wall_adhesion * 0.45 * drive
 	_mix("plasma",maxf(power*drive*.87, wall_hum),lerpf(.86+.32*v+.14*maxi(race.boost_chain-1,0), 1.24, race.wall_adhesion if power <= 0. else 0.),k)
-	var inside := s >= 2170 and s <= 2380
+	var urban: bool = track.stage == "city"
+	var inside := urban and s >= 2170 and s <= 2380
 	for start in track.RINGS:
 		if s >= start and s <= start+254: inside = true
-	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,3100. if inside else 19000.,k)
-	var reflected: bool = (s >= 3000 and s <= 4000) or (s >= track.WALL_START and s < track.WALL_END)
+	if moon: inside = inside or vac_out > .5
+	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,(120. if moon and vac_out > .5 else 3100.) if inside else 19000.,k)
+	var reflected: bool = (urban and s >= 3000 and s <= 4000) or (s >= track.WALL_START and s < track.WALL_END)
 	var wet := .46 if inside else (.36 if reflected else .21*space_time)
 	chamber.wet = lerpf(chamber.wet,wet,k)
+
+# Vacuum rule: outside sound off in 0.35 s, music to moon_dawn in 1.2 s, cabin and
+# structure-borne sound up to -6 dB in 0.5 s; the reverse on re-pressurising.
+func _moon_mix(delta: float, s: float, v: float, music: float, racing: bool):
+	var track = race.track
+	var vacuum: bool = track.vacuum(s) > 0. and racing
+	if race.countdown > 0.:
+		vac_out = 0.; vac_music = 0.; vac_cabin = 0.; was_vacuum = false; klaxon_left = 0.
+	var out_rate := 1. / (0.35 if vacuum else 0.6)
+	vac_out = move_toward(vac_out, 1. if vacuum else 0., delta * out_rate)
+	vac_music = move_toward(vac_music, 1. if vacuum else 0., delta / (1.2 if vacuum else 0.6))
+	vac_cabin = move_toward(vac_cabin, 1. if vacuum else 0., delta / (0.5 if vacuum else 0.6))
+	if vacuum != was_vacuum and racing:
+		if vacuum:
+			_play(moon_cues["sfx_mn_airlock_out"])
+			_play(moon_cues["sfx_mn_klaxon"])
+			klaxon_left = 1.5
+			speak("vo_mn_vacuum", "OUTER DOOR OPEN  //  VACUUM  //  EXTERNAL AUDIO OFF", 3, 15.)
+		else:
+			moon_cues["sfx_mn_airlock_in"].pitch_scale = 1.
+			moon_cues["sfx_mn_airlock_in"].volume_db = 0.
+			_play(moon_cues["sfx_mn_airlock_in"])
+			speak("vo_mn_pressure", "INNER DOOR SEALED  //  PRESSURE RESTORED", 2, 15.)
+		_vac_check = 1.
+	was_vacuum = vacuum
+	var critical: bool = vacuum and race.health < .35
+	klaxon_left = maxf(0., klaxon_left - delta)
+	var klaxon: AudioStreamPlayer = moon_cues["sfx_mn_klaxon"]
+	if klaxon.playing and klaxon_left <= 0. and not critical: klaxon.stop()
+	elif critical and not klaxon.playing: _play(klaxon)
+	klaxon.volume_db = -12.
+	var outside := 1. - vac_out
+	# Engine: air, scrub and plasma are outside sounds; drive and road go through the chassis.
+	for id in ["air", "scrub", "plasma"]:
+		var p: AudioStreamPlayer = loops[id]
+		p.volume_linear *= outside
+	for id in ["drive", "road"]:
+		var p: AudioStreamPlayer = loops[id]
+		p.volume_linear *= lerpf(1., .4, vac_out)
+	_fx.volume_db = linear_to_db(lerpf(1., .45, vac_out))
+	for id in ["pad", "pulse", "lead"]:
+		var p: AudioStreamPlayer = loops[id]
+		p.volume_linear *= 1. - vac_music
+	var dawn: AudioStreamPlayer = loops["dawn"]
+	if not race.finished: dawn.volume_linear = music * .5 * vac_music
+	var in_tube := 1. - vac_out
+	var dunes: bool = (s > 300. and s < 1900.) or (s > 4400. and s < 6800.)
+	# Colony domes: open air, birdsong and insects from the gardens, the lead stem on, a warm room.
+	var hab: float = track.habitat(s)
+	moon_beds["sfx_mn_tunnel_hum"].volume_linear = .8 * in_tube * (1. if racing else .5) * (1. - .8 * hab)
+	moon_beds["sfx_pr_meadow"].volume_linear = .9 * hab
+	if hab > .5 and not race.finished:
+		var lead: AudioStreamPlayer = loops["lead"]
+		lead.volume_linear = maxf(lead.volume_linear, music * .6)
+		chamber.wet = maxf(chamber.wet, .28)
+	# Forcefield membranes: a pitched-up whoomp as the car punches through.
+	if racing and not race.paused:
+		for b in track.barriers():
+			if last_distance < b and s >= b and track.vacuum(b - 12.) <= 0. and track.vacuum(b + 12.) <= 0.:
+				var ff: AudioStreamPlayer = moon_cues["sfx_mn_airlock_in"]
+				ff.pitch_scale = 1.7
+				ff.volume_db = -4.
+				_play(ff)
+	moon_beds["sfx_mn_regolith"].volume_linear = (.6 * v * in_tube) if dunes and racing else 0.
+	moon_beds["sfx_mn_vacuum_cabin"].volume_linear = .5 * vac_cabin
+	var road_bed: AudioStreamPlayer = moon_beds["sfx_mn_structure_road"]
+	road_bed.volume_linear = .5 * vac_cabin * clampf(v * 1.5, 0., 1.)
+	road_bed.pitch_scale = .7 + .6 * v
+	if racing and not race.paused:
+		var rib := floori(s / 48.)
+		if rib != last_rib and race.speed > 60. and track.vacuum(s) <= 0.:
+			var pass_player: AudioStreamPlayer = moon_cues["sfx_mn_tube_pass"]
+			pass_player.pitch_scale = randf_range(.9, 1.15)
+			pass_player.volume_db = -10. + 6. * (v - .5)
+			_play(pass_player)
+		last_rib = rib
+		if last_distance < 7000. and s >= 7000.:
+			var md: AudioStreamPlayer = moon_cues["sfx_mn_mass_driver"]
+			md.bus = "Cabin" if vacuum else "SFX"
+			md.volume_db = -10. if vacuum else 0.
+			_play(md)
+		if last_distance < track.GAP_END and s >= track.GAP_END:
+			var land: AudioStreamPlayer = moon_cues["sfx_mn_landing"]
+			land.bus = "Cabin" if vacuum else "SFX"
+			_play(land)
+	if _vac_check >= 0.:
+		_vac_check -= delta
+		if _vac_check < 0. and "--verify" in OS.get_cmdline_user_args():
+			print("vacuum-check s=%d vacuum=%s outside=%.2f music_stems=%.2f dawn=%.2f cabin=%.2f hum=%.2f" % [s, vacuum, 1. - vac_out, 1. - vac_music, dawn.volume_linear, moon_beds["sfx_mn_vacuum_cabin"].volume_linear, moon_beds["sfx_mn_tunnel_hum"].volume_linear])
+
+# A playback started before the driver mixes is never retired (exit leak), so wait for the mixer.
+func _play(p: AudioStreamPlayer):
+	if mixer != null and not stopping: p.play()
 
 func _mix_events(s: float, power: float, racing: bool):
 	if race.paused: return

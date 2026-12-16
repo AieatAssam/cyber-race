@@ -4,14 +4,23 @@ const STEP = 4.0
 const START = 60
 const MID = 4300
 const HIGH = 8700
-const WALL_START = 7500
-const WALL_END = 8450
-const GAP_START = 11200
-const GAP_END = 11400
-const GLASS_START = 9040
-const GLASS_END = 9360
-const RINGS = [950,5320,10580]
-const STRIPS = [410,980,1560,2350,2950,3950,4650,5340,6010,6650,7350,8090,8530,9540,10100,10610,11100,11710,12200,12720]
+var GAP_START = 11200
+var GAP_END = 11400
+# Stage-specific landmarks. A stage without one parks it beyond the course.
+var WALL_START := 7500
+var WALL_END := 8450
+var GLASS_START := 9040
+var GLASS_END := 9360
+var RINGS := [950,5320,10580]
+var stage := "city"
+# Moon: open-vacuum stretches between airlocks [outer door, inner door]. Empty elsewhere.
+var VACUUM := []
+# Moon: pressurised colony domes the route crosses, [centre s, radius]. Empty elsewhere.
+var HABITATS := []
+const MOON_GRAVITY = 1.62
+# Low-g arc over the Copernicus crater: apex for a 1.2 m ramp at ~140 m/s.
+const MOON_APEX = 9.7
+var STRIPS = [410,980,1560,2350,2950,3950,4650,5340,6010,6650,7350,8090,8530,9540,10100,10610,11100,11710,12200,12720]
 const SECTORS = 25
 var length_m := 13000.0
 var frames: Array[Transform3D] = []
@@ -20,6 +29,14 @@ var course_seed := 2062
 # Keep the route monotone along world -Z. Easing the oscillator's phase velocity
 # to zero gives a straight approach to each rigid landmark for every seed.
 func _turn_rate(s: float) -> float:
+	if stage == "moon":
+		# Straight through every vacuum stretch and the jump: no air, little grip.
+		return (smoothstep(30.,185.,s) - smoothstep(1830.,2000.,s) + smoothstep(2650.,2820.,s)
+			- smoothstep(6730.,6900.,s) + smoothstep(7500.,7670.,s)
+			- smoothstep(10780.,10950.,s) + smoothstep(12450.,12620.,s) - smoothstep(12730.,12900.,s))
+	if stage != "city":
+		return (smoothstep(30.,185.,s) - smoothstep(10830.,11000.,s)
+			+ smoothstep(11600.,11760.,s) - smoothstep(12730.,12900.,s))
 	return (smoothstep(30.,185.,s)
 		- smoothstep(2780.,2980.,s) + smoothstep(4020.,4230.,s)
 		- smoothstep(WALL_START-170.,WALL_START,s) + smoothstep(WALL_END,WALL_END+170.,s)
@@ -28,6 +45,26 @@ func _turn_rate(s: float) -> float:
 
 # A fixed vertical profile keeps the weather transition and cloud layer aligned.
 func _altitude(s: float) -> float:
+	if stage == "moon":
+		return (40. + 6.*sin((s-950.)*TAU/480.)*smoothstep(950.,1150.,s)*(1.-smoothstep(1650.,1880.,s))
+			+ 55.*smoothstep(2750.,3150.,s) - 120.*smoothstep(3200.,3550.,s) + 117.*smoothstep(3700.,4050.,s)
+			- 37.*smoothstep(4100.,4450.,s)
+			+ 7.*sin((s-4400.)*TAU/520.)*smoothstep(4500.,4700.,s)*(1.-smoothstep(6450.,6700.,s))
+			- 15.*smoothstep(6700.,6880.,s)
+			- 13.*smoothstep(7100.,7170.,s) + 13.*smoothstep(7230.,7300.,s)
+			+ 90.*smoothstep(7600.,8300.,s) - 75.*smoothstep(9180.,9450.,s)
+			+ 70.*smoothstep(9550.,9850.,s) - 85.*smoothstep(10350.,10850.,s)
+			+ 1.2*clampf((s-11170.)/30.,0.,1.) + 10.*smoothstep(12500.,12900.,s))
+	if stage != "city":
+		# Forest, causeway 6 m over the lake, meadow hills, canyon, alpine climb, glacier.
+		return (58. + 14.*smoothstep(300.,900.,s) - 16.*smoothstep(1100.,1700.,s)
+			+ 12.*smoothstep(1900.,2400.,s) - 32.*smoothstep(2450.,2950.,s)
+			+ 30.*smoothstep(4050.,4500.,s) + 38.*smoothstep(4700.,5300.,s)
+			- 30.*smoothstep(5400.,5900.,s) + 44.*smoothstep(6000.,6600.,s)
+			- 14.*smoothstep(6700.,7000.,s) + 36.*smoothstep(7050.,7450.,s)
+			- 45.*smoothstep(7500.,7900.,s) + 120.*smoothstep(8650.,9300.,s)
+			+ 130.*smoothstep(9300.,10000.,s) + 175.*smoothstep(10050.,10900.,s)
+			- 30.*smoothstep(11600.,12000.,s) + 40.*smoothstep(12200.,12900.,s))
 	return (48. + 56.*smoothstep(150.,760.,s) - 41.*smoothstep(820.,1240.,s)
 		+ 96.*smoothstep(1300.,2060.,s) - 53.*smoothstep(2190.,2730.,s)
 		+ 45.*smoothstep(2740.,3000.,s) + 54.*smoothstep(4000.,4320.,s)
@@ -38,14 +75,30 @@ func _altitude(s: float) -> float:
 		+ 118.*smoothstep(10240.,10960.,s) - 77.*smoothstep(11600.,12040.,s)
 		+ 148.*smoothstep(12100.,12950.,s))
 
-func build(seed_value):
+func adhesion(s: float) -> float:
+	if WALL_START >= length_m: return 0.
+	return smoothstep(WALL_START,7770.,s)*(1.-smoothstep(8180.,WALL_END,s))
+
+func build(seed_value, stage_name := "city"):
 	course_seed = seed_value
+	stage = stage_name
+	if stage == "moon":
+		VACUUM = [[2000.,2650.],[6900.,7500.],[10950.,12450.]]
+		HABITATS = [[600.,250.],[8700.,270.]]
+		GAP_END = 12160
+		STRIPS = STRIPS.filter(func(x): return x < GAP_START-60 or x > GAP_END+20)
+	if stage != "city":
+		WALL_START = 1000000
+		WALL_END = 1000000
+		GLASS_START = 2000000
+		GLASS_END = 2000000
+		RINGS = [9600]
 	frames.clear()
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var phase = rng.randf_range(-PI,PI)
 	var sweep = rng.randf_range(-PI,PI)
-	var p = Vector3(0,48,0)
+	var p = Vector3(0,_altitude(-START*STEP),0)
 	var u = 0.
 	var prev := 0.
 	for i in range(-START,ceili((length_m+680.)/STEP)):
@@ -55,8 +108,7 @@ func build(seed_value):
 		var curve = (heading-prev)/STEP if i > -START else 0.
 		prev = heading
 		var pitch = asin((_altitude(s+STEP)-_altitude(s))/STEP)
-		var adhesion = smoothstep(WALL_START,7770.,s)*(1.-smoothstep(8180.,WALL_END,s))
-		var b = Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,curve*30.+PI*.5*adhesion)
+		var b = Basis(Vector3.UP,heading)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,curve*30.+PI*.5*adhesion(s))
 		frames.append(Transform3D(b,p))
 		p -= b.z*STEP
 
@@ -66,10 +118,32 @@ func frame(s:float)->Transform3D:
 
 func air_height(s: float) -> float:
 	var t := clampf(inverse_lerp(GAP_START,GAP_END,s),0.,1.)
+	if stage == "moon": return 4.*MOON_APEX*t*(1.-t)
 	return 40.*t*(1.-t)
+
+# 1 inside a colony dome, easing over its 40 m wall zone.
+func habitat(s: float) -> float:
+	var h := 0.
+	for c in HABITATS:
+		h = maxf(h, 1.-smoothstep(c[1]-60., c[1]-20., absf(s-c[0])))
+	return h
+
+# Forcefield membranes: every vacuum door and every dome entrance.
+func barriers() -> Array:
+	var out := []
+	for w in VACUUM: out.append_array([w[0]+8., w[1]-8.])
+	for c in HABITATS: out.append_array([c[0]-c[1]+12., c[0]+c[1]-12.])
+	return out
+
+# 1 inside an open-vacuum stretch, 0 under pressure.
+func vacuum(s: float) -> float:
+	for w in VACUUM:
+		if s >= w[0]+8. and s < w[1]-8.: return 1.
+	return 0.
 
 func air_pitch(s: float) -> float:
 	var t := clampf(inverse_lerp(GAP_START,GAP_END,s),0.,1.)
 	var release := smoothstep(GAP_START-18.,GAP_START+14.,s)
 	var recovery := 1.-smoothstep(GAP_END-14.,GAP_END+18.,s)
+	if stage == "moon": return 4.*MOON_APEX/(GAP_END-GAP_START)*(1.-2.*t)*release*recovery
 	return .16*(1.-2.*t)*release*recovery

@@ -61,6 +61,124 @@ class Scan extends "res://city.gd":
 	func flush_batches(): pass
 	func group_batch(): return Node3D.new()
 
+# THE PRESERVE: every placed structure (gates, tunnel ribs, the eco-bridge, canopy
+# walks, kites, drones, animals and the rest) against the same swept lane. Scatter
+# already refuses the corridor in preserve.gd; this checks the hand-placed kit.
+class Wild extends "res://preserve.gd":
+	var samples={}
+	var hits={}
+	func prepare(path):
+		for s in range(0,13600,2):
+			if s>=path.GAP_START and s<path.GAP_END: continue
+			var t=path.frame(s)
+			var key=floori(t.origin.z/24.)
+			if not samples.has(key): samples[key]=[]
+			samples[key].append([s,t.translated_local(Vector3(0,path.air_height(s)+1.5,0))])
+	func scan(path):
+		track=path
+		_tables()
+		load_assets()
+		for rule in RULES:
+			for id in rule[0]: _measure(id)
+		_plan_falls()
+		_plan_herds()
+		tunnel()
+		structures()
+		for key in _placed:
+			var id:String=key.get_slice("|",0)
+			# Deck furniture sits on or under the road by design.
+			if id in ["Subdeck","Baffle","PylonCap","PylonShaft","PylonFoot","SensorMast"]: continue
+			var a:AABB=mesh(id).get_aabb()
+			for t in _placed[key]:
+				if id in ["Gate","TunnelRib","SeedVault"]:
+					# Hollow frames: test the legs and the header, not the box across the road.
+					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.size.y*.5,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
+					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
+				elif FALLBACK.get(id,[0,""])[1] in ["conifer","broadleaf"]:
+					# Trees: a box per height band at that band's reach, so a crown may spread above
+					# the deck. Squared to the road so the box corners do not overstate a round crown.
+					var l=locate(t.origin.x,t.origin.z)
+					t=Transform3D(Basis.looking_at(_fw[int(l.x)]).scaled(t.basis.get_scale()),t.origin)
+					var lo=0.
+					for k in 4:
+						var hi:float=BANDS[k] if k<3 else _height[id]
+						if hi>lo: test(id,t,Vector3(0,(lo+hi)*.5,0),Vector3(2.*_radius[id][k],hi-lo,2.*_radius[id][k]))
+						lo=maxf(lo,hi)
+				elif id=="EcoBridge":
+					test(id,t,Vector3(0,a.end.y-1.3,a.get_center().z),Vector3(a.size.x,2.6,a.size.z))
+				else: test(id,t,a.get_center(),a.size)
+		for n in get_children(): n.free()
+	func test(key,t,pos,size):
+		t=t.translated_local(pos).scaled_local(size)
+		var half=t.basis.get_scale().abs()*.5
+		var b=t.basis.orthonormalized()
+		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
+		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
+			for item in samples.get(z,[]):
+				var road=item[1]
+				var v=road.origin-t.origin
+				if v.length_squared()>pow(half.length()+11,2): continue
+				var lateral=road.basis.x*10.
+				var vertical=road.basis.y*1.12
+				var encroaches=true
+				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
+					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
+					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+						encroaches=false
+						break
+				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
+
+
+# MOON: landmarks, airlocks, gates and the mass driver against the swept lane.
+# Tubes, ribs, airlocks and gates are hollow frames: walls and roof are tested,
+# not the box across the road. Deck furniture and the launch ramp sit on the road by design.
+class Lunar extends "res://moon.gd":
+	var samples={}
+	var hits={}
+	func prepare(path):
+		for s in range(0,13600,2):
+			if s>=path.GAP_START-30 and s<path.GAP_END: continue
+			var t=path.frame(s)
+			var key=floori(t.origin.z/24.)
+			if not samples.has(key): samples[key]=[]
+			samples[key].append([s,t.translated_local(Vector3(0,path.air_height(s)+1.5,0))])
+	func scan(path):
+		track=path
+		_tables()
+		load_assets()
+		tubes()
+		structures()
+		for key in _placed:
+			var id:String=key.get_slice("|",0)
+			if id in ["TubeFloor","Kerb","JumpRamp","TubePylon","TubeFoot"]: continue
+			var a:AABB=mesh(id).get_aabb()
+			if models.has(id+"_glass"): a=a.merge(models[id+"_glass"].get_aabb())
+			for t in _placed[key]:
+				if id in ["Tube","TubeRib","Airlock","Gate"]:
+					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.get_center().y,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
+					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
+				else: test(id,t,a.get_center(),a.size)
+		for n in get_children(): n.free()
+	func test(key,t,pos,size):
+		t=t.translated_local(pos).scaled_local(size)
+		var half=t.basis.get_scale().abs()*.5
+		var b=t.basis.orthonormalized()
+		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
+		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
+			for item in samples.get(z,[]):
+				var road=item[1]
+				var v=road.origin-t.origin
+				if v.length_squared()>pow(half.length()+11,2): continue
+				var lateral=road.basis.x*10.
+				var vertical=road.basis.y*1.12
+				var encroaches=true
+				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
+					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
+					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+						encroaches=false
+						break
+				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
+
 func _initialize():
 	var failed=false
 	for seed_id in [2062,101,247,1551,819]:
@@ -79,5 +197,25 @@ func _initialize():
 		parent.sun.free()
 		parent.velocity.free()
 		parent.free()
+		path.free()
+	for seed_id in [2062,7,101]:
+		var path=load("res://track.gd").new()
+		path.build(seed_id,"preserve")
+		var wild=Wild.new()
+		wild.prepare(path)
+		wild.scan(path)
+		print("preserve ",seed_id," ",wild.hits)
+		failed=failed or not wild.hits.is_empty()
+		wild.free()
+		path.free()
+	for seed_id in [2062,7,101]:
+		var path=load("res://track.gd").new()
+		path.build(seed_id,"moon")
+		var lunar=Lunar.new()
+		lunar.prepare(path)
+		lunar.scan(path)
+		print("moon ",seed_id," ",lunar.hits)
+		failed=failed or not lunar.hits.is_empty()
+		lunar.free()
 		path.free()
 	quit(int(failed))

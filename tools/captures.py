@@ -25,6 +25,18 @@ shots = {
     "elevator": 11860, "climbers": 11980, "drones": 12460, "finish": 12890,
 }
 
+# THE PRESERVE: --stage=preserve --capture --shots=DIR saves DIR/s<metres>.png.
+preserve_shots = {
+    "canopy-walk": 500, "old-growth": 1500, "wetlands": 3400, "rewild": 5000,
+    "eco-bridge": 7240, "canyon": 7800, "seed-vault": 9550, "headwall": 11150,
+    "leap": 11260, "glacier": 12700,
+}
+
+# MOON: --stage=moon --capture --shots=DIR saves DIR/s<metres>.png.
+moon_shots = {
+    "colony-gate": 355, "colony": 450, "forcefield": 2005, "mare": 2300, "plunge": 3400,
+    "dunes": 5300, "mass-driver": 7180, "farm-gate": 8435, "farm": 8700, "leap": 11500,
+}
 
 root = Path(__file__).resolve().parents[1]
 folder = root / "captures"
@@ -45,6 +57,8 @@ def check_gallery(since=0):
                "driving", "garage", "pause", "results", "replay"}
     screens.update("preset-" + key for key in "low medium high ultra cinematic".split())
     screens.update("detail-" + key for key in "beacon drone cars craft furniture people rear ribbons trees wing".split())
+    screens.update("preserve-" + key for key in preserve_shots)
+    screens.update("moon-" + key for key in moon_shots)
     files = set(folder.glob("*.png")) | {folder / f"{name}.png" for name in screens.union(shots)}
     seen = {}
     for path in sorted(files):
@@ -73,13 +87,37 @@ def collect(since=0):
     print(f"Collected {len(sources)} original frames in {folder}")
 
 
+def collect_preserve(shots_dir, since=0):
+    sources = {f"preserve-{key}": Path(shots_dir) / f"s{metres}.png" for key, metres in preserve_shots.items()}
+    for path in sources.values():
+        check_png(path, since)
+    for name, source in sources.items():
+        copyfile(source, folder / f"{name}.png")
+    print(f"Collected {len(sources)} preserve frames in {folder}")
+
+
+def collect_moon(shots_dir, since=0):
+    sources = {f"moon-{key}": Path(shots_dir) / f"s{metres}.png" for key, metres in moon_shots.items()}
+    for path in sources.values():
+        check_png(path, since)
+    for name, source in sources.items():
+        copyfile(source, folder / f"{name}.png")
+    print(f"Collected {len(sources)} moon frames in {folder}")
+
+
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--check", action="store_true", help="Audit the finished gallery")
     parser.add_argument("--since", type=int, default=0, help="Reject stale frames before this Unix time")
+    parser.add_argument("--preserve", metavar="DIR", help="Collect preserve frames from a --shots directory")
+    parser.add_argument("--moon", metavar="DIR", help="Collect moon frames from a --shots directory")
     args = parser.parse_args()
-    if args.check:
+    if args.moon:
+        collect_moon(args.moon, args.since)
+    elif args.preserve:
+        collect_preserve(args.preserve, args.since)
+    elif args.check:
         check_gallery(args.since)
     else:
         collect(args.since)

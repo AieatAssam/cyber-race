@@ -408,7 +408,7 @@ func _drive_player(delta: float) -> void:
 	var bend: float = road_now.basis.z.signed_angle_to(road_next.basis.z, Vector3.UP) / 8.0
 	var road_ahead: Transform3D = track.frame(distance + 20.0)
 	var bend_ahead: float = road_next.basis.z.signed_angle_to(road_ahead.basis.z, Vector3.UP) / 12.0
-	var wall_t := smoothstep(track.WALL_START, 7770.0, distance) * (1.0 - smoothstep(8180.0, track.WALL_END, distance))
+	var wall_t: float = track.adhesion(distance)
 	wall_adhesion = wall_t
 	wall_angle_deg = rad_to_deg(acos(clampf(road_now.basis.y.y, -1.0, 1.0)))
 	var grav_lat: float = Vector3.DOWN.dot(road_now.basis.x)
@@ -416,6 +416,10 @@ func _drive_player(delta: float) -> void:
 	var v_ratio := clampf(speed / 155.0, 0.0, 1.4)
 	var health_aero := 1.0 - 0.16 * (1.0 - health)
 	var raw_downforce := clampf(v_ratio * v_ratio, 0.0, 1.5) * float(body.aero_mult) * health_aero * (0.76 if boosting else (1.36 if braking else 1.0))
+	var moon: bool = track.stage == "moon"
+	var vac: bool = moon and track.vacuum(distance) > 0.
+	# No air outside the tubes: no downforce, drag or slipstream.
+	if vac: raw_downforce = 0.0
 	aero_downforce = lerpf(aero_downforce, raw_downforce, 1.0 - exp(-delta * 10.0))
 	var turn_authority := (1.32 + 0.62 * aero_downforce) * (1.32 if _drifting else 1.0) * clampf(speed / 16.0, 0.0, 1.0)
 
@@ -472,11 +476,11 @@ func _drive_player(delta: float) -> void:
 		drift_tier = 0
 	var hop = not _demo and controls.held("Hop")
 	if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
-		hop_time = .75
+		hop_time = 1.8 if track.stage == "moon" else .75
 		_skill("Air")
 	last_hop = hop
 	hop_time = maxf(0.,hop_time-delta)
-	hop_height = sin(hop_time*PI/.75)*1.25
+	hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
 	if hop_height > 0. and not flying: _gain(delta*.1)
 	for s in track.STRIPS:
 		if s != last_strip and distance >= s and distance < s+34 and absf(_lateral) < 2.3 and hop_height < .2:
@@ -526,7 +530,7 @@ func _drive_player(delta: float) -> void:
 			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
 		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
 			_vo_jump_done = true
-			sound.speak("vo_jump", "TOWER GAP AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
+			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else "WATERFALL GORGE")) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
 		elif not _vo_final_done and distance >= 12000.0:
 			_vo_final_done = true
 			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
@@ -541,6 +545,20 @@ func _drive_player(delta: float) -> void:
 				_vo_last_strip_idx = s_idx
 				sound.speak("vo_boost_pad", "BOOST PAD AHEAD", 1, 11.0)
 				break
+		if track.stage == "moon":
+			# Moon callouts (recorded vo_mn_* lines; subtitles only if a clip is missing).
+			for w in track.VACUUM:
+				if distance >= w[0] - 120.0 and distance < w[0] - 40.0:
+					sound.speak("vo_mn_airlock", "AIRLOCK AHEAD  //  CYCLING OUTER DOOR", 2, 15.0)
+			if distance >= 300.0 and distance < 420.0:
+				sound.speak("vo_mn_low_g", "LUNAR GRAVITY 1.62  //  TYRE LOAD DOWN  //  BRAKE EARLY", 1, 120.0)
+			for c in [3200.0, 9180.0]:
+				if distance >= c and distance < c + 60.0:
+					sound.speak("vo_mn_crater", "CRATER PLUNGE  //  HOLD THE LINE", 1, 45.0)
+			if distance >= 4450.0 and distance < 4520.0:
+				sound.speak("vo_mn_dust", "DUNE SEA  //  REGOLITH ON THE DECK", 1, 60.0)
+			if distance >= 7000.0 and distance < 7060.0:
+				sound.speak("vo_mn_mass_driver", "MASS DRIVER OVERHEAD", 2, 60.0)
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
 			var f_look1: Transform3D = track.frame(minf(track.length_m, distance + 150.0))
 			var f_look2: Transform3D = track.frame(minf(track.length_m, distance + 185.0))
@@ -560,6 +578,7 @@ func _drive_player(delta: float) -> void:
 	if wall_t > 0.25: aero_mode = "WALL CLAMP"
 	elif braking: aero_mode = "AIRBRAKE"
 	elif boosting: aero_mode = "DRS LOW-DRAG"
+	elif vac: aero_mode = "VACUUM  /  NO AERO"
 	elif drafting: aero_mode = "SLIPSTREAM"
 	elif aero_downforce > 0.72: aero_mode = "HIGH DOWNFORCE"
 	else: aero_mode = "NOMINAL"
@@ -571,7 +590,7 @@ func _drive_player(delta: float) -> void:
 	if flying:
 		braking = false
 	elif braking:
-		var aero_brake := 44.0 + 34.0 * pow(speed / 155.0, 2.0) * float(body.aero_mult)
+		var aero_brake := (34.0 if vac else 44.0 + 34.0 * pow(speed / 155.0, 2.0) * float(body.aero_mult))
 		speed = maxf(0., speed - aero_brake * delta)
 	elif throttle > .05 or turbo > 0. or sling > 0.:
 		# Tyre traction caps low-speed acceleration, then power / (mass * velocity), plus drafting drag reduction.
@@ -581,7 +600,7 @@ func _drive_player(delta: float) -> void:
 		if drafting: acceleration += 5.5
 		speed = move_toward(speed, limit, acceleration * delta * maxf(throttle, 1.0 if boosting else 0.0))
 	else:
-		var aero_drag := (4.0 + speed * 0.055 * (1.0 + 0.28 * aero_downforce)) * (0.72 if drafting else 1.0)
+		var aero_drag := 2.6 if vac else (4.0 + speed * 0.055 * (1.0 + 0.28 * aero_downforce)) * (0.72 if drafting else 1.0)
 		speed = maxf(0.0, speed - aero_drag * delta)
 	player.aero = clampf((speed - 75.0) / 85.0 + float(braking), 0.0, 1.0)
 
@@ -612,10 +631,12 @@ func _drive_player(delta: float) -> void:
 			_rumble(.82,.18)
 
 	var grip_limit := (105.0 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
+	if moon: grip_limit = ((105.0 * (0.62 if vac else 0.8)) + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	var lat_accel_req := bend * speed * speed
 	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
 	var lateral_target := speed * sin(_yaw) + understeer_push
 	var lat_resp := 3.8 if _drifting else (7.5 + 4.5 * clampf(aero_downforce, 0.0, 1.2))
+	if vac: lat_resp *= 0.7
 	_lateral_velocity = lerpf(_lateral_velocity, lateral_target * 0.25 if flying else lateral_target, 1.0 - exp(-delta * lat_resp))
 	if not flying and wall_t > 0.01:
 		# Real sideways gravity pull on the 90-degree electroadhesion wall
@@ -745,7 +766,7 @@ func _resolve_contacts(dt):
 	for i in AI_COUNT:
 		var ds = _ai_s[i]-distance
 		var dl = _ai_lane[i]-_lateral
-		if ds > 0. and ds < 12. and absf(dl)<ds*.268:
+		if ds > 0. and ds < 12. and absf(dl)<ds*.268 and not (track.stage == "moon" and track.vacuum(distance) > 0.):
 			drafting = true
 		if absf(ds) < 4.8 and absf(dl) < 2.36 and hop_height < 1. and not (distance >= track.GAP_START and distance < track.GAP_END):
 			if not touched[i]:
@@ -795,7 +816,7 @@ func _update_camera(dt):
 	var amplitude = (.018*v*v + impact*.48 + kick*.48)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
 	var height: float = track.air_height(_player_s)
-	var wall_t := smoothstep(track.WALL_START, 7770.0, _player_s) * (1.0 - smoothstep(8180.0, track.WALL_END, _player_s))
+	var wall_t: float = track.adhesion(_player_s)
 	var reduced := float(controls.options.get("Reduced motion", 0))
 	var grav_lat: float = Vector3.DOWN.dot(road.basis.x)
 	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25,6.33+v*.63+zoom*.69)
@@ -805,7 +826,7 @@ func _update_camera(dt):
 		offset.z += 1.05 * wall_t
 	offset += Vector3(-5.,6.,8.)*intro
 	var target: Vector3 = track.frame(_player_s+16.) * Vector3(_lateral*.88,1.+height*.77+hop_height*.25,0)
-	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))
+	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))*float(track.GLASS_START<track.length_m)
 	offset.y+=glass*2.7
 	offset.z+=glass*1.12
 	target-=road.basis.y*glass*3.4

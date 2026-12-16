@@ -106,7 +106,12 @@ func _save_profile():
 
 # Legacy 5.2 km records stay in the file, but are incompatible with this route.
 func _run_key() -> String:
-	return ("trial/%s" if trial else "13km/%s") % track.course_seed
+	return _stage_key("trial" if trial else "13km") % track.course_seed
+
+# City keys stay as they were. Other stages get their own namespace.
+func _stage_key(kind: String) -> String:
+	if track.stage == "city": return kind + "/%s"
+	return track.stage + ("-trial" if kind == "trial" else "") + "/%s"
 
 func _reset_recording():
 	old_run = profile.runs.get(_run_key(),{})
