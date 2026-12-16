@@ -42,6 +42,12 @@ var moon_cues := {}
 var last_rib := 0
 var klaxon_left := 0.0
 var _vac_check := -1.0
+# Preserve only: biome beds on the Ambience bus, weights from preserve.gd BIOME.
+var preserve := false
+const PRESERVE_BEDS := ["sfx_pr_forest_dawn", "sfx_pr_wetland", "sfx_pr_meadow", "sfx_pr_river", "sfx_pr_alpine_wind", "sfx_pr_tunnel_tone", "sfx_pr_waterfall"]
+var pr_cues := {}
+var last_post := 0
+var pr_last_s := 0.0
 
 func _ready():
 	race = get_parent()
@@ -100,11 +106,12 @@ func _ready():
 			pcm[i]=Vector2(left,data.decode_s16(i*stride+2)/32768. if wav.stereo else left)
 		clips[id]=pcm
 	moon = track.stage == "moon"
-	if moon: _moon_buses()
+	preserve = track.stage == "preserve"
+	if moon or preserve: _moon_buses()
 	for id in ["pad", "pulse", "lead", "dawn", "drive", "air", "road", "scrub", "plasma"]:
 		var player := AudioStreamPlayer.new()
 		player.bus = "Music" if id in ["pad","pulse","lead","dawn"] else "Engine"
-		player.stream = _read(("moon_" + id) if moon and id in ["pad","pulse","lead","dawn"] else id, true)
+		player.stream = _read((track.stage + "_" + id) if (moon or preserve) and id in ["pad","pulse","lead","dawn"] else id, true)
 		player.volume_db = -65
 		add_child(player)
 		loops[id] = player
@@ -123,6 +130,21 @@ func _ready():
 	voice_player.bus = "Voice" if moon else "SFX"
 	voice_player.volume_db = -1.5
 	add_child(voice_player)
+	if preserve:
+		for id in PRESERVE_BEDS:
+			var bed := AudioStreamPlayer.new()
+			bed.bus = "Ambience"
+			bed.stream = _read(id, true)
+			bed.volume_db = -80
+			add_child(bed)
+			loops[id] = bed
+		for id in ["sfx_pr_baffle_pass", "sfx_pr_underpass"]:
+			var cue_player := AudioStreamPlayer.new()
+			cue_player.bus = "SFX"
+			cue_player.stream = _read(id, false)
+			cue_player.max_polyphony = 3
+			add_child(cue_player)
+			pr_cues[id] = cue_player
 	if moon:
 		# Beds loop from the start inside `loops`; one-shot cues are separate players.
 		for id in ["sfx_mn_tunnel_hum", "sfx_mn_regolith", "sfx_mn_vacuum_cabin", "sfx_mn_structure_road", "sfx_pr_meadow"]:
@@ -327,6 +349,8 @@ func _process(delta):
 	_mix("lead",music*(.73 if racing and (power > 0 or lift_time > 0 or s > track.length_m*.8) else 0.),1.,fade)
 	_mix("dawn",music*(.95 if race.finished else 0.),1.,fade)
 	if moon: _moon_mix(delta, s, v, music, racing)
+	if preserve: _preserve_mix(delta, s, v, racing)
+	last_distance = s
 	if race.paused: drive = 0.
 	_mix("drive",drive*(.33+.35*v),.49+v*1.83,k)
 	_mix("air",drive*(v*v*.82 + (.28 if race.braking else 0.)),.71+v*.49+(.34 if race.braking else 0.),k)
@@ -344,6 +368,38 @@ func _process(delta):
 	var reflected: bool = (urban and s >= 3000 and s <= 4000) or (s >= track.WALL_START and s < track.WALL_END)
 	var wet := .46 if inside else (.36 if reflected else .21*space_time)
 	chamber.wet = lerpf(chamber.wet,wet,k)
+
+# Biome beds crossfade by distance (tools/audio_assets/README.md, Stage SFX).
+func _preserve_mix(delta: float, s: float, v: float, racing: bool):
+	var track = race.track
+	var biome: Array = preload("res://preserve.gd").BIOME
+	var w := func(k: int) -> float: return preload("res://preserve.gd").curve(biome[k], s)
+	var tun: Array = preload("res://preserve.gd").TUNNEL
+	var inside := smoothstep(tun[0] - 10., tun[0] + 30., s) * (1. - smoothstep(tun[1] - 30., tun[1] + 10., s))
+	var outside := lerpf(1., .25, inside) * (1. if not race.paused else .5)
+	var fall := smoothstep(track.GAP_START - 400., track.GAP_START, s) * (1. - smoothstep(track.GAP_END, track.GAP_END + 300., s))
+	var k := 1. - exp(-delta / .5)
+	_mix("sfx_pr_forest_dawn", w.call(0) * outside, 1., k)
+	_mix("sfx_pr_wetland", w.call(1) * outside, 1., k)
+	_mix("sfx_pr_meadow", w.call(2) * outside, 1., k)
+	_mix("sfx_pr_river", w.call(3) * .79 * (.6 + .4 * v) * outside, 1., k)
+	_mix("sfx_pr_alpine_wind", maxf(w.call(4), w.call(5) * .63) * outside, .9 + .2 * v, k)
+	_mix("sfx_pr_tunnel_tone", inside * .79, 1., k)
+	_mix("sfx_pr_waterfall", fall * 1.41 * outside, 1., k)
+	if racing and not race.paused:
+		var post := floori(s / 48.)
+		var near_gap: bool = s > track.GAP_START - 24. and s < track.GAP_END + 24.
+		if post != last_post and race.speed > 60. and inside <= 0. and not near_gap:
+			var baffle: AudioStreamPlayer = pr_cues["sfx_pr_baffle_pass"]
+			baffle.pitch_scale = randf_range(.9, 1.15)
+			baffle.volume_db = -10. + 6. * (v - .5)
+			_play(baffle)
+		last_post = post
+		var eco: float = preload("res://preserve.gd").ECO
+		if pr_last_s < eco and s >= eco:
+			pr_cues["sfx_pr_underpass"].volume_db = -3.
+			_play(pr_cues["sfx_pr_underpass"])
+	pr_last_s = s
 
 # Vacuum rule: outside sound off in 0.35 s, music to moon_dawn in 1.2 s, cabin and
 # structure-borne sound up to -6 dB in 0.5 s; the reverse on re-pressurising.
@@ -459,7 +515,6 @@ func _mix_events(s: float, power: float, racing: bool):
 	if flyby and racing and race.elapsed-last_pass > .32:
 		cue("pass")
 		last_pass = race.elapsed
-	last_distance = s
 
 func _notification(what):
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and not stopping:

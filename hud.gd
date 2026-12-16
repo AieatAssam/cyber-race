@@ -19,6 +19,7 @@ var width := 1600.0
 var height := 900.0
 var music := true
 var toast := 0.0
+var assist_toast := 0.0
 var daily := false
 
 func _ready():
@@ -33,6 +34,7 @@ func _ready():
 func _process(dt):
 	if race == null: return
 	toast = maxf(0, toast-dt)
+	assist_toast = maxf(0, assist_toast-dt)
 	if race.sound and music != race.sound.music_enabled:
 		music = race.sound.music_enabled
 		toast = 1.7
@@ -100,6 +102,11 @@ func _draw():
 			label(race.launch_hint,width*.5,206,25,VOLT,CENTER,true)
 	if toast > 0:
 		label("MUSIC   /   "+("ON" if music else "OFF"),width-48,height-212,17,ICE,RIGHT)
+	if assist_toast > 0 and not race.paused:
+		var lvl: int = race.assist_level()
+		var txt: String = "STEERING ASSIST  /  " + ["OFF","LIGHT","FULL"][lvl]
+		if lvl != race.controls.options.get("Steering Assist",1): txt += "  (TOUCH MINIMUM)"
+		label(txt,width*.5,height*.30,24,Color(VOLT,minf(1.,assist_toast*2.)),CENTER,true)
 
 func logo(x:float,y:float):
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x,y-26,224,32),false)
@@ -308,6 +315,7 @@ func _control_pairs() -> Array:
 		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift"],
 		[_key_name(keys.get("Hop", KEY_E), "E"), "Hop"],
 		["V / C", "Cockpit"],
+		["T", "Assist"],
 		["F11", "Fullscreen"],
 		["ESC", "Menu"],
 	]
@@ -367,8 +375,8 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift & Charge Turbo"],
 		[_key_name(keys.get("Hop", KEY_E), "E"), "Air Hop"],
 		["V / C / TAB", "Switch Chase / Cockpit View"],
-		["R", "Quick Restart"],
-		["M", "Toggle Music"],
+		["R / M", "Quick Restart / Toggle Music"],
+		["T / LB", "Cycle Steering Assist"],
 		["F11", "Toggle Fullscreen"],
 		["ESC", "Pause / Resume"],
 	]

@@ -110,6 +110,11 @@ func _ready():
 	add_child(city)
 	city.build(track)
 	if stage!="city": shots=city.SHOTS.duplicate()
+	# Review frames just before each boost pad (chase camera sees the pad ahead).
+	if "--pad-shots" in OS.get_cmdline_user_args():
+		shots=[]
+		for p in track.PADS: shots.append_array([int(p[0])-28,int(p[0])+8])
+		shots.sort()
 	if FileAccess.file_exists("res://race.gd") and FileAccess.file_exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
 		race=load("res://race.gd").new()
 		race.track=track
@@ -348,6 +353,7 @@ func _process(delta):
 			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
 			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
 			if stage=="moon": print("Moon barriers ",race.barriers)
+			print("Pads hit %d/%d" % [race._pads_hit.size(),track.PADS.size()])
 			set_process(false)
 			await race.sound.shutdown()
 			get_tree().quit()

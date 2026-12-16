@@ -16,7 +16,7 @@ var pages={
 	"Title":["Race","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
-	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
+	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Announcer","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Buy / equip","Back"],
@@ -273,7 +273,7 @@ func _input(e):
 			activate(map[e.button_index])
 			get_viewport().set_input_as_handled()
 			return
-	var key=e.keycode if e is InputEventKey else {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_Y:KEY_C,JOY_BUTTON_BACK:KEY_R}.get(e.button_index,0)
+	var key=e.keycode if e is InputEventKey else {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_Y:KEY_C,JOY_BUTTON_BACK:KEY_R,JOY_BUTTON_LEFT_SHOULDER:KEY_T}.get(e.button_index,0)
 	if not mobile and e is InputEventKey and (key == KEY_F11 or (key == KEY_ENTER and e.alt_pressed)):
 		if "Display mode" in opt:
 			opt["Display mode"] = 0 if opt["Display mode"] > 0 else 1
@@ -283,7 +283,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 	if binding!="":
-		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_F,KEY_N,KEY_C,KEY_V,KEY_TAB,KEY_Q,KEY_F11]:
+		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_F,KEY_N,KEY_C,KEY_V,KEY_TAB,KEY_Q,KEY_F11,KEY_T]:
 			var other=pad.keys.find_key(key)
 			if other!=null: pad.keys[other]=pad.keys[binding]
 			pad.keys[binding]=key
@@ -293,6 +293,9 @@ func _input(e):
 		if key==KEY_ESCAPE: open("Pause")
 		elif key in [KEY_C,KEY_V,KEY_TAB]: activate("Camera")
 		elif key==KEY_R: activate("Restart")
+		elif key==KEY_T:
+			activate("Steering Assist")
+			hud.assist_toast=1.8
 		else: return
 	elif key==KEY_ESCAPE: back()
 	elif page=="Photo":
@@ -511,6 +514,7 @@ func setup():
 	choices={"Preset":["Low","Medium","High","Ultra","Cinematic · Photo/Replay","Mobile"],"Display mode":["Windowed","Borderless","Fullscreen"],"Resolution":[45,55,62,75,86,100],"Upscaler":["Linear","FSR","Temporal"] if forward else ["Linear"],"AA":["Off","FXAA","SMAA"],"MSAA":["Off","2×","4×"],"Sharpening":[0,10,20,30,40],"Anisotropy":["1×","2×","4×","8×","16×"],"FPS limit":["Free",30,60,90,120],"FOV":[52,57,62,67,72,77],"Shadows":["Off","Low","High"],"Shadow range":[60,100,180,310,480],"Fog":["Off","Light","Dense"],"SSR":["Off",16,32,64,96],"Probes":["Off","Sparse","Full"],"Grade":["Neutral","Ice","Ember","Silver"],"Weather":["Route","Dry","Storm"],"View range":[550,950,1500,2200,3200],"Traffic":["Quiet","Busy","Rush"],"Animation":["Low","Full"],"Difficulty":[1,2,3,4,5,6]}
 	for a in ["Master","Engine","SFX","Music"]: choices[a]=[0,10,20,30,40,50,60,70,80,90,100]
 	choices.Steering=["Floating","Paddles","Tilt"]
+	choices["Steering Assist"]=["Off","Light","Full"]
 	choices.Size=range(75,126,5)
 	choices.Opacity=range(30,101,5)
 	choices.Sensitivity=range(50,151,10)
@@ -521,6 +525,7 @@ func setup():
 			opt[a]=0
 	for a in ["Master","Music","Engine","SFX"]: opt[a]=10
 	opt.Copilot=1
+	opt["Steering Assist"]=1
 	opt.Size=5
 	opt.Opacity=12
 	opt.Sensitivity=5
@@ -530,6 +535,8 @@ func setup():
 	if not r._demo and not testing and config.load(SAVE)==OK:
 		pad.custom=config.get_value("touch","layout",{})
 		if config.get_value("options","Tilt steering",0): opt.Steering=2
+		# The old two-state option: On was today's Full assist.
+		if config.get_value("options","Steering assist",0): opt["Steering Assist"]=2
 		for a in opt: opt[a]=clampi(config.get_value("options",a,opt[a]),0,choices[a].size()-1)
 		for a in pad.keys: pad.keys[a]=config.get_value("keys",a,pad.keys[a])
 		game.auto_quality=false

@@ -99,6 +99,8 @@ var zoom := 0.
 var lag := 0.
 var retry := false
 var last_strip := -1
+var _pads_hit := []
+var pad_flash := 0.0
 var near_cooldown := 0.
 var contact := []
 var passing := []
@@ -372,6 +374,8 @@ func _reset_race() -> void:
 	zoom = 0.
 	lag = 0.
 	last_strip = -1
+	_pads_hit.clear()
+	pad_flash = 0.0
 	near_cooldown = 0.
 	contact = [0,0,0,0,0]
 	touched = [false,false,false,false,false]
@@ -394,6 +398,12 @@ func _reset_race() -> void:
 	if _chase_camera != null:
 		_update_camera(0.0)
 	_update_place()
+
+
+func assist_level() -> int:
+	var level: int = controls.options.get("Steering Assist", 1)
+	# Touch steering is coarse: never below Light.
+	return maxi(level, 1) if controls.touch else level
 
 
 func _set_paused(value: bool) -> void:
@@ -431,9 +441,20 @@ func _drive_player(delta: float) -> void:
 	if _demo:
 		var bend_eff := lerpf(bend, bend_ahead, 0.22)
 		var desired_lat := -grav_lat * wall_t * 0.40
-		for s_strip in track.STRIPS:
-			if distance > s_strip - 120.0 and distance < s_strip + 34.0:
-				desired_lat = 0.0
+		var lane_pad := false
+		for p_idx in track.PADS.size():
+			var pad_s: float = track.PADS[p_idx][0]
+			if distance > pad_s - 120.0 and distance < pad_s + track.PAD_LEN:
+				# Skip a pad whose lane is occupied: a rival contact costs more than the pad gives.
+				var blocked := false
+				if not trial:
+					for i in AI_COUNT:
+						var ds_pad := _ai_s[i] - distance
+						if ds_pad > -10.0 and ds_pad < 60.0 and absf(_ai_lane[i] - float(track.PADS[p_idx][1])) < 3.6:
+							blocked = true
+				if blocked and absf(float(track.PADS[p_idx][1])) > 0.5: continue
+				desired_lat = track.PADS[p_idx][1]
+				lane_pad = absf(desired_lat) > 0.5
 				break
 		if not trial:
 			for i in AI_COUNT:
@@ -444,17 +465,20 @@ func _drive_player(delta: float) -> void:
 						var push_dir := signf(dl) if absf(dl) > 0.12 else (-signf(_ai_lane[i]) if absf(_ai_lane[i]) > 0.2 else 1.0)
 						desired_lat += push_dir * (4.2 - absf(dl)) * 0.95
 		desired_lat = clampf(desired_lat, -6.2, 6.2)
-		var target_yaw := clampf((desired_lat - _lateral) * 0.045 - _lateral_velocity * 0.018, -0.22, 0.22)
+		# Lane pads need a quicker sidestep than the old centre line.
+		var target_yaw := clampf((desired_lat - _lateral) * (0.09 if lane_pad else 0.045) - _lateral_velocity * (0.012 if lane_pad else 0.018), -0.22, 0.22)
 		var ff_steer := -(bend_eff * speed + grav_lat * wall_t * 0.16) / maxf(0.55, turn_authority)
 		var yaw_gain := minf(5.8, 0.42 / maxf(delta, 0.016))
 		steer_input = clampf(ff_steer + (target_yaw - _yaw) * yaw_gain, -1.0, 1.0)
 		throttle = 1.0
 		boost_input = (boost >= (0.28 if not _manual_boosting else 0.02)) and absf(_lateral) < 8.0
-		drift_input = absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
+		drift_input = not lane_pad and absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
 	else:
 		steer_input = controls.steer()
-		if controls.options.get("Steering assist",0):
-			steer_input = clampf(steer_input - (_lateral * 0.032 + _yaw * 0.45), -1.0, 1.0)
+		# 0 Off: pure input. 1 Light: gentle heading hint. 2 Full: heading alignment plus lane centring.
+		match assist_level():
+			1: steer_input = clampf(steer_input - _yaw * 0.14, -1.0, 1.0)
+			2: steer_input = clampf(steer_input - (_lateral * 0.032 + _yaw * 0.45), -1.0, 1.0)
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral) > 7.4 and speed > 110.0)
 		boost_input = controls.held("Boost")
@@ -482,9 +506,14 @@ func _drive_player(delta: float) -> void:
 	hop_time = maxf(0.,hop_time-delta)
 	hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
 	if hop_height > 0. and not flying: _gain(delta*.1)
-	for s in track.STRIPS:
-		if s != last_strip and distance >= s and distance < s+34 and absf(_lateral) < 2.3 and hop_height < .2:
-			last_strip = s
+	pad_flash = maxf(0., pad_flash - delta * 1.6)
+	track.pad_flash(last_strip, pad_flash)
+	for p_idx in track.PADS.size():
+		var pad_s: float = track.PADS[p_idx][0]
+		if p_idx not in _pads_hit and distance >= pad_s and distance < pad_s + track.PAD_LEN and absf(_lateral - track.PADS[p_idx][1]) < track.PAD_HALF and hop_height < .2:
+			last_strip = p_idx
+			_pads_hit.append(p_idx)
+			pad_flash = 1.
 			_gain(.35)
 			health = minf(1.0, health + 0.04)
 			damage_zones = damage_zones.lerp(Vector4.ZERO, 0.08)
@@ -543,7 +572,12 @@ func _drive_player(delta: float) -> void:
 			var s_strip: float = track.STRIPS[s_idx]
 			if s_idx > _vo_last_strip_idx and distance >= s_strip - 175.0 and distance < s_strip - 25.0:
 				_vo_last_strip_idx = s_idx
-				sound.speak("vo_boost_pad", "BOOST PAD AHEAD", 1, 11.0)
+				var lanes := []
+				for pad in track.PADS:
+					if absf(pad[0] - s_strip) < 30.0:
+						var l: String = "LEFT" if pad[1] < -1.0 else ("RIGHT" if pad[1] > 1.0 else "CENTRE")
+						if l not in lanes: lanes.append(l)
+				sound.speak("vo_boost_pad", "BOOST PAD AHEAD  //  " + " + ".join(lanes), 1, 11.0)
 				break
 		if track.stage == "moon":
 			# Moon callouts (recorded vo_mn_* lines; subtitles only if a clip is missing).
@@ -650,7 +684,8 @@ func _drive_player(delta: float) -> void:
 		var impact_lat := absf(_lateral_velocity)
 		_lateral = wall_sign * 9.60
 		_lateral_velocity *= -0.35
-		_yaw = -wall_sign * maxf(0.05, absf(_yaw) * 0.28)
+		# Assisted walls re-aim the car back onto the road; with assist Off they only stop it.
+		_yaw = -wall_sign * (maxf(0.05, absf(_yaw) * 0.28) if _demo or assist_level() > 0 else absf(_yaw) * 0.12)
 		if not flying:
 			speed *= 1.0 - 0.14 * delta
 			if impact <= 0.0:

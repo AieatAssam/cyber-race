@@ -112,10 +112,7 @@ void fragment(){
  NORMAL_MAP.xy+=(micro_map.xy-.5)*.022*micro_atten;
  float dist_floor=mix(.085,.055,pool)+.185*smoothstep(16.,110.,length(VERTEX))*(1.-.65*pool);
  ROUGHNESS=slope_roughness(NORMAL_MAP.xy,max(base_rough+.035*(micro_map.b-.5)*micro_atten,dist_floor));
- float starts[20]=float[20](410.,980.,1560.,2350.,2950.,3950.,4650.,5340.,6010.,6650.,7350.,8090.,8530.,9540.,10100.,10610.,11100.,11710.,12200.,12720.);
- float pad=0.;
- for(int i=0;i<20;i++){pad+=edge_aa(starts[i],s)*edge_aa(s,starts[i]+34.);}
- EMISSION=vec3(.07,1.56,.87)*pad*edge_aa(x,2.3)*(.18+band(-(s+x*.75)*.31,.32)+edge_aa(2.1,x));
+ EMISSION=vec3(0.);
  EMISSION+=vec3(.08,1.45,.8)*line_hint*band((s+x-2.58)/6.,.14)*edge_aa(x,.65);
  float beam=exp(-abs(x-1.12)*.52)*focus;
  EMISSION+=vec3(.59,.71,.89)*wear*line*beam;

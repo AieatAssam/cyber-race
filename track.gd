@@ -21,6 +21,12 @@ const MOON_GRAVITY = 1.62
 # Low-g arc over the Copernicus crater: apex for a 1.2 m ramp at ~140 m/s.
 const MOON_APEX = 9.7
 var STRIPS = [410,980,1560,2350,2950,3950,4650,5340,6010,6650,7350,8090,8530,9540,10100,10610,11100,11710,12200,12720]
+# Boost pads: [s, lateral centre]. Built from STRIPS per seed; pickup and visuals both read this.
+var PADS := []
+const PAD_LANE = 6.0
+const PAD_HALF = 2.3
+const PAD_LEN = 34.0
+var pad_material: ShaderMaterial
 const SECTORS = 25
 var length_m := 13000.0
 var frames: Array[Transform3D] = []
@@ -94,6 +100,10 @@ func build(seed_value, stage_name := "city"):
 		GLASS_END = 2000000
 		RINGS = [9600]
 	frames.clear()
+	_frames(seed_value)
+	_pads(seed_value)
+
+func _frames(seed_value):
 	var rng = RandomNumberGenerator.new()
 	rng.seed = seed_value
 	var phase = rng.randf_range(-PI,PI)
@@ -147,3 +157,85 @@ func air_pitch(s: float) -> float:
 	var recovery := 1.-smoothstep(GAP_END-14.,GAP_END+18.,s)
 	if stage == "moon": return 4.*MOON_APEX/(GAP_END-GAP_START)*(1.-2.*t)*release*recovery
 	return .16*(1.-2.*t)*release*recovery
+
+# Pad lanes come from their own RNG so the course geometry never moves.
+func _pads(seed_value):
+	var prng := RandomNumberGenerator.new()
+	prng.seed = hash([seed_value, "pads"])
+	PADS.clear()
+	for s in STRIPS:
+		var side := prng.randi_range(-1, 1)
+		var pair := prng.randf() < .35
+		var other := prng.randi_range(0, 1)
+		if _pad_locked(s): side = 0
+		PADS.append([float(s), side*PAD_LANE])
+		# Staggered twin in another lane: one is reachable, both is a skill.
+		var s2 := float(s) + 22.
+		if pair and not _pad_locked(s2):
+			var side2: int = ([-1, 1][other] if side == 0 else (0 if other == 0 else -side))
+			PADS.append([s2, side2*PAD_LANE])
+	_pad_mesh()
+
+# Centre only where the road leaves no room to choose: the 90 degree wall,
+# forcefields, airlocks and the approach to a jump.
+func _pad_locked(s: float) -> bool:
+	if s+PAD_LEN > GAP_START-60. and s < GAP_END+20.: return true
+	if s+PAD_LEN > length_m-120.: return true
+	if s+PAD_LEN > WALL_START-40. and s < WALL_END+40.: return true
+	for b in barriers():
+		if s+PAD_LEN > b-40. and s < b+40.: return true
+	return false
+
+func _pad_mesh():
+	for c in get_children(): c.queue_free()
+	pad_material = ShaderMaterial.new()
+	pad_material.shader = preload("res://pad.gdshader")
+	var pal := {"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)]}
+	var c: Array = pal.get(stage, pal.city)
+	pad_material.set_shader_parameter("col_a", c[0])
+	pad_material.set_shader_parameter("col_b", c[1])
+	for i in PADS.size():
+		var s0: float = PADS[i][0]
+		var x: float = PADS[i][1]
+		var origin := frame(s0)
+		var local := origin.affine_inverse()
+		var tag := float(i)/255.
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 17
+		for k in n:
+			var a := s0 + PAD_LEN*k/n
+			var b := s0 + PAD_LEN*(k+1)/n
+			var fa := local*frame(a)
+			var fb := local*frame(b)
+			# Deck: UV.x -1..1 across, UV.y metres along; COLOR.r 0 = deck.
+			var q := [fa*Vector3(x-PAD_HALF,.04,0), fa*Vector3(x+PAD_HALF,.04,0), fb*Vector3(x+PAD_HALF,.04,0), fb*Vector3(x-PAD_HALF,.04,0)]
+			var uv := [Vector2(-1,a-s0), Vector2(1,a-s0), Vector2(1,b-s0), Vector2(-1,b-s0)]
+			for j in [0,1,2,0,2,3]:
+				st.set_color(Color(0,tag,0)); st.set_uv(uv[j]); st.add_vertex(q[j])
+			# Holographic rails: COLOR.r 1, COLOR.b height 0..1.
+			for side in [-1., 1.]:
+				var e: float = x + side*(PAD_HALF+.05)
+				var r := [fa*Vector3(e,.02,0), fb*Vector3(e,.02,0), fb*Vector3(e,1.1,0), fa*Vector3(e,1.1,0)]
+				var h := [0.,0.,1.,1.]
+				var rs := [a-s0, b-s0, b-s0, a-s0]
+				for j in [0,1,2,0,2,3]:
+					st.set_color(Color(1,tag,h[j])); st.set_uv(Vector2(side, rs[j])); st.add_vertex(r[j])
+		# Entry gate: a hologram across the pad mouth, readable from far down the road
+		# where the deck itself is a sliver. COLOR.r .5 = gate, COLOR.b height 0..1.
+		var g := local*frame(s0+1.)
+		var gq := [g*Vector3(x-PAD_HALF,.1,0), g*Vector3(x+PAD_HALF,.1,0), g*Vector3(x+PAD_HALF,2.1,0), g*Vector3(x-PAD_HALF,2.1,0)]
+		var gx := [-1.,1.,1.,-1.]
+		var gh := [0.,0.,1.,1.]
+		for j in [0,1,2,0,2,3]:
+			st.set_color(Color(.5,tag,gh[j])); st.set_uv(Vector2(gx[j],1.)); st.add_vertex(gq[j])
+		var mi := MeshInstance3D.new()
+		mi.name = "BoostPad%d" % i
+		mi.mesh = st.commit()
+		mi.transform = origin
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.material_override = pad_material
+		add_child(mi)
+
+func pad_flash(i: int, k: float):
+	if pad_material: pad_material.set_shader_parameter("hit", Vector2(i, k))

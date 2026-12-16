@@ -5,119 +5,127 @@
   "kind": "music",
   "loop": true,
   "lufs": -27.6,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.419,
-   "rms_ratio": 1.045
+   "jump_vs_p99": 0.176,
+   "rms_ratio": 0.84
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "moon",
-  "true_peak_db": -18.4
+  "true_peak_db": -17.3
  },
  "moon_lead": {
   "channels": 2,
   "hash": "2437bf358802",
   "kind": "music",
   "loop": true,
-  "lufs": -27.0,
+  "lufs": -36.2,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.035,
-   "rms_ratio": 4.254
+   "jump_vs_p99": 0.274,
+   "rms_ratio": 0.289
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "moon",
-  "true_peak_db": -14.3
+  "true_peak_db": -10.9
  },
  "moon_pad": {
   "channels": 2,
   "hash": "2437bf358802",
   "kind": "music",
   "loop": true,
-  "lufs": -23.2,
+  "lufs": -13.2,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.098,
-   "rms_ratio": 1.586
+   "jump_vs_p99": 1.222,
+   "rms_ratio": 1.644
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "moon",
-  "true_peak_db": -14.3
+  "true_peak_db": -2.9
  },
  "moon_pulse": {
   "channels": 2,
   "hash": "2437bf358802",
   "kind": "music",
   "loop": true,
-  "lufs": -18.1,
+  "lufs": -21.8,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.478,
-   "rms_ratio": 221017769.269
+   "jump_vs_p99": 0.196,
+   "rms_ratio": 0.704
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "moon",
-  "true_peak_db": -9.9
+  "true_peak_db": -1.0
  },
  "preserve_dawn": {
   "channels": 2,
   "hash": "da641a6fdcb4",
   "kind": "music",
   "loop": true,
-  "lufs": -30.3,
+  "lufs": -19.7,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 2.965,
-   "rms_ratio": 19.957
+   "jump_vs_p99": 0.08,
+   "rms_ratio": 1.229
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "preserve",
-  "true_peak_db": -9.8
+  "true_peak_db": -2.0
  },
  "preserve_lead": {
   "channels": 2,
   "hash": "da641a6fdcb4",
   "kind": "music",
   "loop": true,
-  "lufs": -29.4,
+  "lufs": -33.8,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 2.128,
-   "rms_ratio": 5.339
+   "jump_vs_p99": 0.43,
+   "rms_ratio": 1.424
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "preserve",
-  "true_peak_db": -11.2
+  "true_peak_db": -11.3
  },
  "preserve_pad": {
   "channels": 2,
   "hash": "da641a6fdcb4",
   "kind": "music",
   "loop": true,
-  "lufs": -24.3,
+  "lufs": -14.3,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.58,
-   "rms_ratio": 0.757
+   "jump_vs_p99": 0.343,
+   "rms_ratio": 1.905
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "preserve",
-  "true_peak_db": -13.4
+  "true_peak_db": -3.2
  },
  "preserve_pulse": {
   "channels": 2,
   "hash": "da641a6fdcb4",
   "kind": "music",
   "loop": true,
-  "lufs": -17.1,
+  "lufs": -18.3,
+  "model": "eleven_music_v2_5",
   "seam": {
-   "jump_vs_p99": 0.301,
-   "rms_ratio": 231748676.894
+   "jump_vs_p99": 0.355,
+   "rms_ratio": 0.883
   },
   "seconds": 24.0,
-  "source": "local",
+  "source": "elevenlabs",
   "stage": "preserve",
-  "true_peak_db": -8.8
+  "true_peak_db": -1.0
  },
  "sfx_mn_airlock_in": {
   "channels": 1,
@@ -424,137 +432,137 @@
   "stage": "shared",
   "true_peak_db": -6.8
  },
- "vo_pr_online": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.623
- },
- "vo_pr_old_growth": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.112
- },
- "vo_pr_wetlands": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.29
- },
- "vo_pr_meadow": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.587
- },
- "vo_pr_overpass": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.052
- },
- "vo_pr_canyon": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.825
- },
- "vo_pr_seed_vault": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 1.433
- },
- "vo_pr_jump": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.465
- },
- "vo_pr_glacier": {
-  "source": "elevenlabs",
-  "stage": "preserve",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.766
- },
- "vo_mn_online": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.348
- },
  "vo_mn_airlock": {
+  "kind": "voice",
+  "seconds": 1.309,
   "source": "elevenlabs",
   "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 1.309
- },
- "vo_mn_vacuum": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.645
- },
- "vo_mn_pressure": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 1.314
- },
- "vo_mn_low_g": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 3.11
- },
- "vo_mn_crater": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 1.205
- },
- "vo_mn_mass_driver": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 1.645
- },
- "vo_mn_dust": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.002
- },
- "vo_mn_jump": {
-  "source": "elevenlabs",
-  "stage": "moon",
-  "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.712
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
  },
  "vo_mn_breach": {
+  "kind": "voice",
+  "seconds": 2.486,
   "source": "elevenlabs",
   "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_crater": {
   "kind": "voice",
-  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q",
-  "seconds": 2.486
+  "seconds": 1.205,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_dust": {
+  "kind": "voice",
+  "seconds": 2.002,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_jump": {
+  "kind": "voice",
+  "seconds": 2.712,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_low_g": {
+  "kind": "voice",
+  "seconds": 3.11,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_mass_driver": {
+  "kind": "voice",
+  "seconds": 1.645,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_online": {
+  "kind": "voice",
+  "seconds": 3.348,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_pressure": {
+  "kind": "voice",
+  "seconds": 1.314,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_mn_vacuum": {
+  "kind": "voice",
+  "seconds": 3.645,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_canyon": {
+  "kind": "voice",
+  "seconds": 2.825,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_glacier": {
+  "kind": "voice",
+  "seconds": 2.766,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_jump": {
+  "kind": "voice",
+  "seconds": 2.465,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_meadow": {
+  "kind": "voice",
+  "seconds": 3.587,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_old_growth": {
+  "kind": "voice",
+  "seconds": 2.112,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_online": {
+  "kind": "voice",
+  "seconds": 3.623,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_overpass": {
+  "kind": "voice",
+  "seconds": 2.052,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_seed_vault": {
+  "kind": "voice",
+  "seconds": 1.433,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_pr_wetlands": {
+  "kind": "voice",
+  "seconds": 3.29,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
  }
 }

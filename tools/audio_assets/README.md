@@ -37,6 +37,8 @@ Every stem is 24.000 s long (768 000 frames, 16 bars at 160 BPM), stereo and loo
 
 The pad+pulse+lead racing mix measures about −16 LUFS, and every stem's sample peak is at or below −1 dBFS. Keep the existing duck (−7 dB) and bus levels.
 
+**Current (16 Dec):** the stage stems are ElevenLabs renders cut by `tools/stage_music.py` (frequency split: pad < 300 Hz, pulse = rest, lead = > 2.5 kHz at half gain; see HANDOFF.md). The paragraph below is the original stem-separation plan, not used.
+
 How the ElevenLabs version is built: the music API cannot make stem-aligned loops. Instead, each stage gets one instrumental composition at 160 BPM, 30 s long. The script finds the downbeat offset from the onset grid and cuts exactly 24 s, applying a 250 ms wrap crossfade. That mix goes through `/v1/music/stem-separation`, and the stems are mapped:
 - drums → pulse
 - bass+other → pad
