@@ -20,6 +20,10 @@ var HABITATS := []
 const MOON_GRAVITY = 1.62
 # Low-g arc over the Copernicus crater: apex for a 1.2 m ramp at ~140 m/s.
 const MOON_APEX = 9.7
+# Ocean: [start, end] of the drowned stretch (pressure curtain to surface breach).
+var SUBMERGED := []
+const OCEAN_CURTAIN = 3600.
+const OCEAN_APEX = 16.
 var STRIPS = [410,980,1560,2350,2950,3950,4650,5340,6010,6650,7350,8090,8530,9540,10100,10610,11100,11710,12200,12720]
 # Boost pads: [s, lateral centre]. Built from STRIPS per seed; pickup and visuals both read this.
 var PADS := []
@@ -40,6 +44,10 @@ func _turn_rate(s: float) -> float:
 		return (smoothstep(30.,185.,s) - smoothstep(1830.,2000.,s) + smoothstep(2650.,2820.,s)
 			- smoothstep(6730.,6900.,s) + smoothstep(7500.,7670.,s)
 			- smoothstep(10780.,10950.,s) + smoothstep(12450.,12620.,s) - smoothstep(12730.,12900.,s))
+	if stage == "ocean":
+		# Straight through the pressure curtain, the launch shaft and the breach jump.
+		return (smoothstep(30.,185.,s) - smoothstep(3330.,3480.,s) + smoothstep(3950.,4100.,s)
+			- smoothstep(9450.,9600.,s) + smoothstep(10950.,11100.,s) - smoothstep(12730.,12900.,s))
 	if stage != "city":
 		return (smoothstep(30.,185.,s) - smoothstep(10830.,11000.,s)
 			+ smoothstep(11600.,11760.,s) - smoothstep(12730.,12900.,s))
@@ -61,6 +69,16 @@ func _altitude(s: float) -> float:
 			+ 90.*smoothstep(7600.,8300.,s) - 75.*smoothstep(9180.,9450.,s)
 			+ 70.*smoothstep(9550.,9850.,s) - 85.*smoothstep(10350.,10850.,s)
 			+ 1.2*clampf((s-11170.)/30.,0.,1.) + 10.*smoothstep(12500.,12900.,s))
+	if stage == "ocean":
+		# Sea wall 15 m over the storm, plunge through the curtain at sea level, seabed
+		# tube, trench dive, launch shaft, breach jump onto the floating city at +14 m.
+		return (15. + 2.*sin(s*TAU/700.)*smoothstep(200.,500.,s)*(1.-smoothstep(3000.,3300.,s))
+			- 61.*smoothstep(3400.,4000.,s)
+			+ 6.*sin((s-4000.)*TAU/600.)*smoothstep(4000.,4300.,s)*(1.-smoothstep(7900.,8200.,s))
+			- 110.*smoothstep(8250.,8800.,s)
+			+ 150.*smoothstep(9550.,10250.,s)
+			+ 28.*smoothstep(10250.,10750.,s)
+			+ 4.*smoothstep(11400.,12400.,s))
 	if stage != "city":
 		# Forest, causeway 6 m over the lake, meadow hills, canyon, alpine climb, glacier.
 		return (58. + 14.*smoothstep(300.,900.,s) - 16.*smoothstep(1100.,1700.,s)
@@ -93,6 +111,11 @@ func build(seed_value, stage_name := "city"):
 		HABITATS = [[600.,250.],[8700.,270.]]
 		GAP_END = 12160
 		STRIPS = STRIPS.filter(func(x): return x < GAP_START-60 or x > GAP_END+20)
+	if stage == "ocean":
+		GAP_START = 10350
+		GAP_END = 10700
+		SUBMERGED = [[OCEAN_CURTAIN, 10420.]]
+		STRIPS = STRIPS.filter(func(x): return (x < GAP_START-60 or x > GAP_END+20) and absf(x-OCEAN_CURTAIN) > 80.)
 	if stage != "city":
 		WALL_START = 1000000
 		WALL_END = 1000000
@@ -129,6 +152,7 @@ func frame(s:float)->Transform3D:
 func air_height(s: float) -> float:
 	var t := clampf(inverse_lerp(GAP_START,GAP_END,s),0.,1.)
 	if stage == "moon": return 4.*MOON_APEX*t*(1.-t)
+	if stage == "ocean": return 4.*OCEAN_APEX*t*(1.-t)
 	return 40.*t*(1.-t)
 
 # 1 inside a colony dome, easing over its 40 m wall zone.
@@ -143,7 +167,14 @@ func barriers() -> Array:
 	var out := []
 	for w in VACUUM: out.append_array([w[0]+8., w[1]-8.])
 	for c in HABITATS: out.append_array([c[0]-c[1]+12., c[0]+c[1]-12.])
+	if stage == "ocean": out.append(OCEAN_CURTAIN)
 	return out
+
+# Ocean: 1 below the surface (curtain to breach), 0 in air.
+func submerged(s: float) -> float:
+	for w in SUBMERGED:
+		if s >= w[0] and s < w[1]: return 1.
+	return 0.
 
 # 1 inside an open-vacuum stretch, 0 under pressure.
 func vacuum(s: float) -> float:
@@ -156,6 +187,7 @@ func air_pitch(s: float) -> float:
 	var release := smoothstep(GAP_START-18.,GAP_START+14.,s)
 	var recovery := 1.-smoothstep(GAP_END-14.,GAP_END+18.,s)
 	if stage == "moon": return 4.*MOON_APEX/(GAP_END-GAP_START)*(1.-2.*t)*release*recovery
+	if stage == "ocean": return 4.*OCEAN_APEX/(GAP_END-GAP_START)*(1.-2.*t)*release*recovery
 	return .16*(1.-2.*t)*release*recovery
 
 # Pad lanes come from their own RNG so the course geometry never moves.
@@ -190,7 +222,7 @@ func _pad_mesh():
 	for c in get_children(): c.queue_free()
 	pad_material = ShaderMaterial.new()
 	pad_material.shader = preload("res://pad.gdshader")
-	var pal := {"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)]}
+	var pal := {"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)], "ocean":[Color(.1,1.,.85), Color(.95,.3,1.)]}
 	var c: Array = pal.get(stage, pal.city)
 	pad_material.set_shader_parameter("col_a", c[0])
 	pad_material.set_shader_parameter("col_b", c[1])

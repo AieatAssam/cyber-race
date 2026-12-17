@@ -42,9 +42,10 @@ void fragment(){
   float gaps=smoothstep(.36+.14*drop+.08*layer,.6+.1*drop,(a*.5+b*.3+d*.35)/1.15+.08);
   float foot=smoothstep(.8,1.,drop);
   float lip=smoothstep(0.,.04,drop);
-  ALBEDO=mix(mix(vec3(.16,.34,.42),vec3(.42,.6,.68),lip),vec3(.96,.98,1.),max(f*lip,foot));
+  // Aerated: mostly white water over a cool green-grey body, whitest on the front strands.
+ ALBEDO=mix(mix(vec3(.22,.38,.44),vec3(.62,.74,.78),lip),vec3(.96,.98,1.),max(min(f*lip+.25*layer,1.),foot));
   ROUGHNESS=mix(.12,.9,max(f,foot));
   SPECULAR=.5;
-  ALPHA=edge*mix(.9,gaps,lip)*mix(.55+.45*f,1.,foot)*smoothstep(0.,.015,drop)*mix(1.,.8,layer);
+  ALPHA=edge*mix(.9,gaps,lip)*mix(.55+.45*f,1.,foot)*smoothstep(0.,.015,drop)*mix(1.,.8,min(layer,1.))*(layer>1.5?.75*gaps:1.);
  }
 }

@@ -24,7 +24,8 @@ void fragment(){
  float hx=smoothstep(.43,.5,hexd(lp*.55+vec2(0.,t*.15)));
  float bands=pow(sin(lp.y*.6+sin(lp.x*.21+t*.7)*2.+t*.9)*.5+.5,6.);
  float d=length(lp-hit);
- float ring=flash*(smoothstep(4.,0.,abs(d-(1.-flash)*22.))*1.6+smoothstep(9.,0.,d)*1.2);
+ // A crisp expanding ring and a faint core: the camera sits right behind the hit point, so a broad fill blows out the frame.
+ float ring=flash*(smoothstep(1.4,0.,abs(d-(1.-flash)*22.))*.9+smoothstep(5.,0.,d)*.22);
  float a=.015+hx*(.025+.035*rip)+bands*.04+rim*.4+ring;
  vec3 col=mix(tint,vec3(.8,.95,1.),bands*.5+ring*.6);
  ALBEDO=col*a*1.2;

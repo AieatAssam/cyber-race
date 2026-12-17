@@ -127,6 +127,16 @@
     {"id": "music_moon", "stage": "moon", "kind": "music", "seed": 2062,
      "prompt": "Instrumental sparse cold propulsive synth racing track, 160 BPM, 4/4, C minor. Pulsing analog bass sequence, tight minimal kick, glassy arpeggiator, huge reverb space, distant icy pad, restrained lead. No vocals. Steady energy, no intro or outro, loopable.",
      "dawn_prompt": "Instrumental near-silent ambient drone, 160 BPM, C minor, very quiet cold sub bass hum and faint glassy shimmer, vast empty space, no drums, no melody, no vocals, loopable.",
-     "local": {"key": 48, "chords": [[36, 60, 63, 67, 74], [32, 60, 63, 68, 72], [39, 58, 63, 67, 70], [34, 58, 62, 65, 70]], "pluck": false, "snare": false}}
+     "local": {"key": 48, "chords": [[36, 60, 63, 67, 74], [32, 60, 63, 68, 72], [39, 58, 63, 67, 70], [34, 58, 62, 65, 70]], "pluck": false, "snare": false}},
+
+    {"id": "sfx_oc_thunder_crack", "stage": "ocean", "kind": "sfx", "stereo": true, "duration": 3.5, "influence": 0.5,
+     "prompt": "Extremely close lightning strike over the open sea: a sharp splitting thunder crack, instant ripping snap and boom, short decay, heavy rain in background, no music",
+     "local": {"layers": []}},
+    {"id": "sfx_oc_thunder_mid", "stage": "ocean", "kind": "sfx", "stereo": true, "duration": 5, "influence": 0.5,
+     "prompt": "Mid-distance thunder clap over a stormy sea: a loud boom followed by a rolling rumble that fades, rain, no music",
+     "local": {"layers": []}},
+    {"id": "sfx_oc_thunder_roll", "stage": "ocean", "kind": "sfx", "stereo": true, "duration": 8, "influence": 0.5,
+     "prompt": "Distant thunder rolling across a stormy ocean: a long low deep rumble that builds and rolls away over many seconds, no crack, no music",
+     "local": {"layers": []}}
   ]
 }

@@ -257,6 +257,39 @@
   "stage": "moon",
   "true_peak_db": -1.4
  },
+ "sfx_oc_thunder_crack": {
+  "channels": 2,
+  "hash": "3ad581fadf7f",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -15.3,
+  "seconds": 3.502,
+  "source": "elevenlabs",
+  "stage": "ocean",
+  "true_peak_db": -1.5
+ },
+ "sfx_oc_thunder_mid": {
+  "channels": 2,
+  "hash": "9cdb9ce70e43",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -14.8,
+  "seconds": 5.017,
+  "source": "elevenlabs",
+  "stage": "ocean",
+  "true_peak_db": -1.5
+ },
+ "sfx_oc_thunder_roll": {
+  "channels": 2,
+  "hash": "05bf1b5ee074",
+  "kind": "sfx",
+  "loop": false,
+  "lufs": -17.6,
+  "seconds": 7.634,
+  "source": "elevenlabs",
+  "stage": "ocean",
+  "true_peak_db": -1.5
+ },
  "sfx_pr_alpine_wind": {
   "channels": 2,
   "hash": "5200bed1209e",

@@ -519,6 +519,8 @@ func _drive_player(delta: float) -> void:
 			damage_zones = damage_zones.lerp(Vector4.ZERO, 0.08)
 			turbo = maxf(turbo,.65)
 			_skill("Induction")
+	# Ocean launch shaft: the magnetic catapult fires the car up the water column.
+	if track.stage == "ocean" and distance > 9600. and distance < track.GAP_START: turbo = maxf(turbo, .3)
 	var can_ignite := boost >= BOOST_MIN or (_manual_boosting and boost > 0.001)
 	var manual := not flying and boost_input and throttle > .05 and can_ignite and stall <= 0.
 	_manual_boosting = manual
@@ -559,7 +561,7 @@ func _drive_player(delta: float) -> void:
 			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
 		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
 			_vo_jump_done = true
-			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else "WATERFALL GORGE")) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
+			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else "WATERFALL GORGE"))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
 		elif not _vo_final_done and distance >= 12000.0:
 			_vo_final_done = true
 			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
@@ -593,6 +595,11 @@ func _drive_player(delta: float) -> void:
 				sound.speak("vo_mn_dust", "DUNE SEA  //  REGOLITH ON THE DECK", 1, 60.0)
 			if distance >= 7000.0 and distance < 7060.0:
 				sound.speak("vo_mn_mass_driver", "MASS DRIVER OVERHEAD", 2, 60.0)
+		if track.stage == "ocean":
+			# Ocean callouts, recorded as vo_oc_*.
+			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_CURTAIN - 160.0, "vo_oc_curtain", "PRESSURE CURTAIN AHEAD  //  BRACE FOR THE PLUNGE"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
+				if distance >= c[0] and distance < c[0] + 70.0:
+					sound.speak(c[1], c[2], 2, 120.0)
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
 			var f_look1: Transform3D = track.frame(minf(track.length_m, distance + 150.0))
 			var f_look2: Transform3D = track.frame(minf(track.length_m, distance + 185.0))
@@ -883,7 +890,7 @@ func _update_camera(dt):
 	_cam_up = _cam_up.lerp(target_up, 1.0 - exp(-dt * 4.5)).normalized() if dt > 0.0 else target_up
 	_chase_camera.global_position = road * (offset+shake)
 	_chase_camera.look_at(target, _cam_up)
-	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*25.+zoom*12.+wall_t*6.5)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*13.+zoom*7.+wall_t*4.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)
@@ -899,4 +906,19 @@ func _update_place() -> void:
 		if rival_s > _player_s or rival_s >= track.length_m: ahead += 1
 	place = ahead + 1
 
-
+# Adaptive projector headlights (headlights.gd) on the player and every rival. Off by
+# default; a stage turns them on and sets each one's `level` (0..1 darkness) per frame.
+func enable_headlights(on := true) -> Array:
+	var out := []
+	for c in [player] + opponents:
+		if not is_instance_valid(c): continue
+		var h = c.get_node_or_null("Headlights")
+		if on and h == null:
+			h = load("res://headlights.gd").new()
+			h.name = "Headlights"
+			h.setup(self, c, c == player)
+			c.add_child(h)
+		if h:
+			h.visible = on
+			out.append(h)
+	return out

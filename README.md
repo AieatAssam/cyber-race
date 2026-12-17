@@ -1,19 +1,32 @@
 ![STRATA 2062](brand/readme.png)
 
-### ⬇ [Download for Windows, macOS, Linux and Android](https://github.com/AieatAssam/cyber-race/releases/latest)
+### ⬇ [Download for Windows, macOS, Linux, Android and iOS](https://github.com/AieatAssam/cyber-race/releases/latest)
 
-A procedurally generated futuristic city racer set in 2062. Thirteen kilometres of road climb from a wet neon undercity, through a transit and industry tier, to a sky city above the clouds — in a 3.2 MW fan-suction hypercar that tops out near 640 km/h.
+A futuristic racer set in 2062. One 13 km sprint, four locations, in a 3.2 MW fan-suction hypercar that tops out near 640 km/h. Each location sets the far future against another reality: neon city against open sky, protected wilderness against orbital industry, dead regolith against greenhouse colour, storm sea against a sunlit floating city.
 
-![A building-sized holographic whale swims over the road in the undercity](captures/whale.png)
+| [Strata City](#strata-city) | [The Preserve](#the-preserve) |
+|---|---|
+| ![A building-sized holographic whale swims over the road in the undercity](captures/whale.png) | ![Launch towers and arcologies on the far shore of the lake](captures/preserve-spaceport.png) |
+| **[Mare Tranquillitatis](#mare-tranquillitatis)** | **[The Drowned Coast](#the-drowned-coast)** |
+| ![Open vacuum on the lunar mare under Earth and a hard sun](captures/moon-mare.png) | ![Halcyon's ring road between white terraced arcologies](captures/ocean-floating-city.png) |
+
+Pick a location with **Location** on the title screen (left and right change it). The game remembers your choice. Every mode works in every location: Race, Time Trial, Daily, Career and Photo, each with its own records.
 
 *Captured at 1920×1080 on the native Forward+ build using High on Apple M5. The [touch preview](captures/mobile.png) shows desktop touch emulation.*
+
+**Contents:** [Locations](#strata-city) · [Features](#features) · [Graphics](#graphics-presets) · [Playing](#on-the-grid) · [Controls](#controls) · [Download](#download) · [Run from source](#run-from-source)
+
+## Strata City
+
+Thirteen kilometres of road climb from a wet neon undercity, through a transit and industry tier, to a sky city above the clouds.
 
 | | |
 |---|---|
 | ![Electro-adhesion wall ride with the city turned sideways](captures/wall.png) | ![The ORBIT sign and sky city above the cloud deck](captures/skyline.png) |
 | ![Maglev pacing the cars through the Aeroport tier](captures/maglev.png) | ![Cockpit view with AR range markers on rivals](captures/cockpit.png) |
 
-## Along the route
+<details>
+<summary>More of the city, tier by tier</summary>
 
 | Undercity | Aéroport | Skyline |
 | --- | --- | --- |
@@ -22,22 +35,64 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 | ![Strings of lanterns above the wet market road](captures/lanterns.png) | ![Evaporator towers with amber collars](captures/evaporators.png) | ![Tilted solar collectors cresting the cloud deck](captures/solar.png) |
 | ![Pink rib vault over the tram hall](captures/tram-hall.png) | ![Planted aqueduct and spillways](captures/aqueduct.png) | ![Cable stays at the cloud harbour](captures/harbour.png) |
 
+</details>
+
 ## The Preserve
 
-A second stage, started with `godot --path . -- --stage=preserve`. The same 13 km sprint crosses a sealed biosphere reserve on a road carried by needle pylons that never touches the soil: old-growth sequoia, a mirror lake, rewilded hill country, a canyon, a seed-vault tunnel, a 200 m leap over a waterfall gorge and a glacier finish. Beyond the reserve boundary stands the far future: half-mirrored arcologies over the treeline, a spaceport whose heavy rocket lifts off during the race, maglev viaducts, atmosphere processors on the ridges and the ground station of a space elevator whose tether climbs to the orbital ring.
+A sealed biosphere reserve, crossed on a road carried by needle pylons that never touches the soil: old-growth sequoia, a mirror lake, rewilded hill country, a canyon, a seed-vault tunnel, a 200 m leap over a waterfall gorge and a glacier finish. Beyond the reserve boundary stands the far future: half-mirrored arcologies over the treeline, a spaceport whose heavy rocket lifts off during the race, maglev viaducts, atmosphere processors on the ridges and the ground station of a space elevator whose tether climbs to the orbital ring.
 
 | | |
 |---|---|
-| ![A canopy walk strung between two ringed sequoias above the road](captures/preserve-canopy-walk.png) | ![Low sun through giant sequoia trunks beside the carriageway](captures/preserve-old-growth.png) |
+| ![Low sun through giant sequoia trunks beside the carriageway](captures/preserve-old-growth.png) | ![The heavy rocket lifting off its pad, contrail rising from the spaceport](captures/preserve-liftoff.png) |
+| ![Mid-air over the gorge, waterfalls streaming down the far wall](captures/preserve-leap.png) | ![The space elevator ground station and its glowing tether beyond the glacier](captures/preserve-ground-station.png) |
+
+<details>
+<summary>More of The Preserve</summary>
+
+| | |
+|---|---|
+| ![A canopy walk strung between two ringed sequoias above the road](captures/preserve-canopy-walk.png) | ![A half-mirrored arcology over the sequoia canopy, straight down the road](captures/preserve-forest-arcology.png) |
 | ![Causeway over the lake with a seeding drone and a mist harvester](captures/preserve-wetlands.png) | ![Birches on a bank above the road in rewilded pasture](captures/preserve-rewild.png) |
 | ![Timber eco-bridge carrying a wildlife crossing over the road](captures/preserve-eco-bridge.png) | ![Sandstone outcrops along the canyon rim](captures/preserve-canyon.png) |
 | ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![The headwall falls beside the launch ramp](captures/preserve-headwall.png) |
-| ![Mid-air over the gorge, waterfalls streaming down the far wall](captures/preserve-leap.png) | ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) |
-| ![A far rocket climbing on its arc past the orbital ring](captures/preserve-launch.png) | ![Contrail and orbital ring over the canyon approach](captures/preserve-orbital-ring.png) |
-| ![Space elevator tether rising to its ring station above the alpine snow](captures/preserve-elevator.png) | ![A half-mirrored arcology over the sequoia canopy, straight down the road](captures/preserve-forest-arcology.png) |
-| ![Launch towers and arcologies on the far shore of the lake](captures/preserve-spaceport.png) | ![The heavy rocket lifting off its pad, contrail rising from the spaceport](captures/preserve-liftoff.png) |
+| ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A far rocket climbing on its arc past the orbital ring](captures/preserve-launch.png) |
+| ![Contrail and orbital ring over the canyon approach](captures/preserve-orbital-ring.png) | ![Space elevator tether rising to its ring station above the alpine snow](captures/preserve-elevator.png) |
 | ![Atmosphere processors standing on the canyon rims](captures/preserve-rim-processors.png) | ![A weather mast with blinking beacons on an alpine ridge](captures/preserve-weather-mast.png) |
-| ![The space elevator ground station and its glowing tether beyond the glacier](captures/preserve-ground-station.png) | |
+| ![A deer herd grazing on a rise in the rewilded pasture beside the road](captures/preserve-deer-herd.png) | |
+
+</details>
+
+## Mare Tranquillitatis
+
+The lunar highway between the colonies. Most of it runs in pressurised glass tubes on pylons, over crater rims, down into crater bowls and across a dune sea. Three stretches cross open vacuum behind forcefield airlocks: outside sound cuts off completely, the music thins to a drone, and with no air there is no downforce, no drag and no slipstream. Gravity is 1.62 m/s², so grip is lower, jumps are long and dust flies in clean arcs. The route passes through two domes: Tranquility Colony, with crowds in the stands, and the Highland Farm, a greenhouse of fruit trees and flowers against the grey outside.
+
+| | |
+|---|---|
+| ![The forcefield membrane at an airlock, the mare beyond it](captures/moon-forcefield.png) | ![Spectators in the stands of Tranquility Colony under the dome](captures/moon-colony.png) |
+| ![The Highland Farm dome gate with fruit trees and flower borders](captures/moon-farm-gate.png) | ![The long low-gravity leap over Copernicus crater](captures/moon-leap.png) |
+
+<details>
+<summary>More of the Moon</summary>
+
+| | |
+|---|---|
+| ![The colony dome gate](captures/moon-colony-gate.png) | ![Crop rows inside the Highland Farm](captures/moon-farm.png) |
+| ![Glass tube across the dune sea](captures/moon-dunes.png) | ![Diving into the crater bowl](captures/moon-plunge.png) |
+| ![The mass driver rail on the horizon](captures/moon-mass-driver.png) | |
+
+</details>
+
+## The Drowned Coast
+
+Four realities in hard contrast, joined by transitions you drive through. It opens on a sea-wall highway 15 m above a grey storm ocean: rain, lightning, swell breaking against the wall and spray thrown over the deck, with tidal turbines and wave-farm buoys out in the surf. The road dives through a shimmering pressure curtain, a standing wall of held water, with a splash and a refraction flash, and the sound muffles to the deep. Glass tubes then cross the seabed: a kelp forest under shafts of light, a bioluminescent glow reef, whales overhead, fish schools, and the drowned old-world city, its towers half-sunk in silt with a few windows still lit. An abyssal trench follows, black apart from glowing jellyfish, the tube lights and a field of hydrothermal vents. A launch shaft of accelerator rings catapults the car up the water column and out through the surface in a blinding white burst, landing on the ring road of Halcyon, a sunlit floating arcology of white terraces, gardens and solar sails on calm turquoise water.
+
+| | |
+|---|---|
+| ![Sea-wall highway in the storm, rain and turbines over the grey ocean](captures/ocean-storm-wall.png) | ![The pressure curtain: a standing wall of water at the gate where the road dives](captures/ocean-curtain-plunge.png) |
+| ![Glass tube through a kelp forest under the rippling surface](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
+| ![Half-sunk towers of the drowned old-world city, a few windows still lit](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
+| ![Breaking the surface: the white burst out of the launch shaft](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
+| ![Caustics rippling over the road and the cars in the shallows](captures/ocean-caustics-car.png) | ![Projector headlights in a dark tube: beams, racing-line chevrons and a tracking bracket on the rival ahead](captures/ocean-headlights.png) |
 
 ## At track level
 
@@ -54,8 +109,9 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 - **A 2062 hypercar.** Four in-wheel motors, fan suction, plasma flow control, a morphing long-tail, light trails and a cockpit view.
 - **Risk-earned boost.** Drifts, near misses, slipstream and airtime fill a three-segment boost bar; a skill chain multiplies your score until you crash.
 - **One more go.** Instant restart, a personal-best ghost, 25 sector deltas, medals calibrated per course, a nemesis rival, a daily seed and unlockable liveries.
-- **Two stages.** The city, and The Preserve: the same sprint through a sealed nature reserve (`--stage=preserve`).
-- **Fully procedural.** City, track, car, building kits, music and sound effects are all generated by scripts — no downloaded assets. The one exception is The Preserve, whose trees, rock, ground and building surfaces are built from [Poly Haven](https://polyhaven.com) CC0 scans, credited in [nature/CREDITS.md](nature/CREDITS.md). The Preserve and Moon music, stage ambience and copilot lines are generated with ElevenLabs (see [tools/audio_assets/README.md](tools/audio_assets/README.md)); no third-party music is used.
+- **Four locations.** Strata City, The Preserve, Mare Tranquillitatis and The Drowned Coast, chosen on the title screen, each with its own physics touches, music, ambience, copilot callouts and records.
+- **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([preserve](captures/pad-preserve.png), [moon](captures/pad-moon.png)).
+- **Fully procedural.** Cities, tracks, cars, building kits and the city music and sound effects are all generated by scripts, with models built by Blender generators. The one set of downloaded assets is in The Preserve, whose trees, rock, ground and building surfaces are built from [Poly Haven](https://polyhaven.com) CC0 scans, credited in [nature/CREDITS.md](nature/CREDITS.md). The Preserve and Moon music, stage ambience and the stage copilot lines are generated with ElevenLabs (see [tools/audio_assets/README.md](tools/audio_assets/README.md)); no third-party music is used.
 
 ## City lighting
 
@@ -96,7 +152,7 @@ Both frames show seed 2062 at simulation frame 182 at fixed 30 FPS. Compare the 
 
 ## On the grid
 
-From the [title screen](captures/title.png), choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. **Career** opens the first of five courses where you still need two stars. The [Garage](captures/garage.png) lets you preview, buy and equip liveries. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
+From the [title screen](captures/title.png), set **Location** to pick where you race, then choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. **Career** opens the first of five courses where you still need two stars. The [Garage](captures/garage.png) lets you preview, buy and equip liveries. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
 
 Along the route, look for the [emergency escort](captures/intercept.png), [drone formation](captures/strata-fleet.png), [storm](captures/storm.png), [freight crane](captures/freight.png), [holographic flock](captures/aviary.png), [arena](captures/arena.png), [airship](captures/aurora.png), [jump express](captures/express.png) and [fireworks](captures/fireworks.png).
 
@@ -166,9 +222,10 @@ Tap the scene to bring back hidden controls. [Photo mode preview](captures/photo
 
 ## Download
 
-Builds for Windows, Linux, macOS and Android are attached to each [release](https://github.com/AieatAssam/cyber-race/releases/latest).
+Builds for Windows, Linux, macOS, Android and iOS are attached to each [release](https://github.com/AieatAssam/cyber-race/releases/latest).
 
 - **macOS:** the app is not notarised, so right-click it and choose Open the first time.
+- **iOS:** an unsigned `.ipa` for sideloading with AltStore, Sideloadly or similar, which sign it with your Apple ID on install. It is not on the App Store.
 - **Android:** a debug-signed APK. This source version includes landscape touch controls. Published builds may predate them.
 
 ## Run from source
@@ -179,7 +236,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 godot --path .
 ```
 
-Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. To regenerate the modelled assets you also need Blender; see [HANDOFF.md](HANDOFF.md).
+Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. `-- --stage=city|preserve|moon|ocean` starts in a given location; without it the game opens where you last raced. To regenerate the modelled assets you also need Blender; see [HANDOFF.md](HANDOFF.md).
 
 ## How it was made
 

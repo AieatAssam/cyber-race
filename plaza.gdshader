@@ -2,6 +2,7 @@ shader_type spatial;
 // Colony floor. farm=0: pale paving with lit seams and lawns. farm=1: dark soil beds, paths and water channels.
 uniform float farm=0.;
 uniform vec3 centre=vec3(0.);
+uniform float radius=250.;
 varying vec3 wp;
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;}
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
@@ -17,7 +18,16 @@ void fragment(){
  float water=smoothstep(16.6,17.2,abs(fract(r/36.)-.5)*36.);
  vec3 col=mix(pave,soil,farm);
  col=mix(col,vec3(.1,.35,.45),water*farm);
+ // Outer ring: pale paving round the wall, so the entrances read as lit concrete, not dark soil.
+ float outer=smoothstep(radius-26.,radius-22.,r);
+ col=mix(col,vec3(.68,.66,.62)*(1.-seam*.2),outer);
+ vec3 e=mix(vec3(.5,.85,1.),vec3(.2,.6,1.),farm)*rings*(1.-lawn*(1.-farm))*1.5*(1.-outer);
+ // The disc edge is a retaining wall: pale concrete with a light line along its top.
+ vec3 wn=(INV_VIEW_MATRIX*vec4(NORMAL,0.)).xyz;
+ float side=1.-smoothstep(.3,.6,abs(wn.y));
+ col=mix(col,vec3(.74,.73,.7),side);
+ e+=vec3(.5,.85,1.)*side*smoothstep(-.12,-.02,wp.y-centre.y+.26)*3.;
  ALBEDO=col;
- ROUGHNESS=mix(.7,.08,water*farm);
- EMISSION=mix(vec3(.5,.85,1.),vec3(.2,.6,1.),farm)*rings*(1.-lawn*(1.-farm))*1.5;
+ ROUGHNESS=mix(.7,.08,water*farm*(1.-outer));
+ EMISSION=e;
 }

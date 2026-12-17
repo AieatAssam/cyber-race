@@ -136,7 +136,7 @@ func telemetry():
 		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],48,245,18,RED)
 	var x := width-48
 	var tier := 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
-	label((["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"] if race.track.stage == "city" else (["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"] if race.track.stage == "moon" else ["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"]))[tier],x,57,20,VOLT,RIGHT,true)
+	label((["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"] if race.track.stage == "city" else (["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"] if race.track.stage == "moon" else (["01   /   STORM WALL","02   /   THE DEEP","03   /   ABYSS + ASCENT"] if race.track.stage == "ocean" else ["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"])))[tier],x,57,20,VOLT,RIGHT,true)
 	label("%.2f KM   /   %04d M ALT" % [(race.track.length_m-race.distance)/1000.,race.player.global_position.y],x,85,16,WHITE,RIGHT)
 	if race.track.stage == "moon":
 		var city = race.get_parent().get_node_or_null("City")
@@ -145,6 +145,14 @@ func telemetry():
 			label("VACUUM   /   0.00 KPA   /   " + zone,x,108,16,RED,RIGHT,true)
 		else:
 			label("PRESSURISED   /   101 KPA   /   " + zone,x,108,16,ICE,RIGHT)
+	elif race.track.stage == "ocean":
+		var city = race.get_parent().get_node_or_null("City")
+		var zone: String = city.zone(race.distance) if city and city.has_method("zone") else ""
+		var depth := maxf(0., -race.player.global_position.y)
+		if race.track.submerged(race.distance) > 0.:
+			label("DEPTH %03d M   /   %.1f BAR   /   " % [depth, 1.+depth*.1] + zone,x,108,16,ICE,RIGHT,true)
+		else:
+			label("SURFACE   /   " + zone,x,108,16,WHITE,RIGHT)
 	if race.skill_timer > 0:
 		var punch := 1.-smoothstep(2.76,3.,race.skill_timer)
 		label(race.skill_name.to_upper(),x,152,roundi(36.-punch*8.),WHITE,RIGHT,true)

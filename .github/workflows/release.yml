@@ -16,6 +16,8 @@ jobs:
   export:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.publish.outputs.tag }}
     env:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable
@@ -60,6 +62,7 @@ jobs:
           name: builds
           path: dist/
       - name: Attach builds to release
+        id: publish
         if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,6 +92,7 @@ jobs:
             fi
           fi
           echo "Publishing release ${tag} for ${GITHUB_SHA}"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           if gh release view "${tag}" >/dev/null 2>&1; then
             gh release upload "${tag}" dist/* --clobber
           else
@@ -99,3 +103,49 @@ jobs:
               --latest
           fi
 
+  # Unsigned IPA for sideloading (AltStore, Sideloadly, TrollStore): those tools sign it on install.
+  ios:
+    needs: export
+    if: needs.export.outputs.tag != ''
+    runs-on: macos-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    env:
+      GODOT_VERSION: 4.8-stable
+      TEMPLATES_DIR: 4.8.stable
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_macos.universal.zip"
+          unzip -q godot.zip
+          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates"
+          unzip -q templates.tpz && mv templates "$HOME/Library/Application Support/Godot/export_templates/${TEMPLATES_DIR}"
+          rm godot.zip templates.tpz
+      - name: Import assets
+        run: Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --import
+      - name: Export Xcode project
+        run: |
+          mkdir -p build/ios
+          Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --export-release iOS
+          test -d build/ios/strata-2062.xcodeproj
+      - name: Build unsigned IPA
+        run: |
+          cd build/ios
+          xcodebuild -project strata-2062.xcodeproj -scheme strata-2062 -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath derived \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+          app=$(find derived/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' | head -n 1)
+          test -d "${app}"
+          mkdir Payload && cp -R "${app}" Payload/
+          zip -qry ../../strata-2062-ios-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios
+          path: strata-2062-ios-unsigned.ipa
+      - name: Attach IPA to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.export.outputs.tag }}" strata-2062-ios-unsigned.ipa --clobber

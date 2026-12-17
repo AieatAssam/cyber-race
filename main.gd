@@ -30,7 +30,7 @@ var auto_quality=true
 var status=Label.new()
 var status_time=0.
 static var seed_value=2062
-const STAGES=["city","preserve","moon"]
+const STAGES=["city","preserve","moon","ocean"]
 static var stage="city"
 var shot_path="/tmp/strata-s%d.png"
 func _ready():
@@ -101,6 +101,10 @@ func _ready():
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--seed="): seed_value=int(arg.get_slice("=",1))
 			if arg.begins_with("--stage=") and arg.get_slice("=",1) in STAGES: stage=arg.get_slice("=",1)
+		# Normal launches reopen the last location chosen in the menu; any run with arguments (demo, verify, captures) stays on the city unless --stage says otherwise.
+		var scripted=not OS.get_cmdline_user_args().is_empty()
+		var saved=ConfigFile.new()
+		if not scripted and saved.load("user://display.cfg")==OK and saved.get_value("game","stage","city") in STAGES: stage=saved.get_value("game","stage","city")
 		Engine.set_meta("strata_seed_initialized",true)
 	track.build(seed_value,stage)
 	var city=load("res://city.gd" if stage=="city" else "res://"+stage+".gd").new()
@@ -353,6 +357,7 @@ func _process(delta):
 			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
 			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
 			if stage=="moon": print("Moon barriers ",race.barriers)
+			if stage=="ocean": print("Ocean barriers ",race.barriers)
 			print("Pads hit %d/%d" % [race._pads_hit.size(),track.PADS.size()])
 			set_process(false)
 			await race.sound.shutdown()

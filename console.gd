@@ -13,7 +13,7 @@ var opt={}
 var choices={}
 var binding=""
 var pages={
-	"Title":["Race","Time Trial","Daily","Career","Garage","Settings","Photo"],
+	"Title":["Race","Location","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
@@ -97,6 +97,7 @@ func rows():
 	return pages.get(page,[])
 func save():
 	config.set_value("touch","layout",pad.custom)
+	config.set_value("game","stage",game.stage)
 	for key in opt: config.set_value("options",key,opt[key])
 	for key in pad.keys: config.set_value("keys",key,pad.keys[key])
 	if not testing and not r._demo: config.save(SAVE)
@@ -137,6 +138,7 @@ func activate(a,d=1):
 				var next=game.STAGES[posmod(game.STAGES.find(game.stage)+d,game.STAGES.size())]
 				await r.sound.shutdown()
 				game.stage=next
+				save()
 				get_tree().reload_current_scene()
 				return
 			"Chassis": r.cycle_body(d)
@@ -426,7 +428,7 @@ func _draw():
 	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
-	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS"}[game.track.stage]
+	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS","ocean":"THE DROWNED COAST"}[game.track.stage]
 	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if game.track.stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
@@ -805,7 +807,7 @@ func test_ui():
 	match frame:
 		30:
 			if forward: game.snapshot("res://captures/title.png")
-		32: click(Vector2(300,636),0)
+		32: click(Vector2(300,716),0)
 		36: click(Vector2(300,335),0)
 		42:
 			assert(page=="Display")

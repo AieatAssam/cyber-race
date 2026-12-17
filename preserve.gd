@@ -5,7 +5,7 @@ extends Node3D
 ## configure_bounce(), mist(), atmosphere() and SHOTS.
 ## Assets come from flora.glb and preserve_kit.glb by object name through mesh().
 ## A missing file or object becomes a primitive of the size listed in FALLBACK.
-const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,5000,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
+const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,5000,5130,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
 const NEAR_TREES=150.
@@ -137,6 +137,7 @@ var _placed={}
 var _look=[]
 var _look_wait=0
 var _fps=[0,0,0]
+var _vo_spots:=[]
 var _vo_biome=-2
 var _lit=-1.
 var _next_launch=0
@@ -150,6 +151,7 @@ var _spots=[]
 var _wild={}
 var _herds=[]
 var _herd_xz=PackedVector2Array()
+var _herd_road=PackedVector2Array()
 
 static func curve(points:Array,s:float)->float:
 	if s<=points[0][0]: return points[0][1]
@@ -213,7 +215,8 @@ func _adopt(m:Mesh):
 			leaf.shader=load("res://flora.gdshader")
 			if src.albedo_texture: leaf.set_shader_parameter("albedo_tex",src.albedo_texture)
 			if src.normal_texture: leaf.set_shader_parameter("normal_tex",src.normal_texture)
-			leaf.set_shader_parameter("tint",src.albedo_color)
+			# The impostor atlas renders darker than the lit crowns it replaces: lift it to match.
+			leaf.set_shader_parameter("tint",src.albedo_color*(Color(1.18,1.18,1.12) if id=="leaf_far" else Color.WHITE))
 			leaf.set_shader_parameter("tall",tall)
 			# Impostor cards carry the trunk: no flutter, and only the crown leans.
 			var card=id=="leaf_far"
@@ -719,8 +722,11 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 						if depth>-.15: continue
 				if tree or kind=="small":
 					var open:=false
-					for hz in _herd_xz:
-						if hz.distance_squared_to(Vector2(px,pz))<1600.: open=true
+					# Clearing round each herd plus a sight-line wedge back to the road.
+					for hi in _herd_xz.size():
+						var q:=Geometry2D.get_closest_point_to_segment(Vector2(px,pz),_herd_road[hi],_herd_xz[hi])
+						var w:=lerpf(30.,40.,_herd_road[hi].distance_to(q)/maxf(_herd_road[hi].distance_to(_herd_xz[hi]),1.))
+						if q.distance_squared_to(Vector2(px,pz))<w*w: open=true
 					if open: continue
 				if tree:
 					if steep>.65: continue
@@ -870,10 +876,10 @@ func _assemble():
 				var full:=_node(id,items,NEAR_TREES-FADE,false)
 				full.lod_bias=64.
 				full.visibility_range_end_margin=FADE
-				if mid: _node(id+"_mid",items,MID_TREES-FADE,false,NEAR_TREES).visibility_range_end_margin=FADE
+				if mid: _node(id+"_mid",_mid_fit(id,items),MID_TREES-FADE,false,NEAR_TREES).visibility_range_end_margin=FADE
 				_shade(_node(id+"_far",items,1600.,false,MID_TREES if mid else NEAR_TREES))
 			elif kind=="mid":
-				if mid: _node(id+"_mid",items,MID_TREES-FADE,false).visibility_range_end_margin=FADE
+				if mid: _node(id+"_mid",_mid_fit(id,items),MID_TREES-FADE,false).visibility_range_end_margin=FADE
 				_shade(_node(id+"_far",items,1600.,false,MID_TREES if mid else 0.))
 			else:
 				_node(id,items,RANGE[kind][0],RANGE[kind][1])
@@ -889,6 +895,16 @@ func _assemble():
 	_placed.clear()
 	print("Preserve wildlife ",_wild)
 	print("Preserve chunks ",_chunks.size()," instances ",instances," corridor rejects ",corridor_rejects)
+
+# flora.glb's _mid crowns are 25-30 % wider than the hero tree: squeeze them to the hero's footprint
+# at placement (keeps the imported LODs), so the hand-over at 120-150 m does not swell the crown.
+func _mid_fit(id:String,items:Array)->Array:
+	var a:=mesh(id).get_aabb().size
+	var b:=mesh(id+"_mid").get_aabb().size
+	var fix:=Basis.from_scale(Vector3(a.x/b.x,1.,a.z/b.z))
+	var out=[]
+	for t in items: out.append(Transform3D(t.basis*fix,t.origin))
+	return out
 
 func _shade(cards:MultiMeshInstance3D):
 	var shade=MultiMeshInstance3D.new()
@@ -1078,11 +1094,12 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		streaks.generate_mipmaps=true
 		streaks.noise=FastNoiseLite.new()
 		streaks.noise.frequency=.02
-		for key in ["falls","falls1","spray"]:
+		for key in ["falls","falls1","falls2","spray"]:
 			mats[key]=ShaderMaterial.new()
 			mats[key].shader=load("res://falls.gdshader")
 			mats[key].set_shader_parameter("streaks",streaks)
 		mats.falls1.set_shader_parameter("layer",1.)
+		mats.falls2.set_shader_parameter("layer",2.)
 		mats.spray.set_shader_parameter("spray",true)
 	var rows=[]
 	var run=0.
@@ -1093,10 +1110,11 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		p+=away*9.*smoothstep(top.y-2.,top.y-30.,p.y)
 		if i: run+=p.distance_to(rows[-1][0])
 		rows.append([p,run])
-	for layer in 2:
+	# Three sheets: the main curtain, a narrower core and an aerated front of strands, each further off the wall.
+	for layer in 3:
 		var st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var half=width*(.5 if layer==0 else .36)
+		var half=width*[.5,.36,.26][layer]
 		for i in 32:
 			for c in 6:
 				for k in [[i,c],[i,c+1],[i+1,c],[i,c+1],[i+1,c+1],[i+1,c]]:
@@ -1109,7 +1127,7 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		st.generate_normals()
 		var sheet=MeshInstance3D.new()
 		sheet.mesh=st.commit()
-		sheet.material_override=mats.falls if layer==0 else mats.falls1
+		sheet.material_override=[mats.falls,mats.falls1,mats.falls2][layer]
 		sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sheet.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(sheet)
@@ -1149,8 +1167,38 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 	puffs.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	puffs.transform=Transform3D(Basis.looking_at(-away),bottom+away*(9.+width*.04)+Vector3(0,2,0))
 	puffs.visibility_aabb=AABB(Vector3(-width,-10,-40),Vector3(width*2.,drop*.7+40.,120))
+	# A thin veil of mist hangs along the whole drop in front of the sheets.
+	var veil=puffs.duplicate()
+	veil.amount=clampi(int(width*.8),10,28)
+	var vm:ParticleProcessMaterial=pm.duplicate()
+	vm.emission_box_extents=Vector3(width*.45,drop*.4,2.)
+	vm.direction=Vector3(0,.2,1)
+	vm.initial_velocity_min=.3
+	vm.initial_velocity_max=1.5
+	vm.gravity=Vector3(0,-.2,0)
+	veil.process_material=vm
+	veil.transform=Transform3D(Basis.looking_at(-away),top.lerp(bottom,.55)+away*(10.+width*.05))
+	veil.visibility_aabb=AABB(Vector3(-width,-drop,-30),Vector3(width*2.,drop*2.,60))
+	add_child(veil)
 	puffs.visibility_range_end=1500.
 	add_child(puffs)
+	# Churning white water: dense small fast puffs boiling up right at the plunge line.
+	var boil=puffs.duplicate()
+	boil.amount=clampi(int(width*2.5),30,110)
+	boil.lifetime=1.8
+	boil.preprocess=2.
+	var bm:ParticleProcessMaterial=pm.duplicate()
+	bm.emission_box_extents=Vector3(width*.48,.5,1.5)
+	bm.spread=55.
+	bm.initial_velocity_min=clampf(drop*.05,2.,6.)
+	bm.initial_velocity_max=clampf(drop*.12,4.,14.)
+	bm.gravity=Vector3(0,-4.,0)
+	bm.scale_min=clampf(width*.12,2.5,7.)
+	bm.scale_max=clampf(width*.25,4.,12.)
+	boil.process_material=bm
+	boil.transform=Transform3D(Basis.looking_at(-away),bottom+away*4.+Vector3(0,.5,0))
+	boil.visibility_range_end=900.
+	add_child(boil)
 	mist(Transform3D(Basis.IDENTITY,bottom+Vector3(0,10,0)),Vector3(width*2.6,50,width*2.6),.03)
 
 func structures():
@@ -1248,12 +1296,12 @@ func structures():
 		var spot:Vector2=herd[0]
 		if herd[2]=="Bison_A": continue
 		var heading=rng.randf()*TAU
-		for i in rng.randi_range(5,12): stand(herd[2] if i%3 else ("Deer_A" if herd[2]=="Deer_B" else "Deer_B"),spot.x+rng.randf_range(-16,16),spot.y+rng.randf_range(-5,12)*herd[1],heading+rng.randf_range(-.9,.9)+(PI if i%5==4 else 0.),rng.randf_range(.9,1.3))
+		for i in rng.randi_range(10,16): stand(herd[2] if i%3 else ("Deer_A" if herd[2]=="Deer_B" else "Deer_B"),spot.x+rng.randf_range(-16,16),spot.y+rng.randf_range(-5,12)*herd[1],heading+rng.randf_range(-.9,.9)+(PI if i%5==4 else 0.),rng.randf_range(1.15,1.45))
 	for herd in _herds:
 		if herd[2]!="Bison_A": continue
 		var graze:Vector2=herd[0]
 		var heading=rng.randf()*TAU
-		for i in herd[3]: stand("Bison_A",graze.x+rng.randf_range(-30,30),graze.y+rng.randf_range(-6,24)*herd[1],heading+rng.randf_range(-.6,.6),rng.randf_range(1.1,1.5))
+		for i in herd[3]: stand("Bison_A",graze.x+rng.randf_range(-30,30),graze.y+rng.randf_range(-6,24)*herd[1],heading+rng.randf_range(-.6,.6),rng.randf_range(1.3,1.7))
 	flocks()
 	# Glacier monitoring arrays: a line beside the road and a field on the ice.
 	for i in 12: stand("GlacierArray",12040+i*78,[30,-34,46,-40,36][i%5],rng.randf_range(-.4,.4),1.25)
@@ -1316,7 +1364,18 @@ func _far_add(id:String,t:Transform3D,group:Vector3)->MeshInstance3D:
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 	add_child(n)
-	_far.append([n,t,group])
+	# Own copies of the lit materials, so _animate_tech can add the haze of the true distance (fog only sees
+	# the pulled-in one). No alpha: the albedo fades and the fog colour comes back as emission.
+	var hazed=[]
+	for i in n.mesh.get_surface_count():
+		var src=n.mesh.surface_get_material(i)
+		if src is BaseMaterial3D and not src.emission_enabled:
+			var m:BaseMaterial3D=src.duplicate()
+			m.emission_enabled=true
+			m.emission=Color.BLACK
+			n.set_surface_override_material(i,m)
+			hazed.append([m,src.albedo_color])
+	_far.append([n,t,group,hazed])
 	return n
 
 # Highest ground in a band beside the course, for ridge pylons and cliff-edge outposts.
@@ -1439,11 +1498,20 @@ func _animate_tech(game):
 		var v:float=(f[2]-eye).length()
 		var k:=minf(1.,PULL/maxf(v,1.))
 		f[0].global_transform=Transform3D(t.basis.scaled(Vector3.ONE*k),eye+(t.origin-eye)*k)
+		# Extra haze for the distance beyond PULL, at a quarter of the scene fog so the pieces stay legible.
+		var haze:float=0.
+		if v>PULL: haze=1.-exp(-game.env.fog_density*(v-PULL)*.25)
+		var fog_c:Color=game.env.fog_light_color*haze
+		for h in f[3]:
+			h[0].albedo_color=h[1]*(1.-haze)
+			h[0].emission=fog_c
 	for tr in _trains:
 		var f=fmod(now*.012+tr[3],1.)
-		tr[0].visible=f>.03 and f<.97
+		# Grow out of and shrink into the deck ends instead of popping.
+		var grow:=smoothstep(0.,.05,f)*smoothstep(1.,.95,f)
+		tr[0].visible=grow>.01
 		var pos:Vector3=tr[1].lerp(tr[2],f)
-		tr[0].global_transform=Transform3D(Basis.looking_at((tr[2]-tr[1]).normalized()).scaled(Vector3.ONE*1.4),pos+Vector3(0,.4,0))
+		tr[0].global_transform=Transform3D(Basis.looking_at((tr[2]-tr[1]).normalized()).scaled(Vector3(1.4,1.4,1.4*grow)),pos+Vector3(0,.4,0))
 	var sky:ShaderMaterial=game.env.sky.sky_material
 	sky.set_shader_parameter("port3d",true)
 	var e:Vector3=_far[0][1].origin-eye
@@ -1457,11 +1525,14 @@ func _animate_tech(game):
 # baffles. Planned before the scatter threads, which keep trees and shrubs off those rises.
 # Each: [Vector2(s, d), side, kind, count] and its world centre in _herd_xz.
 func _plan_herds():
-	for herd in [[4500,4800,1,"Deer_A",0],[5100,5400,-1,"Deer_B",0],[5950,6250,1,"Deer_A",0],[6600,6900,-1,"Deer_B",0],[2250,2450,1,"Deer_A",0],[2600,2800,-1,"Deer_B",0],[5350,5800,1,"Bison_A",12],[6250,6600,-1,"Bison_A",9],[9000,9350,-1,"Bison_A",7]]:
-		var spot=perch(herd[0],herd[1],herd[2],25,80)
+	for herd in [[4500,4800,1,"Deer_A",0],[5100,5400,-1,"Deer_B",0],[5950,6250,1,"Deer_A",0],[6600,6900,-1,"Deer_B",0],[2250,2450,1,"Deer_A",0],[2600,2800,-1,"Deer_B",0],[5350,5800,1,"Bison_A",18],[6250,6600,-1,"Bison_A",14],[9000,9350,-1,"Bison_A",11]]:
+		# Close to the course and up on the rises, so herds read from the chase camera.
+		var spot=perch(herd[0],herd[1],herd[2],24,48)
 		_herds.append([spot,herd[2],herd[3],herd[4]])
 		var c=upright(spot.x+8.,Vector3(spot.y+herd[2]*6.,0,0)).origin
 		_herd_xz.append(Vector2(c.x,c.z))
+		var r=upright(spot.x+8.).origin
+		_herd_road.append(Vector2(r.x,r.z))
 
 func _plan_falls():
 	var gorge=upright(11300)
@@ -1760,6 +1831,12 @@ func atmosphere(game,s:float):
 				var line=[["vo_pr_old_growth","OLD-GROWTH RESERVE"],["vo_pr_wetlands","WETLAND CAUSEWAY  //  MIRROR LAKE AHEAD"],["vo_pr_meadow","REWILDED MEADOWS  //  WILDLIFE ON THE MOVE"],["vo_pr_canyon","RIVER CANYON  //  CROSSWIND RISING"],[],["vo_pr_glacier","GLACIER SECTOR  //  GRIP REDUCED"]][dom]
 				if line.size(): game.race.sound.speak(line[0],line[1],1,30.)
 			_vo_biome=dom
+		# Landmark callouts a few seconds before the eco-bridge and the seed-vault portal.
+		if _vo_spots.is_empty(): _vo_spots=[[ECO-260.,"vo_pr_overpass","WILDLIFE OVERPASS AHEAD"],[TUNNEL[0]-260.,"vo_pr_seed_vault","SEED VAULT PORTAL"]]
+		for v in _vo_spots:
+			if v[0]>-1e8 and s>=v[0] and s<v[0]+200.:
+				game.race.sound.speak(v[1],v[2],1,30.)
+				v[0]=-1e9
 	# Mean fps per biome for --verify runs.
 	if game.verify and game.race and game.race.countdown<=0. and _fps[0]<6:
 		var here=_fps[0]

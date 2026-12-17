@@ -38,6 +38,11 @@ rm -rf /tmp/strata-moon && mkdir -p /tmp/strata-moon
 native --fixed-fps 30 -- --stage=moon --demo --balanced --capture --verify --shots=/tmp/strata-moon
 grep -q '^FINISH' "$log"
 python3 tools/captures.py --moon /tmp/strata-moon --since "$start"
+# OCEAN: storm wall, curtain plunge, the deep, trench, breach and Halcyon.
+rm -rf /tmp/strata-ocean && mkdir -p /tmp/strata-ocean
+native --fixed-fps 30 -- --stage=ocean --demo --balanced --capture --verify --shots=/tmp/strata-ocean
+grep -q '^FINISH' "$log"
+python3 tools/captures.py --ocean /tmp/strata-ocean --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"
 native --fixed-fps 10 -- --demo --balanced --playback-test

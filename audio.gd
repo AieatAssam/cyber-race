@@ -39,7 +39,6 @@ var vac_cabin := 0.0
 var was_vacuum := false
 var moon_beds := {}
 var moon_cues := {}
-var last_rib := 0
 var klaxon_left := 0.0
 var _vac_check := -1.0
 # Preserve only: biome beds on the Ambience bus, weights from preserve.gd BIOME.
@@ -48,6 +47,15 @@ const PRESERVE_BEDS := ["sfx_pr_forest_dawn", "sfx_pr_wetland", "sfx_pr_meadow",
 var pr_cues := {}
 var last_post := 0
 var pr_last_s := 0.0
+# Ocean only: storm beds, underwater muffle on the Music bus, splash and breach cues.
+var ocean := false
+const OCEAN_BEDS := ["sfx_pr_alpine_wind", "sfx_pr_waterfall", "sfx_pr_river", "sfx_mn_tunnel_hum", "sfx_pr_meadow"]
+var oc_cues := {}
+var oc_last_s := 0.0
+var oc_crash := 2.0
+# Thunder (ElevenLabs recordings): [time left, player] queued per lightning strike.
+var oc_thunder := []
+var music_lp: AudioEffectLowPassFilter
 
 func _ready():
 	race = get_parent()
@@ -107,11 +115,19 @@ func _ready():
 		clips[id]=pcm
 	moon = track.stage == "moon"
 	preserve = track.stage == "preserve"
-	if moon or preserve: _moon_buses()
+	ocean = track.stage == "ocean"
+	_moon_buses()
+	# Underwater muffle: one low-pass on the Music bus, enabled only on the ocean.
+	if AudioServer.get_bus_effect_count(music_bus) == 0:
+		AudioServer.add_bus_effect(music_bus, AudioEffectLowPassFilter.new())
+	music_lp = AudioServer.get_bus_effect(music_bus, 0)
+	music_lp.cutoff_hz = 19000.
+	AudioServer.set_bus_effect_enabled(music_bus, 0, ocean)
 	for id in ["pad", "pulse", "lead", "dawn", "drive", "air", "road", "scrub", "plasma"]:
 		var player := AudioStreamPlayer.new()
 		player.bus = "Music" if id in ["pad","pulse","lead","dawn"] else "Engine"
-		player.stream = _read((track.stage + "_" + id) if (moon or preserve) and id in ["pad","pulse","lead","dawn"] else id, true)
+		var stem: String = {"moon": "moon", "preserve": "preserve", "ocean": ("preserve" if id == "dawn" else "moon")}.get(track.stage, "")
+		player.stream = _read((stem + "_" + id) if stem != "" and id in ["pad","pulse","lead","dawn"] else id, true)
 		player.volume_db = -65
 		add_child(player)
 		loops[id] = player
@@ -122,13 +138,14 @@ func _ready():
 	fx.stream.buffer_length=.065
 	add_child(fx)
 	_fx=fx
-	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach"]:
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_curtain", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city"]:
 		var vo_path := "res://tools/audio_assets/%s.wav" % id
 		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
 			voice_clips[id] = _read(id, false)
 	voice_player = AudioStreamPlayer.new()
-	voice_player.bus = "Voice" if moon else "SFX"
-	voice_player.volume_db = -1.5
+	# The copilot is a cockpit radio: its own unfiltered bus, well above the engine.
+	voice_player.bus = "Voice"
+	voice_player.volume_db = 5.
 	add_child(voice_player)
 	if preserve:
 		for id in PRESERVE_BEDS:
@@ -153,6 +170,30 @@ func _ready():
 		rumble.volume_db = -9.
 		add_child(rumble)
 		pr_cues["launch_rumble"] = rumble
+	if ocean:
+		for id in OCEAN_BEDS:
+			var bed := AudioStreamPlayer.new()
+			bed.bus = "Ambience"
+			bed.stream = _read(id, true)
+			bed.volume_db = -80
+			add_child(bed)
+			loops[id] = bed
+		# Wave crashes, the curtain splash and the breach whoosh, from the existing SFX.
+		for pair in [["crash", "sfx_mn_landing"], ["splash", "sfx_pr_underpass"], ["seal", "sfx_mn_airlock_in"], ["breach", "sfx_mn_mass_driver"], ["tick", "sfx_mn_tube_pass"]]:
+			var cue_player := AudioStreamPlayer.new()
+			cue_player.bus = "SFX"
+			cue_player.stream = _read(pair[1], false)
+			cue_player.max_polyphony = 3
+			add_child(cue_player)
+			oc_cues[pair[0]] = cue_player
+		# Thunder on the Music bus so the underwater low-pass muffles it with the score.
+		for id in ["sfx_oc_thunder_crack", "sfx_oc_thunder_mid", "sfx_oc_thunder_roll"]:
+			var th := AudioStreamPlayer.new()
+			th.bus = "Music"
+			th.stream = _read(id, false)
+			th.max_polyphony = 2
+			add_child(th)
+			oc_cues[id] = th
 	if moon:
 		# Beds loop from the start inside `loops`; one-shot cues are separate players.
 		for id in ["sfx_mn_tunnel_hum", "sfx_mn_regolith", "sfx_mn_vacuum_cabin", "sfx_mn_structure_road", "sfx_pr_meadow"]:
@@ -218,12 +259,12 @@ func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.
 	if stopping or race == null or race._demo or race.calibrating or race.paused: return
 	if not race.controls.options.get("Copilot", 1): return
 	# Stage-specific recordings of the shared callouts.
-	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_"}.get(race.track.stage, "")
+	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_", "ocean": "vo_oc_"}.get(race.track.stage, "")
 	if pre != "" and id in ["vo_online", "vo_jump"] and voice_clips.has(pre + id.substr(3)):
 		id = pre + id.substr(3)
 	elif moon and id == "vo_hull_warn" and voice_clips.has("vo_mn_breach"):
 		id = "vo_mn_breach"
-	if moon and not voice_clips.has(id):
+	if (moon or ocean) and not voice_clips.has(id):
 		# No recorded moon line: subtitle only, never a placeholder voice.
 		if _vo_cooldowns.get(id, 0.0) > 0.0: return
 		_vo_cooldowns[id] = cooldown
@@ -258,8 +299,8 @@ func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.
 
 func cue(id: String, level: int = 1):
 	if not clips.has(id) or race.paused: return
-	# Nothing outside reaches the cabin in vacuum; cockpit tones still play.
-	if moon and vac_out > .5 and id in ["pass", "surge", "skill"]: return
+	# Vacuum is silent: no boost, pad, impact or score tones. Only the copilot radio and the chassis rumble remain.
+	if moon and vac_out > .5: return
 	if id in ["go","tick","finish","tier"]:
 		duck_time = maxf(duck_time, 1.1 if id=="finish" else .35)
 	var pitch=pow(2., (level-1)*(.25 if id=="tier" else .125))
@@ -358,6 +399,7 @@ func _process(delta):
 	_mix("dawn",music*(.95 if race.finished else 0.),1.,fade)
 	if moon: _moon_mix(delta, s, v, music, racing)
 	if preserve: _preserve_mix(delta, s, v, racing)
+	if ocean: _ocean_mix(delta, s, v, racing)
 	last_distance = s
 	if race.paused: drive = 0.
 	_mix("drive",drive*(.33+.35*v),.49+v*1.83,k)
@@ -372,7 +414,11 @@ func _process(delta):
 	for start in track.RINGS:
 		if s >= start and s <= start+254: inside = true
 	if moon: inside = inside or vac_out > .5
-	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,(120. if moon and vac_out > .5 else 3100.) if inside else 19000.,k)
+	var deep: bool = ocean and track.submerged(s) > 0.
+	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,(120. if moon and vac_out > .5 else 3100.) if inside else (1400. if deep else 19000.),k)
+	# Engine and road drop under a copilot line, as the music does.
+	if voice_player and voice_player.playing:
+		for id in ["drive", "air", "road", "scrub", "plasma"]: loops[id].volume_linear *= .4
 	var reflected: bool = (urban and s >= 3000 and s <= 4000) or (s >= track.WALL_START and s < track.WALL_END)
 	var wet := .46 if inside else (.36 if reflected else .21*space_time)
 	chamber.wet = lerpf(chamber.wet,wet,k)
@@ -412,6 +458,63 @@ func _preserve_mix(delta: float, s: float, v: float, racing: bool):
 			if pr_last_s < hear and s >= hear: _play(pr_cues["launch_rumble"])
 	pr_last_s = s
 
+# Storm beds on the wall; under the curtain everything outside muffles to a deep hum;
+# the breach throws it all open again with a whoosh and the music swelling back.
+func _ocean_mix(delta: float, s: float, v: float, racing: bool):
+	var track = race.track
+	var under: float = track.submerged(s)
+	var storm := 1. - smoothstep(track.OCEAN_CURTAIN - 60., track.OCEAN_CURTAIN, s)
+	var city := smoothstep(track.GAP_START, track.GAP_END + 200., s)
+	var calm := (1. if not race.paused else .5)
+	var k := 1. - exp(-delta / .35)
+	_mix("sfx_pr_alpine_wind", storm * 1.2 * calm, .8 + .3 * v, k)
+	_mix("sfx_pr_waterfall", storm * 1.1 * calm, .75, k)
+	_mix("sfx_pr_river", (storm * .7 + city * .35) * calm, .6 if storm > .5 else 1., k)
+	_mix("sfx_mn_tunnel_hum", under * .9 * calm, .55 - .12 * smoothstep(8250., 8800., s) * (1. - smoothstep(9550., 10200., s)), k)
+	_mix("sfx_pr_meadow", city * .6 * calm, 1., k)
+	music_lp.cutoff_hz = lerpf(music_lp.cutoff_hz, 650. if under > 0. else 19000., 1. - exp(-delta / (.12 if under > 0. else .6)))
+	if racing and not race.paused:
+		oc_crash -= delta
+		if storm > .5 and oc_crash <= 0.:
+			oc_crash = randf_range(2.2, 4.5)
+			var c: AudioStreamPlayer = oc_cues["crash"]
+			c.pitch_scale = randf_range(.42, .58)
+			c.volume_db = randf_range(-6., -1.)
+			_play(c)
+		var cur: float = track.OCEAN_CURTAIN
+		if oc_last_s < cur and s >= cur:
+			oc_cues["splash"].pitch_scale = .7
+			oc_cues["splash"].volume_db = 2.
+			_play(oc_cues["splash"])
+			oc_cues["seal"].pitch_scale = .55
+			_play(oc_cues["seal"])
+		var breach: float = track.SUBMERGED[0][1]
+		if oc_last_s < breach - 20. and s >= breach - 20.:
+			oc_cues["breach"].pitch_scale = 1.15
+			oc_cues["breach"].volume_db = 0.
+			_play(oc_cues["breach"])
+			lift_time = 4.
+	for t in oc_thunder.duplicate():
+		t[0] -= delta
+		if t[0] <= 0.:
+			oc_thunder.erase(t)
+			var gone := clampf(-race.player.global_position.y / 40., 0., 1.) if under > 0. else 0.
+			if gone < .95:
+				var p: AudioStreamPlayer = t[1]
+				p.volume_db = t[2] + (-12. - 20. * gone if under > 0. else 0.)
+				p.pitch_scale = t[3]
+				_play(p)
+	oc_last_s = s
+
+# A lightning strike (ocean.gd, rising edge of the flash). Near strikes crack almost at once,
+# far ones roll in seconds later; pitch and level vary per strike.
+func thunder():
+	if not ocean or race.paused: return
+	var d := randf()
+	var id := "sfx_oc_thunder_crack" if d < .35 else ("sfx_oc_thunder_mid" if d < .7 else "sfx_oc_thunder_roll")
+	var delay := lerpf(.04, 3.6, d * d) + randf() * .3
+	oc_thunder.append([delay, oc_cues[id], lerpf(12., 4., d) + randf_range(-2., 1.), randf_range(.85, 1.08)])
+
 # Vacuum rule: outside sound off in 0.35 s, music to moon_dawn in 1.2 s, cabin and
 # structure-borne sound up to -6 dB in 0.5 s; the reverse on re-pressurising.
 func _moon_mix(delta: float, s: float, v: float, music: float, racing: bool):
@@ -450,7 +553,7 @@ func _moon_mix(delta: float, s: float, v: float, music: float, racing: bool):
 	for id in ["drive", "road"]:
 		var p: AudioStreamPlayer = loops[id]
 		p.volume_linear *= lerpf(1., .4, vac_out)
-	_fx.volume_db = linear_to_db(lerpf(1., .45, vac_out))
+	_fx.volume_db = linear_to_db(maxf(1. - vac_out, .0001))
 	for id in ["pad", "pulse", "lead"]:
 		var p: AudioStreamPlayer = loops[id]
 		p.volume_linear *= 1. - vac_music
@@ -480,13 +583,6 @@ func _moon_mix(delta: float, s: float, v: float, music: float, racing: bool):
 	road_bed.volume_linear = .5 * vac_cabin * clampf(v * 1.5, 0., 1.)
 	road_bed.pitch_scale = .7 + .6 * v
 	if racing and not race.paused:
-		var rib := floori(s / 48.)
-		if rib != last_rib and race.speed > 60. and track.vacuum(s) <= 0.:
-			var pass_player: AudioStreamPlayer = moon_cues["sfx_mn_tube_pass"]
-			pass_player.pitch_scale = randf_range(.9, 1.15)
-			pass_player.volume_db = -10. + 6. * (v - .5)
-			_play(pass_player)
-		last_rib = rib
 		if last_distance < 7000. and s >= 7000.:
 			var md: AudioStreamPlayer = moon_cues["sfx_mn_mass_driver"]
 			md.bus = "Cabin" if vacuum else "SFX"
