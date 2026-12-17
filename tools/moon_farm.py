@@ -300,7 +300,7 @@ def hab_tower(floors, w, d, setback, accent='7fd8ff'):
             n = max(2, int(length / 2.2)); seg = length / n
             for i in range(n):
                 c = -length / 2 + seg * (i + .5); lit = R.random() < .7
-                col = R.choice(WARM) if lit else hexc('283240')
+                col = (R.choice(WARM) if R.random() < .8 else hexc(R.choice(('bfe6ff', 'e8f4ff')))) if lit else hexc(R.choice(('283240', '1d2633', '3a4656')))
                 if ax == 'x':
                     box(m, (c, y + 1.9, off), (seg - .25, 2.6, .12), col, 4 if lit else 2)
                 else:
@@ -326,6 +326,17 @@ def hab_tower(floors, w, d, setback, accent='7fd8ff'):
     # Vertical sign fin on the front and accent bands on every fourth slab
     box(m, (w / 2 + 1.4, min(y, 30) / 2 + 3, d / 2 - 1), (.4, min(y, 30) * .6, 1.6), ac, 3)
     for f in range(0, floors, 4): box(m, (0, f * 3.4 + .42, d / 2 + 1.22), (w * .6, .12, .05), ac, 3)
+    # Corner fins running the full height, rooftop plant room, antennas with beacons and a lit name board.
+    H = floors * fh
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            box(m, (sx * (w / 2 + .9), H / 2, sz * (d / 2 + .9)), (.35, H, .35), hexc('f2f1ee'))
+    box(m, (-W * .2, y + 2.2, -D * .2), (W * .35, 2.6, D * .3), hexc('d8d9db'))
+    for k in range(3):
+        ax_, az_ = R.uniform(-W / 3, W / 3), R.uniform(-D / 3, D / 3); hh = R.uniform(4, 9)
+        cyl(m, (ax_, y + .6, az_), (ax_, y + hh, az_), .09, .05, STEEL, 2, 5)
+        ball(m, (ax_, y + hh, az_), .3, hexc('ff5040'), 3, 6, 3)
+    box(m, (0, y + 3.0, d * .5 * .9 + .6), (W * .7, 1.6, .2), ac, 3)
     return m
 
 def grandstand():

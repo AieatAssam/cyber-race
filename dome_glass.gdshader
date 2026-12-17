@@ -40,18 +40,20 @@ void fragment(){
   METALLIC=0.;
   ROUGHNESS=.6;
  } else {
- METALLIC=r*.6;
- ROUGHNESS=mix(.05,.35,r);
- // Lit structural ribs, brightest at the footing; panels carry a faint cool glow so the shell reads
- // as glass against the stars without hiding them.
- vec2 pc=abs(fract(vec2(lon+lat*.5,lon-lat*.5))-.5);
- float panel=smoothstep(.5,.1,max(pc.x,pc.y));
- EMISSION=vec3(.4,.8,1.)*r*(.7+1.6*smoothstep(.12,0.,n.y))+vec3(.08,.14,.24)*panel*(1.-r)*(.6+.4*n.y);
- ALPHA=max(ALPHA,.07*(1.-r));
- // Glass over a lit city: the towers' warm light washes the lower shell, and a cool sheen
- // rides the curve at grazing angles. Thin enough that stars and Earth still show.
- float low=smoothstep(.75,0.,n.y);
- EMISSION+=vec3(1.,.62,.32)*low*.4*(1.-r)+vec3(.45,.6,.8)*fres*.6;
- ALPHA=max(ALPHA,.05+low*.08+fres*.25);
+ // Colony: nearly clear glass with thin bright ribs, so you look through it to the stars,
+ // and a warm sky-glow where the lit city reflects off the lower shell.
+ float thin=1.-smoothstep(.0,.007,min(g.x,g.y));
+ float low=smoothstep(.6,0.,n.y);
+ vec3 vd=normalize(wp-CAMERA_POSITION_WORLD);
+ // City lights mirrored in the glass near the base: broken warm streaks that shift with view.
+ float streak=smoothstep(.55,1.,sin(lon*9.+vd.x*6.)*sin(lat*3.1+vd.z*5.))*low;
+ ALBEDO=mix(vec3(.05),rib,thin);
+ METALLIC=0.;
+ ROUGHNESS=.05;
+ SPECULAR=.9;
+ EMISSION=vec3(.75,.92,1.)*thin*(1.2+2.*low)
+  +vec3(1.,.66,.38)*(low*low*.55+streak*.5)*(1.-thin)
+  +vec3(.5,.65,.85)*fres*.25;
+ ALPHA=clamp(.015+thin*.85+low*low*.22+streak*.15+fres*.12,0.,1.);
  }
 }

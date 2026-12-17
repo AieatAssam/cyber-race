@@ -1052,12 +1052,19 @@ def pine(name, H, r0, t0, reach, seed, lean=0.0, mid=False):
             g = float(sstep(0, 1.2, pos.z)); return (.6 + .4 * g, .66 + .34 * g, .55 + .45 * g)
         M.tube(pts, [max(r0 * (1 - t) ** .85, .025) for t in ts], 'bark_pine', 6 if mid else 10, urep=2, vscale=1.6, col=tcol, radf=lambda i, a: fl(pts[i].z, a))
         nw = 16 if mid else 30
+        # Whorls bunch into ~10 tiers with open gaps between them showing the trunk; each tier has its own reach and
+        # a thin side, so the silhouette is ragged rather than a clean cone. Same rnd stream for hero and mid.
+        trnd = random.Random(seed * 7 + 1); nt = 10
+        tier_len = [trnd.uniform(.68, 1.3) for _ in range(nt)]; tier_gap = [trnd.random() * tau for _ in range(nt)]
         for k in range(nw):
             minor = not mid and k % 2 == 1; nb = 4 if mid or minor else 6                                     # full whorls alternate with lighter internodal ones
-            u = (k / (nw - 1)) ** .92; t = t0 + (.985 - t0) * u + rnd.uniform(-.004, .004); p0 = base + ax * (TL * t); rt = r0 * (1 - t) ** .85
+            ti = min(int(k * nt / nw), nt - 1); fk = (k * nt / nw) - ti
+            u = min(((ti + fk * .45) / (nt - .55)), 1.) ** .92; t = t0 + (.985 - t0) * u + rnd.uniform(-.004, .004); p0 = base + ax * (TL * t); rt = r0 * (1 - t) ** .85
             for j in range(nb):
                 phi = k * 2.39996 + tau * j / nb + rnd.uniform(-.3, .3); hd = Vector((cos(phi), sin(phi), 0)); side = Z.cross(hd)
-                L = (reach * 1.3 * (1 - u) ** .8 + .6) * (.7 + .3 * float(sstep(0, .12, u))) * rnd.uniform(.78, 1.12) * (.6 if minor else 1)
+                thin = cos(phi - tier_gap[ti]) > .55
+                if thin and u < .85 and rnd.random() < .6: continue
+                L = (reach * 1.3 * (1 - u) ** .8 + .6) * (.7 + .3 * float(sstep(0, .12, u))) * rnd.uniform(.78, 1.12) * (.6 if minor else 1) * tier_len[ti] * (.65 if thin else 1)
                 s0 = .55 - .75 * u + rnd.uniform(-.15, .15); s1 = rnd.uniform(.35, .65)
                 if not mid and u < .15 and rnd.random() < .25: continue                                    # storm gaps low in the crown
                 cv = lambda q: p0 + hd * (rt * .5 + L * q) + Z * (L * (-s0 * q + (s0 + s1) * q ** 3 / 3))

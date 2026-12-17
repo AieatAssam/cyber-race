@@ -5,7 +5,7 @@ extends Node3D
 ## configure_bounce(), mist(), atmosphere() and SHOTS.
 ## Assets come from flora.glb and preserve_kit.glb by object name through mesh().
 ## A missing file or object becomes a primitive of the size listed in FALLBACK.
-const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,5000,5130,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
+const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
 const NEAR_TREES=150.
@@ -137,6 +137,7 @@ var _placed={}
 var _look=[]
 var _look_wait=0
 var _fps=[0,0,0]
+var _ft=[0.,0.]
 var _vo_spots:=[]
 var _vo_biome=-2
 var _lit=-1.
@@ -1085,6 +1086,63 @@ func tunnel():
 
 # Falling water draped just clear of the rock between two points: two sheets,
 # the outer one narrower and faster, and spray thrown up from the foot.
+# Relief on the gorge's far wall: rock ledges at strata levels, some jutting as overhangs, with
+# shrubs on the wider shelves. Found by walking each lateral line down the face.
+func gorge_ledges():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=4411
+	var slabs=[]
+	var shrubs=[]
+	var tints=[]
+	for di in 60:
+		var d:=-260.+di*8.7+rng.randf_range(-2.,2.)
+		if absf(d)<46. or absf(d+112.)<20. or absf(d-92.)<16.: continue
+		var prev:=-1e9
+		for k in 90:
+			var t:=upright(11360.+k,Vector3(d,0,0))
+			var h:=height(t.origin.x,t.origin.z)
+			for li in 6:
+				var lv:float=[360.,380.,398.,418.,436.,455.][li]+sin(d*.021+li*1.7)*7.+sin(d*.07+li)*2.5
+				if prev<lv and h>=lv and rng.randf()<.85:
+					var wide:=rng.randf_range(10.,22.)
+					var out:=rng.randf_range(1.,3.2)
+					var b:=t.basis.rotated(Vector3.UP,rng.randf_range(-.2,.2)).rotated(t.basis.z,rng.randf_range(-.12,.12))
+					var o:=t.origin+Vector3(0,lv-t.origin.y,0)+t.basis.z*out*.4
+					slabs.append(Transform3D(b.scaled(Vector3(wide,rng.randf_range(1.,2.6),out*2.)),o))
+					tints.append(Color(.24,.23,.21).darkened(rng.randf()*.3))
+					if out>2. and lv<440.:
+						for q in rng.randi_range(1,3):
+							shrubs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.,.7,1.)*rng.randf_range(1.6,3.2)),o+b.x*rng.randf_range(-wide*.4,wide*.4)+Vector3(0,2.2,0)))
+			prev=h
+	var sm=BoxMesh.new()
+	var rock=StandardMaterial3D.new()
+	rock.albedo_color=Color(.34,.33,.31)
+	rock.roughness=.9
+	sm.material=rock
+	_ledge_multi(sm,slabs,[])
+	var bm=SphereMesh.new()
+	bm.radial_segments=8
+	bm.rings=4
+	var leaf=StandardMaterial3D.new()
+	leaf.albedo_color=Color(.2,.34,.14)
+	leaf.roughness=.9
+	bm.material=leaf
+	_ledge_multi(bm,shrubs,[])
+
+func _ledge_multi(m:Mesh,items:Array,colors:Array):
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_colors=not colors.is_empty()
+	mm.mesh=m
+	mm.instance_count=items.size()
+	for i in items.size():
+		mm.set_instance_transform(i,items[i])
+		if mm.use_colors: mm.set_instance_color(i,colors[i])
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	node.visibility_range_end=2500.
+	add_child(node)
+
 func falls(top:Vector3,bottom:Vector3,width:float):
 	var side=(bottom-top).cross(Vector3.UP).normalized()
 	var away=((bottom-top)*Vector3(1,0,1)).normalized()
@@ -1131,6 +1189,29 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sheet.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(sheet)
+	# Wet dark rock behind the water: a glossy band draped on the cliff face itself.
+	if not mats.has("wet_rock"):
+		mats.wet_rock=StandardMaterial3D.new()
+		mats.wet_rock.albedo_color=Color(.12,.1,.08)
+		mats.wet_rock.roughness=.55
+		mats.wet_rock.metallic_specular=.45
+		mats.wet_rock.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var wst=SurfaceTool.new()
+	wst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var wr=[]
+	for i in 33:
+		var p=top.lerp(bottom,i/32.)
+		p.y=clampf(height(p.x,p.z)+.4,bottom.y,top.y)
+		wr.append(p)
+	for i in 32:
+		for k in [[i,-1],[i,1],[i+1,-1],[i,1],[i+1,1],[i+1,-1]]:
+			wst.add_vertex(wr[k[0]]+side*k[1]*width*.46)
+	wst.generate_normals()
+	var wet=MeshInstance3D.new()
+	wet.mesh=wst.commit()
+	wet.material_override=mats.wet_rock
+	wet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(wet)
 	# Spray boils up where the water lands, drifts out and thins. Fog for close passes.
 	var drop=top.y-bottom.y
 	var puffs=GPUParticles3D.new()
@@ -1338,6 +1419,7 @@ func structures():
 				var t=Transform3D(gorge.basis,Vector3(at.x,want-tall*.5,at.z))
 				place("Cliff_B",(t.rotated_local(Vector3.UP,face[4]+rng.randf_range(-.07,.07))*Transform3D(Basis(Vector3.RIGHT,-.12),Vector3(0,0,rng.randf_range(-1.5,1.5)))).scaled_local(Vector3.ONE*sc))
 	for f in _spots: falls(f[0],f[1],f[2])
+	gorge_ledges()
 	tech()
 	# Layered mist: a dense ground layer in the hollows and a thin one at mid-trunk.
 	for s in range(200,2800,330):
@@ -1525,9 +1607,19 @@ func _animate_tech(game):
 # baffles. Planned before the scatter threads, which keep trees and shrubs off those rises.
 # Each: [Vector2(s, d), side, kind, count] and its world centre in _herd_xz.
 func _plan_herds():
-	for herd in [[4500,4800,1,"Deer_A",0],[5100,5400,-1,"Deer_B",0],[5950,6250,1,"Deer_A",0],[6600,6900,-1,"Deer_B",0],[2250,2450,1,"Deer_A",0],[2600,2800,-1,"Deer_B",0],[5350,5800,1,"Bison_A",18],[6250,6600,-1,"Bison_A",14],[9000,9350,-1,"Bison_A",11]]:
+	for herd in [[4500,4800,1,"Deer_A",0],[5100,5400,-1,"Deer_B",0],[5950,6250,1,"Deer_A",0],[6600,6900,-1,"Deer_B",0],[2250,2450,1,"Deer_A",0],[2600,2800,-1,"Deer_B",0],[5350,5800,1,"Bison_A",18],[6250,6600,-1,"Bison_A",14],[9000,9350,-1,"Bison_A",11],[4300,6900,1,"Deer_A",-1]]:
 		# Close to the course and up on the rises, so herds read from the chase camera.
+		# Count -1: a roadside herd on open ground at road level, close enough to read at speed.
 		var spot=perch(herd[0],herd[1],herd[2],24,48)
+		if herd[4]<0:
+			# Where the ground beside the road sits at deck level, so the barrier does not hide them.
+			var best:=1e9
+			for at in range(herd[0],herd[1],10):
+				var o:=upright(at,Vector3(herd[2]*22.,0,0)).origin
+				var dv:=absf(height(o.x,o.z)-track.frame(at).origin.y+.5)
+				if dv<best:
+					best=dv
+					spot=Vector2(at,herd[2]*22.)
 		_herds.append([spot,herd[2],herd[3],herd[4]])
 		var c=upright(spot.x+8.,Vector3(spot.y+herd[2]*6.,0,0)).origin
 		_herd_xz.append(Vector2(c.x,c.z))
@@ -1849,8 +1941,13 @@ func atmosphere(game,s:float):
 		if game.race.finished: here=6
 		if _fps[2]==0: _fps[2]=Time.get_ticks_usec()
 		if here!=_fps[0]:
-			if _fps[1]>30: print("Preserve biome ",["forest","wetland","meadow","canyon","alpine","glacier"][_fps[0]]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1))
+			if _fps[1]>30: print("Preserve biome ",["forest","wetland","meadow","canyon","alpine","glacier"][_fps[0]]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1),"  cpu_ms ",snappedf(_ft[0]/_fps[1],.01)," gpu_ms ",snappedf(_ft[1]/_fps[1],.01))
 			_fps=[here,0,Time.get_ticks_usec()]
+			_ft=[0.,0.]
+		var _rid=get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(_rid,true)
+		_ft[0]+=RenderingServer.viewport_get_measured_render_time_cpu(_rid)+RenderingServer.get_frame_setup_time_cpu()
+		_ft[1]+=RenderingServer.viewport_get_measured_render_time_gpu(_rid)
 		_fps[1]+=1
 
 # --look=s[:right:up[:ahead[:aim right[:aim up]]]],... parks the camera on the course and saves a frame each.

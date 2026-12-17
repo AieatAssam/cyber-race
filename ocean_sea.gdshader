@@ -27,14 +27,15 @@ void vertex(){
  vec3 w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  vec3 tan=vec3(1.,0.,0.),bin=vec3(0.,0.,1.);
  float a=mix(.25,1.,storm); float t=TIME;
- vec3 o=wave(w.xz,vec2(1.,.35),118.,8.5*storm+.15,t,tan,bin);
+ vec3 o=wave(w.xz,vec2(1.,.35),118.,10.*storm+.15,t,tan,bin);
  o+=wave(w.xz,vec2(.8,-.5),61.,4.*storm+.1,t,tan,bin);
  o+=wave(w.xz,vec2(.3,1.),33.,.9*a,t,tan,bin);
  o+=wave(w.xz,vec2(-.6,.8),17.,.35*a,t,tan,bin);
  float fade=1.-smoothstep(300.,780.,length(w.xz-(INV_VIEW_MATRIX[3].xz)));
  o*=fade;
- // Cap crests 9 m above the world surface so a surge never reaches the deck (13 m+).
- float wy=MODEL_MATRIX[3].y+o.y; if(wy>9.) o.y-=(wy-9.)*.65;
+ // Cap crests 11 m above the world surface so a surge never reaches the deck (13 m+),
+ // but the big swells still roll up into view just past the deck edge.
+ float wy=MODEL_MATRIX[3].y+o.y; if(wy>11.) o.y-=(wy-11.)*.7;
  VERTEX+=o;
  crest=clamp(o.y/(9.*storm+.5),0.,1.)*fade;
  NORMAL=normalize(cross(bin,tan));
@@ -52,7 +53,8 @@ void fragment(){
  float n2=vn(p*.06+vec2(t*.05,0.));
  if(FRONT_FACING){
   vec3 b=mix(mix(calm_deep,deep,storm),mix(calm_shallow,shallow,storm),crest*.8+.2*n);
-  float foam=storm*smoothstep(.35,.75,crest+.3*n-.1)+storm*.5*smoothstep(.62,.85,n2*.6+n*.35);
+  // White caps on every crest, torn streaks down the backs of the swells.
+  float foam=storm*smoothstep(.5,.62,crest+.3*n-.1)+storm*.4*smoothstep(.7,.8,n2*.6+n*.35);
   foam+=(1.-storm)*.05*smoothstep(.9,1.3,n);
   float calm=1.-smoothstep(.15,.4,storm);
   float cz=pow(vn(p*.7+t*.4)*vn(p*1.3-t*.5),1.2);
@@ -62,7 +64,9 @@ void fragment(){
   ALBEDO=mix(b,vec3(.86,.9,.92),clamp(foam,0.,1.));
   ROUGHNESS=mix(.03,.5,foam)+.08*storm;
   METALLIC=0.;
-  SPECULAR=.6;
+  // Storm: less grazing sky glare so the swells read dark and heavy, not pale.
+  SPECULAR=mix(.6,.22,storm);
+  ALBEDO*=mix(1.,.55,storm*(1.-crest)*(1.-clamp(foam,0.,1.)));
   vec3 nn=vec3((n-.9)*.5,1.,(vn(p*.3-t*.3)-.5)*.5);
   NORMAL=normalize(mix(NORMAL,(VIEW_MATRIX*vec4(normalize(nn),0.)).xyz,.35));
   BACKLIGHT=vec3(.0,.08,.07)*crest;

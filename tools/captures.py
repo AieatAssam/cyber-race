@@ -33,7 +33,7 @@ preserve_shots = {
     "launch": 5900, "orbital-ring": 8600, "elevator": 12300,
     "forest-arcology": 800, "spaceport": 3800, "liftoff": 4600,
     "rim-processors": 8400, "weather-mast": 9200, "ground-station": 12850,
-    "deer-herd": 5130,
+    "deer-herd": 4690,
 }
 
 # MOON: --stage=moon --capture --shots=DIR saves DIR/s<metres>.png.

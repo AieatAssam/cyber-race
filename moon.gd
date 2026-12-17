@@ -47,6 +47,7 @@ var _chunks=[]
 var _results=[]
 var _placed={}
 var _fps=["",0,0]
+var _ft=[0.,0.]
 var _dust=[]
 var _domes=[]
 var _fields=[]
@@ -760,8 +761,13 @@ func atmosphere(game,s:float):
 		var here=zone(s) if not game.race.finished else "finish"
 		if _fps[0]=="": _fps=[here,0,Time.get_ticks_usec()]
 		if here!=_fps[0]:
-			if _fps[1]>30: print("Moon zone ",_fps[0]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1))
+			if _fps[1]>30: print("Moon zone ",_fps[0]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1),"  cpu_ms ",snappedf(_ft[0]/_fps[1],.01)," gpu_ms ",snappedf(_ft[1]/_fps[1],.01))
 			_fps=[here,0,Time.get_ticks_usec()]
+			_ft=[0.,0.]
+		var _rid=get_viewport().get_viewport_rid()
+		RenderingServer.viewport_set_measure_render_time(_rid,true)
+		_ft[0]+=RenderingServer.viewport_get_measured_render_time_cpu(_rid)+RenderingServer.get_frame_setup_time_cpu()
+		_ft[1]+=RenderingServer.viewport_get_measured_render_time_gpu(_rid)
 		_fps[1]+=1
 
 # Regolith thrown by the wheels on the open surface: ballistic, no drag, no billow.
@@ -1037,9 +1043,64 @@ func _colony(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
 		var sc:=rng.randf_range(.85,1.15)
 		towers[id].append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*sc),p))
 	for id in towers: _cells(mesh(id),towers[id],[],1200.,true,128.)
+	# Glass skybridges between neighbouring towers, with people crossing.
+	var all_t=towers.HabTower_A+towers.HabTower_B+towers.HabTower_C
+	var decks=[]
+	var walkers=[]
+	for i in all_t.size():
+		for j in range(i+1,all_t.size()):
+			var p0:Vector3=all_t[i].origin
+			var p1:Vector3=all_t[j].origin
+			var dd:=p0.distance_to(p1)
+			if dd<22. or dd>48. or rng.randf()<.5: continue
+			var mid:=(p0+p1)*.5+Vector3(0,rng.randf_range(14.,22.),0)
+			var b:=Basis.looking_at((p1-p0).normalized())
+			decks.append(Transform3D(b.scaled(Vector3(3.,2.6,dd-12.)),mid))
+			for k in 3: walkers.append(Transform3D(b.rotated(Vector3.UP,PI*float(k%2)),mid+b.z*rng.randf_range(-(dd-14.)*.5,(dd-14.)*.5)+Vector3(0,-1.3,0)))
+	var deck=BoxMesh.new()
+	var dg=StandardMaterial3D.new()
+	dg.albedo_color=Color(.75,.9,1.,.35)
+	dg.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	dg.emission_enabled=true
+	dg.emission=Color(.5,.8,1.)
+	dg.emission_energy_multiplier=.6
+	deck.material=dg
+	_multi(deck,decks,[],900.)
+	_crowd(walkers,rng)
 	for i in 6: stand("HabModule",c_s-R*.6+i*R*.22,(48. if i%2==0 else -52.),rng.randf()*TAU)
 	for i in 4: stand("Greenhouse",c_s-R*.4+i*R*.25,(-80. if i%2==0 else 86.),PI*.5)
 	for i in 8: stand("LightMast",c_s-R*.7+i*R*.2,(28. if i%2==0 else -28.),0.)
+	# Street lighting: lamp posts along the road and through the plaza, each with a warm pool on the ground.
+	var posts=[]
+	var heads=[]
+	var pools=[]
+	var spots=[]
+	var at:=c_s-R*.95
+	while at<c_s+R*.95:
+		for side in [-29.,29.]: spots.append(upright(at,Vector3(side,0,0)).origin)
+		at+=26.
+	for i in 70:
+		var a=rng.randf()*TAU
+		var r=rng.randf_range(R*.15,R*.9)
+		var p=centre+Vector3(sin(a)*r,0,cos(a)*r)
+		if absf(locate(p.x,p.z).y)>40.: spots.append(p)
+	for p in spots:
+		if Vector2(p.x-centre.x,p.z-centre.z).length()>R*.95: continue
+		var g:float=centre.y-.26
+		posts.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.25,7.,.25)),Vector3(p.x,g+3.5,p.z)))
+		heads.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.2,.3,1.2)),Vector3(p.x,g+7.1,p.z)))
+		pools.append(Transform3D(Basis(Vector3.RIGHT,-PI*.5).scaled(Vector3(22,22,1)),Vector3(p.x,g+.08,p.z)))
+	var post=BoxMesh.new()
+	post.material=_lit(Color(.3,.32,.35),.5)
+	_multi(post,posts,[],500.)
+	var head=BoxMesh.new()
+	head.material=_emit(Color(1.,.8,.55),6.)
+	_multi(head,heads,[],900.)
+	var pool=QuadMesh.new()
+	var pm=ShaderMaterial.new()
+	pm.shader=load("res://light_pool.gdshader")
+	pool.material=pm
+	_multi(pool,pools,[],600.)
 	# An elevated tram ring with four cars running round it.
 	var ring=TorusMesh.new()
 	ring.inner_radius=R*.62-.8
@@ -1102,6 +1163,32 @@ func _farm(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
 	var ctx=[c_s,R,centre,floor_y,stands,rng]
 	_band(rows,ctx,["FlowerBed"],13.6,14.,1.,4.)
 	_band(rows,ctx,["FlowerBed"],15.6,16.,1.,4.)
+	# Hanging planters: a post between the flower beds, an arm out toward the road and a trailing basket.
+	var hp=[[],[],[]]
+	var at:=c_s-R*.92
+	while at<c_s+R*.92:
+		for side in [-1.,1.]:
+			var t:=upright(at,Vector3(side*17.6,0,0))
+			var x:Vector3=t.basis.x*side
+			var g:=Vector3(t.origin.x,floor_y,t.origin.z)
+			hp[0].append(Transform3D(Basis.IDENTITY.scaled(Vector3(.22,6.,.22)),g+Vector3(0,3.,0)))
+			hp[0].append(Transform3D(t.basis.scaled(Vector3(3.,.16,.16)),g-x*1.4+Vector3(0,5.9,0)))
+			hp[1].append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.3,.7,1.3)),g-x*2.6+Vector3(0,5.,0)))
+			hp[2].append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.1,2.4,1.1)),g-x*2.6+Vector3(0,3.7,0)))
+		at+=14.
+	var hm=BoxMesh.new()
+	hm.material=_lit(Color(.85,.86,.88),.4)
+	_multi(hm,hp[0],[],400.)
+	var bm=SphereMesh.new()
+	bm.radial_segments=10
+	bm.rings=5
+	bm.material=_lit(Color(.72,.42,.28),.7)
+	_multi(bm,hp[1],[],400.)
+	var vm=SphereMesh.new()
+	vm.radial_segments=8
+	vm.rings=6
+	vm.material=_lit(Color(.22,.48,.16),.8)
+	_multi(vm,hp[2],[],400.)
 	# Roadside: full-size orange and lemon trees, then tall trellised tomato rows, so the planting has height in frame.
 	_band(rows,ctx,["Citrus_Orange","Citrus_Lemon"],19.,19.5,1.,4.4,true,TAU,1.75)
 	_band(rows,ctx,["TomatoRow","TomatoRow","PepperRow"],22.,28.,2.4,6.2,true,0.,1.4)

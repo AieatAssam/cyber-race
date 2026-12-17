@@ -56,6 +56,14 @@ var _caustic_vp:SubViewport
 var _caustic_frames=[]
 const CAUSTIC_FRAMES=16
 var _spray_mats=[]
+# Big wave strikes: a breaking sheet over the parapet every few seconds in the storm.
+var _wave:MeshInstance3D
+var _wave_mat:=ShaderMaterial.new()
+var _wave_t:=4.
+var _wave_p:=-1.
+var _wave_s:=0.
+var _wave_hit:=false
+var _strike_wet:=0.
 var _rays_mat:ShaderMaterial
 var _overlay:=ShaderMaterial.new()
 var _overlay_car:=ShaderMaterial.new()
@@ -644,6 +652,18 @@ func weather():
 		sh.local_coords=false
 		add_child(s)
 		_spray.append(s)
+	var wm=PlaneMesh.new()
+	wm.size=Vector2(1,1)
+	wm.subdivide_width=60
+	wm.subdivide_depth=24
+	_wave=MeshInstance3D.new()
+	_wave.mesh=wm
+	_wave_mat.shader=load("res://wave_sheet.gdshader")
+	_wave.material_override=_wave_mat
+	_wave.custom_aabb=AABB(Vector3(-30,-30,-40),Vector3(60,60,80))
+	_wave.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_wave.visible=false
+	add_child(_wave)
 	# Marine snow round the car in the deep.
 	_snow=CPUParticles3D.new()
 	_snow.local_coords=false
@@ -999,8 +1019,12 @@ func atmosphere(game,s:float):
 			_overlaid=true
 			for car in [game.race.player]+game.race.opponents:
 				for mi in car.find_children("*","MeshInstance3D",true,false):
-					if mi.material_overlay==null: _overlay_nodes.append([mi,_overlay_car])
+					if mi.material_overlay==null: _overlay_nodes.append([mi,_overlay_car,car])
 			_overlay_on=not _caustic.visible
+		if _overlay_on:
+			for it in _overlay_nodes:
+				if it.size()>2 and is_instance_valid(it[0]) and is_instance_valid(it[2]):
+					it[0].set_instance_shader_parameter("root",it[2].global_position)
 		# Overlay pass only while it shows.
 		if _caustic.visible!=_overlay_on:
 			_overlay_on=_caustic.visible
@@ -1055,7 +1079,7 @@ func atmosphere(game,s:float):
 	env.ambient_light_energy=lerpf(.55+flash*2.,.3*dark+.03,under)*(1.-sunny)+sunny*.9
 	# Projector headlights wherever it is dark: full in the tubes, part-on in the storm.
 	if game.race and is_instance_valid(game.race.player):
-		if _lamps.is_empty(): _lamps=game.race.enable_headlights()
+		if _lamps.is_empty(): _lamps=game.race.enable_headlights(true,tier)
 		var lv2:=clampf(maxf(under,.45*storm),0.,1.)*(1.-sunny)
 		for h in _lamps:
 			if is_instance_valid(h):
@@ -1064,7 +1088,7 @@ func atmosphere(game,s:float):
 	# The breach: a blinding white-out that settles to noon.
 	var burst:=smoothstep(breach-6.,breach+1.,s)*(1.-smoothstep(breach+4.,breach+80.,s))
 	var wet:=maxf(.65*(1.-smoothstep(cur+10.,cur+150.,s))*smoothstep(cur-2.,cur,s),(1.-smoothstep(breach+20.,breach+420.,s))*smoothstep(breach-4.,breach,s))
-	wet=snappedf(wet,.02)
+	wet=snappedf(maxf(wet,.8*_strike_wet),.02)
 	if _lens and wet!=_lens_w:
 		_lens_w=wet
 		_lens_mat.set_shader_parameter("wet",wet)
@@ -1084,11 +1108,15 @@ func atmosphere(game,s:float):
 		_curtain_mat.set_shader_parameter("flash",clampf(1.-absf(s-cur)/40.,0.,1.) if s>cur-4. else 0.)
 	if game.verify and game.race and game.race.countdown<=0.:
 		var here=zone(s) if not game.race.finished else "finish"
-		if _fps[0]=="": _fps=[here,0,Time.get_ticks_usec()]
+		# Frame rate plus renderer GPU/CPU ms per zone (main.gd turns the measuring on).
+		var vp=get_viewport().get_viewport_rid()
+		if _fps[0]=="": _fps=[here,0,Time.get_ticks_usec(),0.,0.]
 		if here!=_fps[0]:
-			if _fps[1]>30: print("Ocean zone ",_fps[0]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1))
-			_fps=[here,0,Time.get_ticks_usec()]
+			if _fps[1]>30: print("Ocean zone ",_fps[0]," fps ",snappedf(_fps[1]*1e6/(Time.get_ticks_usec()-_fps[2]),.1)," gpu_ms ",snappedf(_fps[3]/_fps[1],.01)," cpu_ms ",snappedf(_fps[4]/_fps[1],.01))
+			_fps=[here,0,Time.get_ticks_usec(),0.,0.]
 		_fps[1]+=1
+		_fps[3]+=RenderingServer.viewport_get_measured_render_time_gpu(vp)
+		_fps[4]+=RenderingServer.viewport_get_measured_render_time_cpu(vp)+RenderingServer.get_frame_setup_time_cpu()
 
 # Compile the under-water shader variants during the countdown (tiny quads in front of the
 # camera) so the plunge does not hitch: sea without fog, caustic overlays, both lens shaders.
@@ -1098,7 +1126,7 @@ func _prewarm(cam):
 	if _warm_t<0.: return
 	_warm_t+=get_process_delta_time()
 	if _warm.is_empty() and cam:
-		var mats=[_overlay,_overlay_car]
+		var mats=[_overlay,_overlay_car,_wave_mat]
 		var sm=ShaderMaterial.new(); sm.shader=_sea_nofog; mats.append(sm)
 		for m in mats:
 			var q=MeshInstance3D.new(); q.mesh=QuadMesh.new(); q.mesh.size=Vector2(.02,.02)
@@ -1146,6 +1174,45 @@ func _process(dt):
 		sp.global_transform=Transform3D(at.basis,at*Vector3(14.,-2.,0.))
 		sp.restart()
 		sp.get_child(0).restart()
+	# Big wave strike: set it far enough ahead that it rears and breaks as the car arrives.
+	_wave_t-=dt
+	_strike_wet=maxf(_strike_wet-dt*.35,0.)
+	# Captures time one to rear up in the storm-wall frames.
+	var due:bool=_wave_t<=0.
+	if game.capture: due=(_last_s<1380. and s>=1380.) or (_last_s<2080. and s>=2080.)
+	if stormy and _wave_p<0. and due and race.countdown<=0. and s>200. and s<track.OCEAN_CURTAIN-260.:
+		_wave_p=0.
+		_wave_s=s+maxf(race.speed,60.)*1.05
+		_wave_hit=false
+		_wave.global_transform=track.frame(_wave_s)
+		_wave.visible=true
+	if _wave_p>=0.:
+		_wave_p+=dt/1.7
+		_wave_mat.set_shader_parameter("p",_wave_p)
+		_wave_mat.set_shader_parameter("flash",_flash)
+		if _wave_p>.22 and _wave_p-dt/1.7<=.22 and parts:
+			# Spray tearing off the top as it rears over the parapet.
+			var sp0:CPUParticles3D=_spray[_spray_i%_spray.size()]
+			sp0.global_transform=Transform3D(track.frame(_wave_s).basis,track.frame(_wave_s)*Vector3(13.,4.,0.))
+			sp0.restart()
+			sp0.get_child(0).restart()
+			_spray_i+=1
+		if not _wave_hit and _wave_p>.55:
+			_wave_hit=true
+			if parts:
+				for k in 2:
+					var sp:CPUParticles3D=_spray[(_spray_i+k)%_spray.size()]
+					sp.global_transform=Transform3D(track.frame(_wave_s).basis,track.frame(_wave_s+(k*2-1)*12.)*Vector3(4.,6.,0.))
+					sp.restart()
+					sp.get_child(0).restart()
+				_spray_i+=2
+			if absf(s-_wave_s)<70.:
+				_strike_wet=1.
+				if race.sound and race.sound.has_method("wave_strike"): race.sound.wave_strike()
+		if _wave_p>=1.:
+			_wave_p=-1.
+			_wave.visible=false
+			_wave_t=randf_range(4.,7.)
 	if _last_s<track.OCEAN_CURTAIN-2. and s>=track.OCEAN_CURTAIN-2. and parts: _plunge.restart()
 	var breach:float=track.SUBMERGED[0][1]
 	if _last_s<breach-30. and s>=breach-30. and parts:

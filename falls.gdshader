@@ -27,25 +27,34 @@ void fragment(){
   SPECULAR=0.;
   ALPHA=body*COLOR.a*.42;
  }else{
-  float x=abs(UV.x-.5)*2.;
+  // Clumped strands: the sheet is split into columns, each a soft-edged rope of water with its own
+  // thickness, speed and phase. Strands spread and merge toward the foot, aerating to white.
   float drop=UV2.x;
-  float t=TIME*(1.+layer*.35);
-  float fray=texture(streaks,vec2(UV.x*2.+layer*.37,UV.y*.25-t*.2)).r-.5;
-  float edge=smoothstep(1.,.35,x+fray*(.7+.8*drop));
-  // Broad curtains stay readable from across the gorge; fine streaks ride on them.
-  float a=texture(streaks,vec2(UV.x*2.2+layer*.53,UV.y*.06-t*.3)).r;
-  float b=texture(streaks,vec2(UV.x*11.+.3+layer*.71,UV.y*.2-t*.75)).r;
-  float c=texture(streaks,vec2(UV.x*1.1+.7,UV.y*.4-t*.5)).r;
-  float d=texture(streaks,vec2(UV.x*27.+layer*.19,UV.y*.12-t*1.1)).r;
-  float f=smoothstep(.42,.64,(a*.6+b*.4+c*.25+d*.2)/1.45);
-  // The sheet holds together at the lip, then tears into strands with gaps.
-  float gaps=smoothstep(.36+.14*drop+.08*layer,.6+.1*drop,(a*.5+b*.3+d*.35)/1.15+.08);
-  float foot=smoothstep(.8,1.,drop);
-  float lip=smoothstep(0.,.04,drop);
-  // Aerated: mostly white water over a cool green-grey body, whitest on the front strands.
- ALBEDO=mix(mix(vec3(.22,.38,.44),vec3(.62,.74,.78),lip),vec3(.96,.98,1.),max(min(f*lip+.25*layer,1.),foot));
-  ROUGHNESS=mix(.12,.9,max(f,foot));
+  float n=11.+layer*5.;
+  float wob=texture(streaks,vec2(UV.x*1.3+layer*.3,UV.y*.05)).r-.5;
+  float u=UV.x*n+wob*1.6*drop;
+  float id=floor(u);
+  float h=fract(sin(id*12.9898+layer*78.233)*43758.5453);
+  float h2=fract(h*91.7);
+  float speed=.55+h*.7+layer*.15;
+  float thick=mix(.22,.48,h2)+drop*.3;
+  float cx=abs(fract(u)-.5-(h-.5)*.25)*2.;
+  float rope=smoothstep(thick+.3,thick*.2,cx);
+  float t=TIME*speed;
+  // Lengthwise texture: pulses of denser water racing down each strand.
+  float lump=texture(streaks,vec2(id*.137+UV.x*.8,UV.y*.7-t*1.2+h)).r;
+  float fine=texture(streaks,vec2(UV.x*9.+h,UV.y*1.6-t*2.4)).r;
+  float body=rope*smoothstep(.28,.6,lump*.7+fine*.45);
+  // Near the lip the sheet is whole; the foot is a mass of white water.
+  float lip=1.-smoothstep(0.,.12,drop);
+  float foot=smoothstep(.7,1.,drop);
+  float x=abs(UV.x-.5)*2.;
+  float edge=smoothstep(1.,.75,x+(fine-.5)*.3);
+  float a=max(body,max(lip*.85,foot*smoothstep(.2,.7,lump+fine*.4)));
+  float aer=clamp(drop*1.2+fine*.3+layer*.15,0.,1.);
+  ALBEDO=mix(vec3(.3,.45,.5),vec3(.97,.98,1.),max(aer,foot));
+  ROUGHNESS=mix(.1,.85,aer);
   SPECULAR=.5;
-  ALPHA=edge*mix(.9,gaps,lip)*mix(.55+.45*f,1.,foot)*smoothstep(0.,.015,drop)*mix(1.,.8,min(layer,1.))*(layer>1.5?.75*gaps:1.);
+  ALPHA=a*edge*smoothstep(0.,.015,drop)*mix(.95,.8,min(layer,1.));
  }
 }

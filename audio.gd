@@ -506,6 +506,17 @@ func _ocean_mix(delta: float, s: float, v: float, racing: bool):
 				_play(p)
 	oc_last_s = s
 
+# A big wave breaking over the deck (ocean.gd): the landing thud pitched down and the splash.
+func wave_strike():
+	if not ocean or race.paused: return
+	var c: AudioStreamPlayer = oc_cues["crash"]
+	c.pitch_scale = randf_range(.34, .42)
+	c.volume_db = 4.
+	_play(c)
+	oc_cues["splash"].pitch_scale = randf_range(.5, .6)
+	oc_cues["splash"].volume_db = 0.
+	_play(oc_cues["splash"])
+
 # A lightning strike (ocean.gd, rising edge of the flash). Near strikes crack almost at once,
 # far ones roll in seconds later; pitch and level vary per strike.
 func thunder():

@@ -20,6 +20,9 @@ var buffer_tier=1
 var load_start=Time.get_ticks_msec()
 var shutter
 var verification_frames=PackedFloat32Array()
+# Renderer-measured GPU and CPU frame time (verify runs): headroom past a vsync/display cap.
+var render_gpu=PackedFloat32Array()
+var render_cpu=PackedFloat32Array()
 var last_usec=0
 var verify=false
 var sky_phase=-1.
@@ -272,6 +275,10 @@ func _process(delta):
 		var now=Time.get_ticks_usec()
 		if last_usec and race and race.countdown<=0:
 			verification_frames.append((now-last_usec)*.001)
+			var vp=get_viewport().get_viewport_rid()
+			RenderingServer.viewport_set_measure_render_time(vp,true)
+			render_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+			render_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(vp)+RenderingServer.get_frame_setup_time_cpu())
 		last_usec=now
 	if started==0: started=Time.get_ticks_msec()
 	if race and "--preset-shot" in OS.get_cmdline_user_args() and race._demo and race.distance>=510:
@@ -354,6 +361,14 @@ func _process(delta):
 			verification_frames.sort()
 			if verification_frames.size():
 				print("Seed ",seed_value," race ms p99 ",verification_frames[int(verification_frames.size()*.99)]," max ",verification_frames[-1])
+			if render_gpu.size()>60:
+				var g=render_gpu.slice(30); var c=render_cpu.slice(30)
+				var gm=0.; var cm=0.
+				for x in g: gm+=x
+				for x in c: cm+=x
+				gm/=g.size(); cm/=c.size()
+				g.sort()
+				print("RENDER gpu_ms mean ",snappedf(gm,.01)," p95 ",snappedf(g[int(g.size()*.95)],.01)," cpu_ms mean ",snappedf(cm,.01)," gpu_fps_equiv ",snappedf(1000./maxf(gm,cm),.1))
 			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
 			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
 			if stage=="moon": print("Moon barriers ",race.barriers)

@@ -908,7 +908,7 @@ func _update_place() -> void:
 
 # Adaptive projector headlights (headlights.gd) on the player and every rival. Off by
 # default; a stage turns them on and sets each one's `level` (0..1 darkness) per frame.
-func enable_headlights(on := true) -> Array:
+func enable_headlights(on := true, tier := 1) -> Array:
 	var out := []
 	for c in [player] + opponents:
 		if not is_instance_valid(c): continue
@@ -916,6 +916,7 @@ func enable_headlights(on := true) -> Array:
 		if on and h == null:
 			h = load("res://headlights.gd").new()
 			h.name = "Headlights"
+			h.quality = tier
 			h.setup(self, c, c == player)
 			c.add_child(h)
 		if h:

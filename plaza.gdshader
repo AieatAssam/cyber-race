@@ -14,7 +14,7 @@ void fragment(){
  float lawn=step(.55,hash(floor(wp.xz/18.)));
  float rings=smoothstep(11.5,11.85,abs(fract(r/24.)-.5)*24.);
  vec3 pave=mix(vec3(.62,.6,.56),vec3(.2,.42,.14),lawn)*(1.-seam*.25);
- vec3 soil=mix(vec3(.16,.1,.06),vec3(.3,.25,.18),step(.82,fract(r/9.)));
+ vec3 soil=mix(mix(vec3(.36,.27,.18),vec3(.26,.4,.16),step(.5,fract(r/4.5))),vec3(.55,.52,.46),step(.82,fract(r/9.)));
  float water=smoothstep(16.6,17.2,abs(fract(r/36.)-.5)*36.);
  vec3 col=mix(pave,soil,farm);
  col=mix(col,vec3(.1,.35,.45),water*farm);
