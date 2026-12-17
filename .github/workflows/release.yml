@@ -118,8 +118,8 @@ jobs:
       - name: Install Godot and export templates
         run: |
           base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
-          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_macos.universal.zip"
-          unzip -q godot.zip
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_macos.arm64.zip"
+          unzip -q godot.zip && ls -d Godot*.app && mv Godot*.app Godot.app 2>/dev/null || true
           curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}_export_templates.tpz"
           mkdir -p "$HOME/Library/Application Support/Godot/export_templates"
           unzip -q templates.tpz && mv templates "$HOME/Library/Application Support/Godot/export_templates/${TEMPLATES_DIR}"
