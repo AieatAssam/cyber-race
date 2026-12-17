@@ -5,7 +5,7 @@ extends Node3D
 ## configure_bounce(), mist(), atmosphere() and SHOTS.
 ## Assets come from flora.glb and preserve_kit.glb by object name through mesh().
 ## A missing file or object becomes a primitive of the size listed in FALLBACK.
-const SHOTS=[60,400,500,900,1500,2100,2700,3000,3400,3800,4200,4600,5000,5340,5400,5900,6300,6800,7240,7450,7600,7800,8200,8600,8800,9200,9550,9700,9900,10400,10900,11150,11260,11330,11450,11900,12300,12700,12850,12950]
+const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,5000,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
 const NEAR_TREES=150.
@@ -16,6 +16,20 @@ const FADE=30.
 const HERO_BAND=110.
 const TUNNEL=[9600.,9850.]
 const ECO=7250.
+# Far rocket launches light at these distances; audio.gd plays the rumble RUMBLE m later.
+const LAUNCH=[3000.,11500.]
+const RUMBLE=900.
+# Far-future technology beyond the reserve (nature/preserve_tech.glb). World x, z of the big pieces:
+# the course runs x 60..400 towards -Z, so these stand 0.6-1.5 km off it, at the boundary.
+const ELEVATOR=Vector2(600,-13900)
+const PORT=Vector2(-500,-6000)
+const ARCOLOGY=[[Vector2(800,-2000),"Arcology_A",.8],[Vector2(1150,-3350),"Arcology_C",1.9],[Vector2(-450,-4200),"Arcology_A",0.],[Vector2(-610,-4420),"Arcology_C",.6],[Vector2(-300,-4560),"Arcology_B",1.2],[Vector2(1010,-6500),"Arcology_B",2.],[Vector2(1180,-6260),"Arcology_A",.4],[Vector2(-450,-9600),"Arcology_A",2.4]]
+# Big pieces draw no nearer than this: beyond it they shrink towards the eye, so every point keeps
+# its true direction (correct parallax and size) while staying inside the 950 m Balanced far plane.
+const PULL=700.
+# Maglev viaducts: two ends in world x, z and the deck height at each end. The east line runs
+# past the meadows and the canyon's outside bends; the west one crosses the river gap.
+const VIADUCT=[[Vector2(980,-4500),Vector2(900,-9300),290.,345.],[Vector2(-520,-6900),Vector2(-430,-8900),330.,330.]]
 # The gorge river above the centre fall: s, metres right of the centreline, lip first.
 const RIVER=[Vector2(11440,0),Vector2(11520,-30),Vector2(11620,-85),Vector2(11780,-175)]
 # Water levels by stretch of course: lake, canyon river, gorge pool.
@@ -86,7 +100,7 @@ const FALLBACK={
 	"Crane_A":[Vector3(.35,1.5,.9),"animal","e9e9e4"]}
 # Visibility by object family: [range end, casts shadow, cell size]
 const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
-const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"GlacierArray":[700.,true]}
+const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
 
 var track
 var mats={}
@@ -124,6 +138,13 @@ var _look=[]
 var _look_wait=0
 var _fps=[0,0,0]
 var _vo_biome=-2
+var _lit=-1.
+var _next_launch=0
+var _far=[]
+var _trains=[]
+var _climbers=[]
+var _rocket=[]
+var _tech:=not "--no-tech" in OS.get_cmdline_user_args()
 var _rules=[]
 var _spots=[]
 var _wild={}
@@ -139,7 +160,7 @@ static func curve(points:Array,s:float)->float:
 
 # ---- assets -----------------------------------------------------------------
 func load_assets():
-	for path in ["res://nature/flora.glb","res://nature/preserve_kit.glb"]:
+	for path in ["res://nature/flora.glb","res://nature/preserve_kit.glb","res://nature/preserve_tech.glb"]:
 		if not ResourceLoader.exists(path): continue
 		var scene=load(path)
 		if not scene is PackedScene: continue
@@ -239,6 +260,13 @@ func _adopt(m:Mesh):
 		elif id=="soil_top":
 			# Planted decks match the forest floor rather than dry sand.
 			src.albedo_color=Color(.62,.6,.5)
+		elif id=="emit_blink":
+			if not _mat_cache.has(id):
+				var blink=ShaderMaterial.new()
+				blink.shader=Shader.new()
+				blink.shader.code=BLINK_SHADER
+				_mat_cache[id]=blink
+			m.surface_set_material(i,_mat_cache[id])
 		elif id.begins_with("emit_") and not src.emission_enabled:
 			src.emission_enabled=true
 			src.emission=src.albedo_color
@@ -854,7 +882,9 @@ func _assemble():
 		var id:String=key.get_slice("|",0)
 		if id in ["Deer_A","Deer_B","Bison_A","Crane_A"]: _wild[id]=_wild.get(id,0)+_placed[key].size()
 		var config=KIT_RANGE.get(id,[2600.,true])
-		_node(id,_placed[key],config[0],config[1])
+		var node=_node(id,_placed[key],config[0],config[1])
+		# Technology fades out well before the far plane instead of being cut by it.
+		if config.size()>2: node.visibility_range_end_margin=config[2]
 		instances+=_placed[key].size()
 	_placed.clear()
 	print("Preserve wildlife ",_wild)
@@ -1260,11 +1290,166 @@ func structures():
 				var t=Transform3D(gorge.basis,Vector3(at.x,want-tall*.5,at.z))
 				place("Cliff_B",(t.rotated_local(Vector3.UP,face[4]+rng.randf_range(-.07,.07))*Transform3D(Basis(Vector3.RIGHT,-.12),Vector3(0,0,rng.randf_range(-1.5,1.5)))).scaled_local(Vector3.ONE*sc))
 	for f in _spots: falls(f[0],f[1],f[2])
+	tech()
 	# Layered mist: a dense ground layer in the hollows and a thin one at mid-trunk.
 	for s in range(200,2800,330):
 		mist(upright(s,Vector3(0,-12,0)),Vector3(460,22,330),.016)
 		mist(upright(s+165,Vector3(0,14,0)),Vector3(520,30,300),.005)
 	for s in range(2900,4100,400): mist(upright(s,Vector3([-130,150,-160][(s-2900)/400],-4.5,0)),Vector3(420,4,400),.012)
+
+# Aircraft-warning beacons: unshaded HDR so the glow carries through the haze, each on its own beat.
+const BLINK_SHADER="""shader_type spatial;
+render_mode unshaded,shadows_disabled;
+varying float beat;
+void vertex(){ vec3 o=MODEL_MATRIX[3].xyz; beat=fract(o.x*.0137+o.z*.0071); }
+void fragment(){ float on=step(.6,fract(TIME*.75+beat)); ALBEDO=vec3(1.,.13,.05)*mix(.25,12.,on); }
+"""
+
+func _ground(p:Vector2)->Vector3:
+	return Vector3(p.x,height(p.x,p.y),p.y)
+
+# A big piece drawn through the PULL rule. group is the world point its scale is taken from,
+# so the parts of one site keep their order in depth.
+func _far_add(id:String,t:Transform3D,group:Vector3)->MeshInstance3D:
+	var n=MeshInstance3D.new()
+	n.mesh=mesh(id)
+	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	add_child(n)
+	_far.append([n,t,group])
+	return n
+
+# Highest ground in a band beside the course, for ridge pylons and cliff-edge outposts.
+func _ridge_spot(s0:float,s1:float,side:int,d0:float,d1:float)->Vector3:
+	var best=Vector3.ZERO
+	var top=-1e9
+	for s in range(int(s0),int(s1),25):
+		for k in 7:
+			var p=upright(s,Vector3(side*lerpf(d0,d1,k/6.),0,0)).origin
+			var h=height(p.x,p.z)
+			if h>top:
+				top=h
+				best=Vector3(p.x,h,p.z)
+	return best
+
+func tech():
+	if not _tech: return
+	var rng=RandomNumberGenerator.new()
+	rng.seed=track.course_seed+2101
+	# Space elevator ground station past the glacier; the painted tether rises out of it.
+	var e=_ground(ELEVATOR)
+	var anchor=Transform3D(Basis(Vector3.UP,.3).scaled(Vector3.ONE*1.8),e)
+	_far_add("ElevatorAnchor",anchor,e)
+	_far_add("Tether3D",anchor,e)
+	for i in 3: _climbers.append([_far_add("Climber",anchor,e),i])
+	# Spaceport on the western shelf: tower, mount and rocket, a sister pad, tank farm and landing pads.
+	var p=_ground(PORT)
+	var port=Transform3D(Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.5),p)
+	_far_add("LaunchTower",port,p)
+	_far_add("LaunchMount",port.translated_local(Vector3(30,0,0)),p)
+	var rocket=port.translated_local(Vector3(30,24,0))
+	_rocket=[_far_add("Rocket",rocket,p),_far_add("Plume",rocket,p),rocket,p]
+	_rocket[1].visible=false
+	_far_add("LaunchTower",port.translated_local(Vector3(0,0,-260)),p)
+	_far_add("LaunchMount",port.translated_local(Vector3(30,0,-260)),p)
+	_far_add("Rocket",port.translated_local(Vector3(30,24,-260)),p)
+	_far_add("TankFarm",port.translated_local(Vector3(-170,0,-120)),p)
+	for k in 3: _far_add("LandingPad",port.translated_local(Vector3(140+k*110,0,120)),p)
+	# Arcologies at the reserve boundary, over the treeline.
+	for a in ARCOLOGY:
+		var g=_ground(a[0])
+		_far_add(a[1],Transform3D(Basis(Vector3.UP,a[2]),g),g)
+	# Atmosphere pylons and weather masts on the ridgelines, alternating sides.
+	var k=0
+	for s in range(900,13400,620):
+		var side=1 if k%2==0 else -1
+		var at=_ridge_spot(s,s+400,side,220,520)
+		place("AtmoPylon" if k%3!=2 else "WeatherMast",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*1.5),at))
+		k+=1
+	# Processors on the canyon rims, standing over the walls that hide everything further out.
+	for c in [[7650,7850,-1],[8100,8300,1],[8450,8650,-1]]:
+		place("AtmoPylon",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*1.3),_ridge_spot(c[0],c[1],c[2],120,200)))
+	# Maglev freight viaducts across the far valleys, each with a pod train.
+	for v in VIADUCT:
+		var a3=Vector3(v[0].x,v[2],v[0].y)
+		var b3=Vector3(v[1].x,v[3],v[1].y)
+		var run=b3-a3
+		var basis=Basis.looking_at(run.normalized()).scaled(Vector3.ONE*1.4)
+		var spans=ceili(run.length()/140.)
+		for i in spans:
+			var c=a3+run*(i+.5)/spans
+			place("ViaductDeck",Transform3D(basis,c))
+			# Piers only where the deck is off the ground.
+			if height(c.x,c.z)<c.y-12.: place("ViaductPier",Transform3D(basis,c+Vector3(0,-9.8,0)))
+		var train=MeshInstance3D.new()
+		train.mesh=mesh("PodTrain")
+		train.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		train.visibility_range_end=830.
+		train.visibility_range_end_margin=110.
+		add_child(train)
+		_trains.append([train,a3+Vector3(0,.8,0),b3+Vector3(0,.8,0),rng.randf()])
+	# Ranger and research outposts, cantilevered toward the road from cliff edges.
+	for o in [[7700,8000,-1],[8150,8500,1],[10150,10450,-1],[10950,11150,1],[12100,12400,-1],[1900,2200,1]]:
+		var spot=_ridge_spot(o[0],o[1],o[2],150,260)
+		var l=locate(spot.x,spot.z)
+		var face=_fw[int(l.x)]
+		place("Outpost",Transform3D(Basis.looking_at(Vector3(-face.z,0,face.x)*-o[2]).scaled(Vector3.ONE*1.6),spot))
+
+# Per frame: the PULL rule for the big pieces, the climbers, the trains and the rocket.
+func _animate_tech(game):
+	if _far.is_empty(): return
+	var cam=get_viewport().get_camera_3d()
+	if not cam: return
+	var eye=cam.global_position
+	var now=Time.get_ticks_msec()*.001
+	for i in _climbers.size():
+		var c=_climbers[i]
+		var f=fmod(now*.004+c[1]*.33,1.)
+		var y=300.+(1.-f if c[1]==1 else f)*2300.
+		var anchor:Transform3D=_far[1][1]
+		_far[_far.find_custom(func(x): return x[0]==c[0])][1]=anchor.translated_local(Vector3(0,y,0))
+	if _rocket.size():
+		var t=game.race.elapsed-_lit if game.race and _lit>=0. and _next_launch==1 else -1.
+		var ri=_far.find_custom(func(x): return x[0]==_rocket[0])
+		var pi_=_far.find_custom(func(x): return x[0]==_rocket[1])
+		var base:Transform3D=_rocket[2]
+		if t>=0.:
+			# Rides the painted plume's head (sky_day.gdshader launch arc), so the two stay one rocket.
+			var b:Vector3=base.origin-eye
+			var reach:=b.length()
+			var head=func(u:float)->Vector3:
+				var az:=atan2(b.x,-b.z)+.42*u*u
+				var el:=atan2(b.y,Vector2(b.x,b.z).length())+.5*u
+				return eye+Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el))*reach
+			var u:=pow(clampf(t/40.,0.,1.),.8)
+			var at:Vector3=head.call(u)
+			var axis:Vector3=(head.call(u+.02)-at).normalized()
+			var side:=axis.cross(Vector3.FORWARD).normalized()
+			var lift=Transform3D(Basis(side,axis,side.cross(axis)),at)
+			_far[ri][1]=lift
+			_far[pi_][1]=lift
+			_rocket[0].visible=t<45.
+			_rocket[1].visible=t<41.
+		else:
+			_far[ri][1]=base
+			_rocket[0].visible=true
+			_rocket[1].visible=false
+	for f in _far:
+		var t:Transform3D=f[1]
+		var v:float=(f[2]-eye).length()
+		var k:=minf(1.,PULL/maxf(v,1.))
+		f[0].global_transform=Transform3D(t.basis.scaled(Vector3.ONE*k),eye+(t.origin-eye)*k)
+	for tr in _trains:
+		var f=fmod(now*.012+tr[3],1.)
+		tr[0].visible=f>.03 and f<.97
+		var pos:Vector3=tr[1].lerp(tr[2],f)
+		tr[0].global_transform=Transform3D(Basis.looking_at((tr[2]-tr[1]).normalized()).scaled(Vector3.ONE*1.4),pos+Vector3(0,.4,0))
+	var sky:ShaderMaterial=game.env.sky.sky_material
+	sky.set_shader_parameter("port3d",true)
+	var e:Vector3=_far[0][1].origin-eye
+	sky.set_shader_parameter("elev_az",atan2(e.x,-e.z))
+	var b:Vector3=(_rocket[2] as Transform3D).origin-eye
+	sky.set_shader_parameter("pad_dir",Vector2(atan2(b.x,-b.z),atan2(b.y,Vector2(b.x,b.z).length())))
 
 # Every fall as [lip, foot, width]: the gorge, then the canyon. Worked out before the
 # terrain threads run, so the plunge pools get their foam and the rock its wet streaks.
@@ -1550,6 +1735,16 @@ func atmosphere(game,s:float):
 	sky.set_shader_parameter("haze",lerpf(a[8],b[8],t))
 	sky.set_shader_parameter("cover",lerpf(a[9],b[9],t))
 	sky.set_shader_parameter("glow",1.-.7*wood)
+	if game.race:
+		if s<LAUNCH[0]:
+			_next_launch=0
+			_lit=-1.
+		if _next_launch<LAUNCH.size() and s>=LAUNCH[_next_launch]:
+			_lit=game.race.elapsed
+			_next_launch+=1
+			sky.set_shader_parameter("pad",float(_next_launch-1))
+		sky.set_shader_parameter("launch",game.race.elapsed-_lit if _lit>=0. else -1.)
+	_animate_tech(game)
 	if mats.has("terrain"): mats.terrain.set_shader_parameter("sun_dir",-game.sun.global_basis.z)
 	# Copilot callout when the dominant biome changes (alpine has no line).
 	if game.race and game.race.countdown<=0. and game.race.get("sound"):

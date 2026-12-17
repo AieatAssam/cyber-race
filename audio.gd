@@ -145,6 +145,14 @@ func _ready():
 			cue_player.max_polyphony = 3
 			add_child(cue_player)
 			pr_cues[id] = cue_player
+		# Far launch rumble: the mass-driver cue an octave down, quiet on the Ambience bus.
+		var rumble := AudioStreamPlayer.new()
+		rumble.bus = "Ambience"
+		rumble.stream = _read("sfx_mn_mass_driver", false)
+		rumble.pitch_scale = .45
+		rumble.volume_db = -9.
+		add_child(rumble)
+		pr_cues["launch_rumble"] = rumble
 	if moon:
 		# Beds loop from the start inside `loops`; one-shot cues are separate players.
 		for id in ["sfx_mn_tunnel_hum", "sfx_mn_regolith", "sfx_mn_vacuum_cabin", "sfx_mn_structure_road", "sfx_pr_meadow"]:
@@ -399,6 +407,9 @@ func _preserve_mix(delta: float, s: float, v: float, racing: bool):
 		if pr_last_s < eco and s >= eco:
 			pr_cues["sfx_pr_underpass"].volume_db = -3.
 			_play(pr_cues["sfx_pr_underpass"])
+		for at in preload("res://preserve.gd").LAUNCH:
+			var hear: float = at + preload("res://preserve.gd").RUMBLE
+			if pr_last_s < hear and s >= hear: _play(pr_cues["launch_rumble"])
 	pr_last_s = s
 
 # Vacuum rule: outside sound off in 0.35 s, music to moon_dawn in 1.2 s, cabin and

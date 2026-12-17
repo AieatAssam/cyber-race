@@ -1,43 +1,53 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
 config_version=5
+
 [application]
+
 config/name="STRATA 2062"
 run/main_scene="res://main.tscn"
-config/icon="res://brand/icon.png"
+config/features=PackedStringArray("4.8")
+boot_splash/bg_color=Color(0.024, 0.055, 0.129, 1)
+boot_splash/stretch_mode=0
 boot_splash/image="res://brand/boot.png"
-boot_splash/bg_color=Color(0.024,0.055,0.129,1)
-boot_splash/fullsize=false
-[input_devices]
-sensors/enable_accelerometer=true
-pointing/emulate_mouse_from_touch=false
+config/icon="res://brand/icon.png"
+
 [audio]
+
 general/text_to_speech=true
+
 [display]
-window/handheld/orientation=0
+
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/size/window_width_override=1280
 window/size/window_height_override=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
+
+[input_devices]
+
+sensors/enable_accelerometer=true
+pointing/emulate_mouse_from_touch=false
+
 [rendering]
-limits/global_shader_variables/buffer_size=524288
-renderer/rendering_method.mobile="mobile"
-renderer/rendering_method="forward_plus"
-anti_aliasing/quality/screen_space_aa=2
-anti_aliasing/quality/msaa_2d=0
-anti_aliasing/quality/use_debanding=true
-anti_aliasing/screen_space_roughness_limiter/enabled=true
-anti_aliasing/screen_space_roughness_limiter/amount=0.4
-anti_aliasing/screen_space_roughness_limiter/limit=0.18
-textures/default_filters/anisotropic_filtering_level=4
-lights_and_shadows/directional_shadow/size=4096
+
+textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/contact_shadow/enabled=true
-reflections/reflection_atlas/reflection_count=96
-reflections/reflection_atlas/reflection_size=128
 lights_and_shadows/multi_bounce_occlusion/enabled=true
-environment/ssao/half_size=true
+reflections/reflection_atlas/reflection_size=128
+reflections/reflection_atlas/reflection_count=96
+textures/default_filters/anisotropic_filtering_level=4
+anti_aliasing/screen_space_roughness_limiter/amount=0.4
+anti_aliasing/quality/use_debanding=true
+limits/global_shader_variables/buffer_size=524288
 environment/volumetric_fog/volume_size=48
 environment/volumetric_fog/volume_depth=48
+anti_aliasing/quality/screen_space_aa=2
 occlusion_culling/use_occlusion_culling=true
-textures/vram_compression/import_etc2_astc=true
-environment/ssil/half_size=true

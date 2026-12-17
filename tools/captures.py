@@ -30,6 +30,9 @@ preserve_shots = {
     "canopy-walk": 500, "old-growth": 1500, "wetlands": 3400, "rewild": 5000,
     "eco-bridge": 7240, "canyon": 7800, "seed-vault": 9550, "headwall": 11150,
     "leap": 11260, "glacier": 12700,
+    "launch": 5900, "orbital-ring": 8600, "elevator": 12300,
+    "forest-arcology": 800, "spaceport": 3800, "liftoff": 4600,
+    "rim-processors": 8400, "weather-mast": 9200, "ground-station": 12850,
 }
 
 # MOON: --stage=moon --capture --shots=DIR saves DIR/s<metres>.png.

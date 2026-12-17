@@ -24,7 +24,7 @@ A procedurally generated futuristic city racer set in 2062. Thirteen kilometres 
 
 ## The Preserve
 
-A second stage, started with `godot --path . -- --stage=preserve`. The same 13 km sprint crosses a sealed biosphere reserve on a road carried by needle pylons that never touches the soil: old-growth sequoia, a mirror lake, rewilded hill country, a canyon, a seed-vault tunnel, a 200 m leap over a waterfall gorge and a glacier finish.
+A second stage, started with `godot --path . -- --stage=preserve`. The same 13 km sprint crosses a sealed biosphere reserve on a road carried by needle pylons that never touches the soil: old-growth sequoia, a mirror lake, rewilded hill country, a canyon, a seed-vault tunnel, a 200 m leap over a waterfall gorge and a glacier finish. Beyond the reserve boundary stands the far future: half-mirrored arcologies over the treeline, a spaceport whose heavy rocket lifts off during the race, maglev viaducts, atmosphere processors on the ridges and the ground station of a space elevator whose tether climbs to the orbital ring.
 
 | | |
 |---|---|
@@ -33,6 +33,11 @@ A second stage, started with `godot --path . -- --stage=preserve`. The same 13 k
 | ![Timber eco-bridge carrying a wildlife crossing over the road](captures/preserve-eco-bridge.png) | ![Sandstone outcrops along the canyon rim](captures/preserve-canyon.png) |
 | ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![The headwall falls beside the launch ramp](captures/preserve-headwall.png) |
 | ![Mid-air over the gorge, waterfalls streaming down the far wall](captures/preserve-leap.png) | ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) |
+| ![A far rocket climbing on its arc past the orbital ring](captures/preserve-launch.png) | ![Contrail and orbital ring over the canyon approach](captures/preserve-orbital-ring.png) |
+| ![Space elevator tether rising to its ring station above the alpine snow](captures/preserve-elevator.png) | ![A half-mirrored arcology over the sequoia canopy, straight down the road](captures/preserve-forest-arcology.png) |
+| ![Launch towers and arcologies on the far shore of the lake](captures/preserve-spaceport.png) | ![The heavy rocket lifting off its pad, contrail rising from the spaceport](captures/preserve-liftoff.png) |
+| ![Atmosphere processors standing on the canyon rims](captures/preserve-rim-processors.png) | ![A weather mast with blinking beacons on an alpine ridge](captures/preserve-weather-mast.png) |
+| ![The space elevator ground station and its glowing tether beyond the glacier](captures/preserve-ground-station.png) | |
 
 ## At track level
 
