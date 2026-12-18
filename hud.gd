@@ -136,7 +136,7 @@ func telemetry():
 		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],48,245,18,RED)
 	var x := width-48
 	var tier := 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
-	label((["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"] if race.track.stage == "city" else (["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"] if race.track.stage == "moon" else (["01   /   STORM WALL","02   /   THE DEEP","03   /   ABYSS + ASCENT"] if race.track.stage == "ocean" else ["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"])))[tier],x,57,20,VOLT,RIGHT,true)
+	label((["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"] if race.track.stage == "city" else (["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"] if race.track.stage == "moon" else (["01   /   STORM WALL","02   /   THE DEEP","03   /   ABYSS + ASCENT"] if race.track.stage == "ocean" else (["01   /   AURORA + ICE","02   /   THE FOUNDRY","03   /   VENT + SUMMIT"] if race.track.stage == "hekla" else ["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"]))))[tier],x,57,20,VOLT,RIGHT,true)
 	label("%.2f KM   /   %04d M ALT" % [(race.track.length_m-race.distance)/1000.,race.player.global_position.y],x,85,16,WHITE,RIGHT)
 	if race.track.stage == "moon":
 		var city = race.get_parent().get_node_or_null("City")
@@ -153,6 +153,13 @@ func telemetry():
 			label("DEPTH %03d M   /   %.1f BAR   /   " % [depth, 1.+depth*.1] + zone,x,108,16,ICE,RIGHT,true)
 		else:
 			label("SURFACE   /   " + zone,x,108,16,WHITE,RIGHT)
+	elif race.track.stage == "hekla":
+		var city = race.get_parent().get_node_or_null("City")
+		var zone: String = city.zone(race.distance) if city and city.has_method("zone") else ""
+		if race.distance >= race.track.HEKLA_BREACH and race.distance < race.track.GAP_START:
+			label("HULL %04d C   /   HEAT SHIELD   /   " % roundi(1180. + 240. * smoothstep(8200., 10500., race.distance)) + zone,x,108,16,RED,RIGHT,true)
+		else:
+			label("AIR %+03d C   /   " % (-41 if race.distance < 2900. else (-12 if race.distance < race.track.HEKLA_BREACH else -56)) + zone,x,108,16,ICE,RIGHT)
 	if race.skill_timer > 0:
 		var punch := 1.-smoothstep(2.76,3.,race.skill_timer)
 		label(race.skill_name.to_upper(),x,152,roundi(36.-punch*8.),WHITE,RIGHT,true)
@@ -277,7 +284,7 @@ func power():
 	if race.damage_hint != "":
 		label(race.damage_hint, width * 0.5, height * 0.24, 24, RED, CENTER, true)
 
-	if race.distance >= race.track.GAP_START and race.distance < race.track.GAP_END:
+	if race.track.airborne(race.distance):
 		label("AIR   /   %.2f S" % race.airtime,width*.5,y-22,22,ICE,CENTER,true)
 	elif race.landing_timer > 0.:
 		label("AIR   %.2f S    /    +%d PTS" % [race.airtime,race.air_bonus],width*.5,y-22,22,VOLT,CENTER,true)

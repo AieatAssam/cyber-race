@@ -56,6 +56,12 @@ var oc_crash := 2.0
 # Thunder (ElevenLabs recordings): [time left, player] queued per lightning strike.
 var oc_thunder := []
 var music_lp: AudioEffectLowPassFilter
+# Hekla only: tundra wind, ice cave, foundry and magma tube beds; crack, blast, launch, eruption and thunder cues.
+var hekla := false
+const HEKLA_BEDS := ["sfx_hk_tundra_wind", "sfx_hk_ice_cave", "sfx_hk_foundry", "sfx_hk_magma_tube"]
+var hk_cues := {}
+var hk_last_s := 0.0
+var hk_creak := 5.0
 
 func _ready():
 	race = get_parent()
@@ -116,17 +122,18 @@ func _ready():
 	moon = track.stage == "moon"
 	preserve = track.stage == "preserve"
 	ocean = track.stage == "ocean"
+	hekla = track.stage == "hekla"
 	_moon_buses()
 	# Underwater muffle: one low-pass on the Music bus, enabled only on the ocean.
 	if AudioServer.get_bus_effect_count(music_bus) == 0:
 		AudioServer.add_bus_effect(music_bus, AudioEffectLowPassFilter.new())
 	music_lp = AudioServer.get_bus_effect(music_bus, 0)
 	music_lp.cutoff_hz = 19000.
-	AudioServer.set_bus_effect_enabled(music_bus, 0, ocean)
+	AudioServer.set_bus_effect_enabled(music_bus, 0, ocean or hekla)
 	for id in ["pad", "pulse", "lead", "dawn", "drive", "air", "road", "scrub", "plasma"]:
 		var player := AudioStreamPlayer.new()
 		player.bus = "Music" if id in ["pad","pulse","lead","dawn"] else "Engine"
-		var stem: String = {"moon": "moon", "preserve": "preserve", "ocean": ("preserve" if id == "dawn" else "moon")}.get(track.stage, "")
+		var stem: String = {"moon": "moon", "preserve": "preserve", "ocean": ("preserve" if id == "dawn" else "moon"), "hekla": ("preserve" if id == "dawn" else "moon")}.get(track.stage, "")
 		player.stream = _read((stem + "_" + id) if stem != "" and id in ["pad","pulse","lead","dawn"] else id, true)
 		player.volume_db = -65
 		add_child(player)
@@ -138,7 +145,7 @@ func _ready():
 	fx.stream.buffer_length=.065
 	add_child(fx)
 	_fx=fx
-	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_curtain", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city"]:
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_curtain", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop"]:
 		var vo_path := "res://tools/audio_assets/%s.wav" % id
 		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
 			voice_clips[id] = _read(id, false)
@@ -194,6 +201,22 @@ func _ready():
 			th.max_polyphony = 2
 			add_child(th)
 			oc_cues[id] = th
+	if hekla:
+		for id in HEKLA_BEDS:
+			var bed := AudioStreamPlayer.new()
+			bed.bus = "Ambience"
+			bed.stream = _read(id, true)
+			bed.volume_db = -80
+			add_child(bed)
+			loops[id] = bed
+		for id in ["sfx_hk_ice_crack", "sfx_hk_steam_blast", "sfx_hk_rail_launch", "sfx_hk_eruption", "sfx_hk_volcanic_thunder", "sfx_mn_landing"]:
+			var cue_player := AudioStreamPlayer.new()
+			# Ice cracks and thunder ride the Music bus so the cave muffle takes them too.
+			cue_player.bus = "Music" if id in ["sfx_hk_ice_crack", "sfx_hk_volcanic_thunder"] else "SFX"
+			cue_player.stream = _read(id, false)
+			cue_player.max_polyphony = 3
+			add_child(cue_player)
+			hk_cues[id] = cue_player
 	if moon:
 		# Beds loop from the start inside `loops`; one-shot cues are separate players.
 		for id in ["sfx_mn_tunnel_hum", "sfx_mn_regolith", "sfx_mn_vacuum_cabin", "sfx_mn_structure_road", "sfx_pr_meadow"]:
@@ -259,12 +282,12 @@ func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.
 	if stopping or race == null or race._demo or race.calibrating or race.paused: return
 	if not race.controls.options.get("Copilot", 1): return
 	# Stage-specific recordings of the shared callouts.
-	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_", "ocean": "vo_oc_"}.get(race.track.stage, "")
+	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_", "ocean": "vo_oc_", "hekla": "vo_hk_"}.get(race.track.stage, "")
 	if pre != "" and id in ["vo_online", "vo_jump"] and voice_clips.has(pre + id.substr(3)):
 		id = pre + id.substr(3)
 	elif moon and id == "vo_hull_warn" and voice_clips.has("vo_mn_breach"):
 		id = "vo_mn_breach"
-	if (moon or ocean) and not voice_clips.has(id):
+	if (moon or ocean or hekla) and not voice_clips.has(id):
 		# No recorded moon line: subtitle only, never a placeholder voice.
 		if _vo_cooldowns.get(id, 0.0) > 0.0: return
 		_vo_cooldowns[id] = cooldown
@@ -400,6 +423,7 @@ func _process(delta):
 	if moon: _moon_mix(delta, s, v, music, racing)
 	if preserve: _preserve_mix(delta, s, v, racing)
 	if ocean: _ocean_mix(delta, s, v, racing)
+	if hekla: _hekla_mix(delta, s, v, racing)
 	last_distance = s
 	if race.paused: drive = 0.
 	_mix("drive",drive*(.33+.35*v),.49+v*1.83,k)
@@ -414,7 +438,7 @@ func _process(delta):
 	for start in track.RINGS:
 		if s >= start and s <= start+254: inside = true
 	if moon: inside = inside or vac_out > .5
-	var deep: bool = ocean and track.submerged(s) > 0.
+	var deep: bool = (ocean and track.submerged(s) > 0.) or (hekla and s > 2900. and s < track.HEKLA_BREACH)
 	lowpass.cutoff_hz = lerpf(lowpass.cutoff_hz,(120. if moon and vac_out > .5 else 3100.) if inside else (1400. if deep else 19000.),k)
 	# Engine and road drop under a copilot line, as the music does.
 	if voice_player and voice_player.playing:
@@ -505,6 +529,62 @@ func _ocean_mix(delta: float, s: float, v: float, racing: bool):
 				p.pitch_scale = t[3]
 				_play(p)
 	oc_last_s = s
+
+# Hekla: wind on the tundra; inside the glacier everything is muffled and the ice creaks;
+# the breakthrough opens the filters at once on a steam blast and the foundry roar; the
+# magma tube closes in; the rail whines, the eruption fires the car out into cold wind.
+func _hekla_mix(delta: float, s: float, v: float, racing: bool):
+	var track = race.track
+	var breach: float = track.HEKLA_BREACH
+	var gap: float = track.GAP_START
+	var cave := smoothstep(2820., 2940., s) * (1. if s < breach else 0.)
+	var fire := (1. if s >= breach else 0.) * (1. - smoothstep(gap - 10., gap + 30., s))
+	var tube := smoothstep(8150., 8300., s) * (1. - smoothstep(9880., 10100., s))
+	var open := (1. - smoothstep(2700., 2940., s)) + smoothstep(gap, gap + 60., s)
+	var calm := (1. if not race.paused else .5)
+	var k := 1. - exp(-delta / .3)
+	_mix("sfx_hk_tundra_wind", open * 1.1 * calm, .85 + .3 * v, k)
+	_mix("sfx_hk_ice_cave", cave * 1.3 * calm, 1., k)
+	_mix("sfx_hk_foundry", fire * (1. - .7 * tube) * 1.25 * calm, 1. + .12 * smoothstep(9880., gap, s), 1. if hk_last_s < breach and s >= breach else k)
+	_mix("sfx_hk_magma_tube", maxf(tube, smoothstep(9880., 10200., s) * fire) * 1.3 * calm, 1., k)
+	music_lp.cutoff_hz = lerpf(music_lp.cutoff_hz, 900. if cave > .5 else 19000., 1. - exp(-delta / (.25 if cave > .5 else .05)))
+	if racing and not race.paused:
+		hk_creak -= delta
+		if cave > .5 and hk_creak <= 0.:
+			hk_creak = randf_range(3.5, 7.)
+			var c: AudioStreamPlayer = hk_cues["sfx_hk_ice_crack"]
+			c.pitch_scale = randf_range(.7, 1.1)
+			c.volume_db = randf_range(-9., -3.)
+			_play(c)
+		if hk_last_s < breach - 12. and s >= breach - 12.:
+			hk_cues["sfx_hk_steam_blast"].volume_db = 3.
+			_play(hk_cues["sfx_hk_steam_blast"])
+			hk_cues["sfx_hk_ice_crack"].pitch_scale = 1.2
+			hk_cues["sfx_hk_ice_crack"].volume_db = 2.
+			_play(hk_cues["sfx_hk_ice_crack"])
+			lift_time = 4.
+		if hk_last_s < 9880. and s >= 9880.:
+			hk_cues["sfx_hk_rail_launch"].volume_db = 0.
+			_play(hk_cues["sfx_hk_rail_launch"])
+		if hk_last_s < gap - 330. and s >= gap - 330.:
+			hk_cues["sfx_hk_eruption"].volume_db = 4.
+			_play(hk_cues["sfx_hk_eruption"])
+			lift_time = 5.
+		if hk_last_s < track.GAP_END and s >= track.GAP_END:
+			_play(hk_cues["sfx_mn_landing"])
+		for h in track.HOPS:
+			if hk_last_s < h[1] and s >= h[1]:
+				hk_cues["sfx_mn_landing"].volume_db = 4. if h[3] > 0. else -2.
+				_play(hk_cues["sfx_mn_landing"])
+	hk_last_s = s
+
+# Volcanic lightning in the ash column (hekla.gd, rising edge of each flash).
+func hekla_thunder():
+	if not hekla or race.paused: return
+	var p: AudioStreamPlayer = hk_cues["sfx_hk_volcanic_thunder"]
+	p.pitch_scale = randf_range(.85, 1.1)
+	p.volume_db = randf_range(-2., 3.)
+	_play(p)
 
 # A big wave breaking over the deck (ocean.gd): the landing thud pitched down and the splash.
 func wave_strike():

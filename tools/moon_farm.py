@@ -301,10 +301,17 @@ def hab_tower(floors, w, d, setback, accent='7fd8ff'):
             for i in range(n):
                 c = -length / 2 + seg * (i + .5); lit = R.random() < .7
                 col = (R.choice(WARM) if R.random() < .8 else hexc(R.choice(('bfe6ff', 'e8f4ff')))) if lit else hexc(R.choice(('283240', '1d2633', '3a4656')))
+                # Panes sit .45 m back behind mullion fins and a head band, so each window reads recessed.
+                inset = off - (.45 if off > 0 else -.45)
+                e = -length / 2 + seg * i
                 if ax == 'x':
-                    box(m, (c, y + 1.9, off), (seg - .25, 2.6, .12), col, 4 if lit else 2)
+                    box(m, (c, y + 1.9, inset), (seg - .25, 2.6, .12), col, 4 if lit else 2)
+                    box(m, (e, y + 1.9, off - (.22 if off > 0 else -.22)), (.22, 3.0, .5), hexc('eeede9'))
                 else:
-                    box(m, (off, y + 1.9, c), (.12, 2.6, seg - .25), col, 4 if lit else 2)
+                    box(m, (inset, y + 1.9, c), (.12, 2.6, seg - .25), col, 4 if lit else 2)
+                    box(m, (off - (.22 if off > 0 else -.22), y + 1.9, e), (.5, 3.0, .22), hexc('eeede9'))
+            if ax == 'x': box(m, (0, y + 3.25, off - (.22 if off > 0 else -.22)), (length, .3, .5), hexc('e3e2de'))
+            else: box(m, (off - (.22 if off > 0 else -.22), y + 3.25, 0), (.5, .3, length), hexc('e3e2de'))
             # balcony rail (thin glass-white band) and a planter on every third floor
             if ax == 'x':
                 box(m, (0, y + 1.0, off + (1.15 if off > 0 else -1.15)), (W + 2.3, .08, .06), hexc('dfe9ef'))
@@ -328,9 +335,15 @@ def hab_tower(floors, w, d, setback, accent='7fd8ff'):
     for f in range(0, floors, 4): box(m, (0, f * 3.4 + .42, d / 2 + 1.22), (w * .6, .12, .05), ac, 3)
     # Corner fins running the full height, rooftop plant room, antennas with beacons and a lit name board.
     H = floors * fh
+    # Bevelled corners: a chamfer panel set at 45 degrees on each corner, full height.
     for sx in (-1, 1):
         for sz in (-1, 1):
-            box(m, (sx * (w / 2 + .9), H / 2, sz * (d / 2 + .9)), (.35, H, .35), hexc('f2f1ee'))
+            box(m, (sx * (w / 2 + .5), H / 2, sz * (d / 2 + .5)), (2.6, H, .5), hexc('f2f1ee'), 2, 0., sx * sz * pi / 4)
+    # Rooftop dome: a glazed garden dome on a lit ring.
+    rd = min(W, D) * .32
+    cyl(m, (W * .15, y + .5, D * .15), (W * .15, y + 1.1, D * .15), rd + .3, rd + .3, hexc('e9e7e2'), 2, 16)
+    cyl(m, (W * .15, y + 1.1, D * .15), (W * .15, y + 1.3, D * .15), rd + .35, rd + .35, ac, 3, 16)
+    ball(m, (W * .15, y + 1.2, D * .15), rd, hexc('bfe6ff'), 4, 16, 8, 0., .75)
     box(m, (-W * .2, y + 2.2, -D * .2), (W * .35, 2.6, D * .3), hexc('d8d9db'))
     for k in range(3):
         ax_, az_ = R.uniform(-W / 3, W / 3), R.uniform(-D / 3, D / 3); hh = R.uniform(4, 9)

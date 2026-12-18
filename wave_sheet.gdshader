@@ -38,18 +38,20 @@ void fragment(){
  float streak=vn(vec2(q.x,q.y*.25))*.55+vn(vec2(q.x*.4,q.y*1.5))*.45;
  streak=smoothstep(.25,.85,streak);
  float fall=smoothstep(.45,1.,p);
- // Tear into tendrils toward the lip and as it falls.
- float tear=smoothstep(.4,.6,vn(vec2(UV.x*34.,UV.y*4.+p*4.))*.7+vn(vec2(UV.x*90.,UV.y*9.))*.3+.62-UV.y*.55-fall*.6);
- float a=tear*body*(1.-smoothstep(.8,1.,p))*smoothstep(0.,.08,p);
- // Green-black water in the face, white only where it tears: lip, streaks, the fall.
- vec3 water=mix(vec3(.04,.12,.12),vec3(.2,.38,.38),streak);
- vec3 foam=vec3(.85,.9,.92);
- float white=clamp(lip*smoothstep(.2,.6,streak+.3)+fall*.5*streak+smoothstep(.6,.9,streak)*.6,0.,1.);
+ // Solid body; only the crest tears, and as it falls the sheet breaks into vertical curtains.
+ float n1=vn(vec2(UV.x*34.,UV.y*4.+p*4.))*.7+vn(vec2(UV.x*90.,UV.y*9.))*.3;
+ float crest_tear=1.-smoothstep(.82,1.,UV.y)*smoothstep(.45,.7,n1);
+ float curtains=mix(1.,smoothstep(.35,.55,vn(vec2(UV.x*70.,UV.y*1.5+p*6.))),fall);
+ float a=crest_tear*curtains*body*(1.-smoothstep(.82,1.,p))*smoothstep(0.,.06,p);
+ // Heavy dark-green water in the face, a thick churning white crest.
+ vec3 water=mix(vec3(.01,.07,.06),vec3(.05,.2,.16),streak);
+ vec3 foam=vec3(.88,.92,.93);
+ float crest=smoothstep(.55,.75,UV.y+.15*n1);
+ float white=clamp(crest*(.75+.25*streak)+fall*.6*streak+smoothstep(.7,.95,streak)*.3,0.,1.);
  ALBEDO=mix(water,foam,white);
- // Thin out right in front of the lens: the car punches through, the screen never washes.
- float near=smoothstep(5.,18.,length(wpos-CAMERA_POSITION_WORLD));
- ALPHA=clamp(a*(.45+.25*streak+.4*white),0.,.92)*near;
- ROUGHNESS=.25;
- SPECULAR=.6;
- EMISSION=vec3(.5,.62,.8)*flash*.6*ALPHA;
+ float near=smoothstep(4.,14.,length(wpos-CAMERA_POSITION_WORLD));
+ ALPHA=clamp(a*mix(.93,1.,white),0.,1.)*near;
+ ROUGHNESS=mix(.12,.6,white);
+ SPECULAR=.55;
+ EMISSION=vec3(.5,.62,.8)*flash*.5*(.3+white);
 }

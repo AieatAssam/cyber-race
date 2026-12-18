@@ -67,6 +67,11 @@ void fragment(){
  vec2 fz=nxy(macro_n,ra*.013)+nxy(macro_n,ra*.047+.4)*.7,fx=nxy(macro_n,rb*.013)+nxy(macro_n,rb*.047+.4)*.7;
  vec3 crack=mix(vec3(fz.x,fz.y,0.),vec3(0.,fx.y,fx.x),bx);
  rock*=1.-.4*clamp(-crack.y*1.3,0.,1.);
+ // Bedding: warm and cool strata bands that wander gently, strongest on steep faces.
+ float bed=wp.y*.11+(mv2-.5)*1.6+texture(macro,vec2((wp.x+wp.z)*.004,0.)).r*2.;
+ float band=smoothstep(.2,.8,abs(fract(bed)-.5)*2.);
+ float band2=step(.82,fract(bed*.37+.13));
+ rock*=mix(vec3(1.08,1.02,.93),vec3(.86,.88,.92),band)*mix(1.,.72,band2);
  vec3 sand=vec3(1.5,.92,.6);
  rock=mix(rock,dot(rock,vec3(.4))*sand,canyon*.85);
  gravel=mix(gravel,dot(gravel,vec3(.36))*sand,canyon*.7);

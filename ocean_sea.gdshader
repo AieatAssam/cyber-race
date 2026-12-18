@@ -10,8 +10,8 @@ uniform vec3 sun_dir=vec3(.35,.62,-.7);
 uniform vec2 cut_a=vec2(1e6);
 uniform vec2 cut_b=vec2(1e6);
 uniform sampler2D cau:source_color,repeat_enable,filter_linear_mipmap;
-uniform vec3 deep:source_color=vec3(.03,.08,.1);
-uniform vec3 shallow:source_color=vec3(.14,.32,.32);
+uniform vec3 deep:source_color=vec3(.008,.05,.045);
+uniform vec3 shallow:source_color=vec3(.05,.2,.16);
 uniform vec3 calm_deep:source_color=vec3(.0,.22,.38);
 uniform vec3 calm_shallow:source_color=vec3(.0,.62,.68);
 varying vec3 wp;
@@ -54,7 +54,9 @@ void fragment(){
  if(FRONT_FACING){
   vec3 b=mix(mix(calm_deep,deep,storm),mix(calm_shallow,shallow,storm),crest*.8+.2*n);
   // White caps on every crest, torn streaks down the backs of the swells.
-  float foam=storm*smoothstep(.5,.62,crest+.3*n-.1)+storm*.4*smoothstep(.7,.8,n2*.6+n*.35);
+  // Crest foam is broken into lace so capped swell tops never read as solid white hills.
+  float lace=smoothstep(.42,.7,vn(p*.9+vec2(t*.5,-t*.3))*.55+vn(p*2.6-t*.8)*.25+n*.2);
+  float foam=storm*smoothstep(.55,.75,crest+.3*n-.1)*lace+storm*.4*smoothstep(.7,.8,n2*.6+n*.35);
   foam+=(1.-storm)*.05*smoothstep(.9,1.3,n);
   float calm=1.-smoothstep(.15,.4,storm);
   float cz=pow(vn(p*.7+t*.4)*vn(p*1.3-t*.5),1.2);

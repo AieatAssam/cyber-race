@@ -5,7 +5,7 @@ extends Node3D
 ## configure_bounce(), mist(), atmosphere() and SHOTS.
 ## Assets come from flora.glb and preserve_kit.glb by object name through mesh().
 ## A missing file or object becomes a primitive of the size listed in FALLBACK.
-const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
+const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7690,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10440,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
 const NEAR_TREES=150.
@@ -955,7 +955,7 @@ func perch(s0:int,s1:int,side:int,d0:float,d1:float)->Vector2:
 	return best
 
 func in_gap(s)->bool:
-	return s>=track.GAP_START and s<track.GAP_END
+	return track.airborne(s)
 
 func road():
 	var st=SurfaceTool.new()
@@ -1091,9 +1091,6 @@ func tunnel():
 func gorge_ledges():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=4411
-	var slabs=[]
-	var shrubs=[]
-	var tints=[]
 	for di in 60:
 		var d:=-260.+di*8.7+rng.randf_range(-2.,2.)
 		if absf(d)<46. or absf(d+112.)<20. or absf(d-92.)<16.: continue
@@ -1102,46 +1099,28 @@ func gorge_ledges():
 			var t:=upright(11360.+k,Vector3(d,0,0))
 			var h:=height(t.origin.x,t.origin.z)
 			for li in 6:
-				var lv:float=[360.,380.,398.,418.,436.,455.][li]+sin(d*.021+li*1.7)*7.+sin(d*.07+li)*2.5
+				var lv:float=[330.,346.,362.,378.,394.,408.][li]+sin(d*.021+li*1.7)*7.+sin(d*.07+li)*2.5
 				if prev<lv and h>=lv and rng.randf()<.85:
-					var wide:=rng.randf_range(10.,22.)
-					var out:=rng.randf_range(1.,3.2)
-					var b:=t.basis.rotated(Vector3.UP,rng.randf_range(-.2,.2)).rotated(t.basis.z,rng.randf_range(-.12,.12))
-					var o:=t.origin+Vector3(0,lv-t.origin.y,0)+t.basis.z*out*.4
-					slabs.append(Transform3D(b.scaled(Vector3(wide,rng.randf_range(1.,2.6),out*2.)),o))
-					tints.append(Color(.24,.23,.21).darkened(rng.randf()*.3))
-					if out>2. and lv<440.:
+					# Ledge: a scanned boulder flattened into a shelf, bedded into the face.
+					var wide:=rng.randf_range(9.,20.)
+					var out:=rng.randf_range(2.,4.5)
+					var b:=t.basis.rotated(Vector3.UP,rng.randf_range(0.,TAU))
+					var o:=t.origin+Vector3(0,lv-t.origin.y,0)+t.basis.z*out*.2
+					var boulder:="Boulder_A" if rng.randf()<.5 else "Boulder_B"
+					place(boulder,Transform3D(b.scaled(Vector3(wide/6.,rng.randf_range(.35,.7),out*2./6.)),o))
+					if out>2.8 and lv<440.:
 						for q in rng.randi_range(1,3):
-							shrubs.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.,.7,1.)*rng.randf_range(1.6,3.2)),o+b.x*rng.randf_range(-wide*.4,wide*.4)+Vector3(0,2.2,0)))
+							var at_:=o+t.basis.x*rng.randf_range(-wide*.35,wide*.35)+Vector3(0,1.2,0)
+							if rng.randf()<.35: place("Pine_B",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.25,.45)),at_))
+							else: place("Bush_A" if rng.randf()<.5 else "Bush_B",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.8,1.4)),at_))
 			prev=h
-	var sm=BoxMesh.new()
-	var rock=StandardMaterial3D.new()
-	rock.albedo_color=Color(.34,.33,.31)
-	rock.roughness=.9
-	sm.material=rock
-	_ledge_multi(sm,slabs,[])
-	var bm=SphereMesh.new()
-	bm.radial_segments=8
-	bm.rings=4
-	var leaf=StandardMaterial3D.new()
-	leaf.albedo_color=Color(.2,.34,.14)
-	leaf.roughness=.9
-	bm.material=leaf
-	_ledge_multi(bm,shrubs,[])
-
-func _ledge_multi(m:Mesh,items:Array,colors:Array):
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.use_colors=not colors.is_empty()
-	mm.mesh=m
-	mm.instance_count=items.size()
-	for i in items.size():
-		mm.set_instance_transform(i,items[i])
-		if mm.use_colors: mm.set_instance_color(i,colors[i])
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=mm
-	node.visibility_range_end=2500.
-	add_child(node)
+	# Scree fans at the foot of the wall.
+	for k in 140:
+		var d:=rng.randf_range(-250.,250.)
+		var t:=upright(rng.randf_range(11370.,11400.),Vector3(d,0,0))
+		var y:=height(t.origin.x,t.origin.z)
+		if y>358.: continue
+		place(["Rock_A","Rock_B","Rock_C","Rock_D"][k%4],Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*rng.randf_range(.8,2.)),Vector3(t.origin.x,y,t.origin.z)))
 
 func falls(top:Vector3,bottom:Vector3,width:float):
 	var side=(bottom-top).cross(Vector3.UP).normalized()
@@ -1168,8 +1147,8 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		p+=away*9.*smoothstep(top.y-2.,top.y-30.,p.y)
 		if i: run+=p.distance_to(rows[-1][0])
 		rows.append([p,run])
-	# Three sheets: the main curtain, a narrower core and an aerated front of strands, each further off the wall.
-	for layer in 3:
+	# One translucent body sheet; the visible water is the falling clumps and spray below.
+	for layer in 1:
 		var st=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var half=width*[.5,.36,.26][layer]
@@ -1189,29 +1168,76 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		sheet.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 		add_child(sheet)
-	# Wet dark rock behind the water: a glossy band draped on the cliff face itself.
-	if not mats.has("wet_rock"):
-		mats.wet_rock=StandardMaterial3D.new()
-		mats.wet_rock.albedo_color=Color(.12,.1,.08)
-		mats.wet_rock.roughness=.55
-		mats.wet_rock.metallic_specular=.45
-		mats.wet_rock.cull_mode=BaseMaterial3D.CULL_DISABLED
-	var wst=SurfaceTool.new()
-	wst.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var wr=[]
-	for i in 33:
-		var p=top.lerp(bottom,i/32.)
-		p.y=clampf(height(p.x,p.z)+.4,bottom.y,top.y)
-		wr.append(p)
-	for i in 32:
-		for k in [[i,-1],[i,1],[i+1,-1],[i,1],[i+1,1],[i+1,-1]]:
-			wst.add_vertex(wr[k[0]]+side*k[1]*width*.46)
-	wst.generate_normals()
-	var wet=MeshInstance3D.new()
-	wet.mesh=wst.commit()
-	wet.material_override=mats.wet_rock
-	wet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(wet)
+	# Falling water as broken white clumps: soft billboards dropped from the lip under gravity,
+	# spreading and thinning as they fall, so the fall reads white and broken, not striped.
+	var drop_h=top.y-bottom.y
+	var fall_t=sqrt(2.*maxf(drop_h,10.)/9.8)
+	# Several strands of uneven width and density across the lip, not one uniform curtain.
+	var srng=RandomNumberGenerator.new()
+	srng.seed=int(width*97.+top.x)
+	var gaps_:=0.
+	var strands=[]
+	while gaps_<.92:
+		var sw:float=srng.randf_range(.12,.38)
+		strands.append([gaps_+sw*.5,minf(sw,1.-gaps_),srng.randf_range(.5,1.5)])
+		gaps_+=sw+srng.randf_range(.02,.1)
+	for st_ in strands:
+		var sw:float=st_[1]
+		var dens:float=st_[2]
+		var ox:float=(st_[0]-.5)*width
+		var clumps=GPUParticles3D.new()
+		clumps.amount=clampi(int(width*24.*sw*dens),60,900)
+		clumps.lifetime=fall_t
+		clumps.preprocess=fall_t
+		clumps.randomness=.5
+		clumps.fixed_fps=30
+		var cm=ParticleProcessMaterial.new()
+		cm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		cm.emission_box_extents=Vector3(width*.46*sw,.5,1.)
+		cm.direction=Vector3(0,-.3,1)
+		cm.spread=8.
+		cm.initial_velocity_min=2.
+		cm.initial_velocity_max=5.
+		cm.gravity=Vector3(0,-9.8,0)
+		cm.damping_min=0.
+		cm.damping_max=.6
+		cm.scale_min=clampf(width*sw*.18,2.,9.)
+		cm.scale_max=clampf(width*sw*.4,3.5,18.)
+		var spread=Curve.new()
+		spread.max_value=2.
+		spread.add_point(Vector2(0,.45))
+		spread.add_point(Vector2(1,1.6))
+		cm.scale_curve=CurveTexture.new()
+		cm.scale_curve.curve=spread
+		var life=Gradient.new()
+		life.offsets=PackedFloat32Array([0.,.06,.8,1.])
+		life.colors=PackedColorArray([Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,.9),Color(1,1,1,0)])
+		cm.color_ramp=GradientTexture1D.new()
+		cm.color_ramp.gradient=life
+		clumps.process_material=cm
+		clumps.draw_pass_1=QuadMesh.new()
+		if not mats.has("clump"):
+			mats.clump=mats.spray.duplicate()
+			mats.clump.set_shader_parameter("dense",1.)
+		clumps.material_override=mats.clump
+		clumps.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var lip_at:Vector3=rows[1][0]+away*2.
+		clumps.transform=Transform3D(Basis.looking_at(-away),lip_at).translated_local(Vector3(ox,0,0))
+		clumps.visibility_aabb=AABB(Vector3(-width,-drop_h-20.,-40.),Vector3(width*2.,drop_h+40.,80.))
+		clumps.visibility_range_end=2200.
+		add_child(clumps)
+	# Churning foam pool at the foot.
+	var pool=MeshInstance3D.new()
+	var pq=PlaneMesh.new()
+	pq.size=Vector2(width*1.9,width*1.4)
+	pool.mesh=pq
+	if not mats.has("foam"):
+		mats.foam=ShaderMaterial.new()
+		mats.foam.shader=load("res://foam.gdshader")
+	pool.material_override=mats.foam
+	pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.transform=Transform3D(Basis.looking_at(-away),bottom+away*(width*.3)+Vector3(0,.4,0))
+	add_child(pool)
 	# Spray boils up where the water lands, drifts out and thins. Fog for close passes.
 	var drop=top.y-bottom.y
 	var puffs=GPUParticles3D.new()
@@ -1420,6 +1446,35 @@ func structures():
 				place("Cliff_B",(t.rotated_local(Vector3.UP,face[4]+rng.randf_range(-.07,.07))*Transform3D(Basis(Vector3.RIGHT,-.12),Vector3(0,0,rng.randf_range(-1.5,1.5)))).scaled_local(Vector3.ONE*sc))
 	for f in _spots: falls(f[0],f[1],f[2])
 	gorge_ledges()
+	_climb_rails()
+	# Spray from the falls drifting across the flight line at the leap.
+	var drift=GPUParticles3D.new()
+	drift.amount=70
+	drift.lifetime=7.
+	drift.preprocess=7.
+	drift.fixed_fps=30
+	var dm=ParticleProcessMaterial.new()
+	dm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	dm.emission_box_extents=Vector3(90.,25.,70.)
+	dm.direction=Vector3(-1,.15,0)
+	dm.spread=20.
+	dm.initial_velocity_min=3.
+	dm.initial_velocity_max=7.
+	dm.gravity=Vector3.ZERO
+	dm.scale_min=10.
+	dm.scale_max=26.
+	var dg=Gradient.new()
+	dg.offsets=PackedFloat32Array([0.,.3,1.])
+	dg.colors=PackedColorArray([Color(1,1,1,0),Color(1,1,1,.55),Color(1,1,1,0)])
+	dm.color_ramp=GradientTexture1D.new()
+	dm.color_ramp.gradient=dg
+	drift.process_material=dm
+	drift.draw_pass_1=QuadMesh.new()
+	drift.material_override=mats.spray
+	drift.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	drift.transform=upright(11330,Vector3(0,-30,0))
+	drift.visibility_aabb=AABB(Vector3(-200,-80,-150),Vector3(400,160,300))
+	add_child(drift)
 	tech()
 	# Layered mist: a dense ground layer in the hollows and a thin one at mid-trunk.
 	for s in range(200,2800,330):
@@ -1640,6 +1695,12 @@ func _plan_falls():
 		var pool=upright(11378,Vector3(item[0],0,0)).origin
 		pool.y=345.5
 		_spots.append([lip,pool,float(item[1])])
+	# The waterfall drop: a big fall pours off the canyon lip beside the road as the cars drop.
+	var dl=upright(7700,Vector3(112,0,0)).origin
+	var df=upright(7700,Vector3(42,0,0)).origin
+	dl.y=height(dl.x,dl.z)+.5
+	df.y=height(df.x,df.z)+.5
+	_spots.append([dl,df,46.])
 	var head=upright(8744).origin
 	var foot=upright(8612).origin
 	head.y=height(head.x,head.z)+.6
@@ -1924,10 +1985,15 @@ func atmosphere(game,s:float):
 				if line.size(): game.race.sound.speak(line[0],line[1],1,30.)
 			_vo_biome=dom
 		# Landmark callouts a few seconds before the eco-bridge and the seed-vault portal.
-		if _vo_spots.is_empty(): _vo_spots=[[ECO-260.,"vo_pr_overpass","WILDLIFE OVERPASS AHEAD"],[TUNNEL[0]-260.,"vo_pr_seed_vault","SEED VAULT PORTAL"]]
+		if _vo_spots.is_empty(): _vo_spots=[[ECO-260.,"vo_pr_overpass","WILDLIFE OVERPASS AHEAD"],[TUNNEL[0]-260.,"vo_pr_seed_vault","SEED VAULT PORTAL"],[7470.,"vo_pr_falls_drop","WATERFALL DROP AHEAD  //  HOLD IT STRAIGHT"],[10200.,"vo_pr_headwall","HEADWALL MAG-RAIL  //  ADHESION ENGAGED"]]
 		for v in _vo_spots:
 			if v[0]>-1e8 and s>=v[0] and s<v[0]+200.:
-				game.race.sound.speak(v[1],v[2],1,30.)
+				var snd=game.race.sound
+				if snd.voice_clips.has(v[1]): snd.speak(v[1],v[2],1,30.)
+				elif not game.race._demo:
+					# Not recorded yet: subtitle only, never a placeholder voice.
+					snd.copilot_line=v[2]
+					snd.copilot_timer=3.
 				v[0]=-1e9
 	# Mean fps per biome for --verify runs.
 	if game.verify and game.race and game.race.countdown<=0. and _fps[0]<6:
@@ -1976,3 +2042,40 @@ func _process(_dt):
 		var v:PackedFloat64Array=_look.pop_front()
 		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],v[2] if v.size()>2 else 3]])
 		_look_wait=0
+
+# Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck.
+func _climb_rails():
+	var rails=[]
+	for w in track.CLIMBS:
+		var at:float=w[0]-40.
+		while at<w[1]+30.:
+			var f:Transform3D=track.frame(at)
+			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
+			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
+			# Rail gantries over the climb: two posts and a lit crossbar every 24 m.
+			if int(at)%24==0:
+				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
+				rails.append(Transform3D(f.basis.scaled(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
+			if int(at)%30==0:
+				for side in [-1.,1.]:
+					var o:Vector3=f*Vector3(side*(27.+float(int(at)%7)),-6.,0)
+					place("Cliff_A" if int(at)%60==0 else "Cliff_B",Transform3D(Basis(Vector3.UP,atan2(f.basis.z.x,f.basis.z.z)+(PI*.5 if side>0 else -PI*.5)),o))
+					place("Boulder_A",Transform3D(Basis(Vector3.UP,at).scaled(Vector3.ONE*.8),f*Vector3(side*24.,-1.,4.)))
+			at+=2.
+	if rails.is_empty(): return
+	var m=BoxMesh.new()
+	var mat=StandardMaterial3D.new()
+	mat.albedo_color=Color(.35,.85,1.)
+	mat.emission_enabled=true
+	mat.emission=Color(.35,.85,1.)
+	mat.emission_energy_multiplier=3.
+	m.material=mat
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.mesh=m
+	mm.instance_count=rails.size()
+	for i in rails.size(): mm.set_instance_transform(i,rails[i])
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)

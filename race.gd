@@ -107,6 +107,7 @@ var passing := []
 var touched := []
 var last_hop := false
 var airtime := 0.
+var _gap_air := 0.
 var air_bonus := 0
 var landing_timer := 0.
 const NAMES = ["Vega", "Kestrel", "Oni", "Rook", "Nova"]
@@ -418,8 +419,13 @@ func _drive_player(delta: float) -> void:
 	var bend: float = road_now.basis.z.signed_angle_to(road_next.basis.z, Vector3.UP) / 8.0
 	var road_ahead: Transform3D = track.frame(distance + 20.0)
 	var bend_ahead: float = road_next.basis.z.signed_angle_to(road_ahead.basis.z, Vector3.UP) / 12.0
+	# Preserve/moon mag-rail climbs: a steep crest is not a turn, so measure bends on the level.
+	if track.stage in ["preserve", "moon"] and not track.CLIMBS.is_empty():
+		var flat := Vector3(1., 0., 1.)
+		bend = (road_now.basis.z*flat).signed_angle_to(road_next.basis.z*flat, Vector3.UP) / 8.0
+		bend_ahead = (road_next.basis.z*flat).signed_angle_to(road_ahead.basis.z*flat, Vector3.UP) / 12.0
 	var wall_t: float = track.adhesion(distance)
-	wall_adhesion = wall_t
+	wall_adhesion = wall_t if track.CLIMBS.is_empty() else maxf(wall_t, track.climb(distance))
 	wall_angle_deg = rad_to_deg(acos(clampf(road_now.basis.y.y, -1.0, 1.0)))
 	var grav_lat: float = Vector3.DOWN.dot(road_now.basis.x)
 
@@ -485,7 +491,7 @@ func _drive_player(delta: float) -> void:
 		drift_input = controls.held("Drift")
 
 	_steer = move_toward(_steer, steer_input, delta * 8.5)
-	var flying: bool = distance >= track.GAP_START and distance < track.GAP_END
+	var flying: bool = track.airborne(distance)
 	_drifting = not flying and drift_input and absf(_steer) > 0.12 and speed > 12.0
 	if _drifting:
 		if drift_charge == 0.: _skill("Drift")
@@ -501,10 +507,13 @@ func _drive_player(delta: float) -> void:
 	var hop = not _demo and controls.held("Hop")
 	if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
 		hop_time = 1.8 if track.stage == "moon" else .75
+		# Hekla foundry: the updraft off the magma lake carries a hop further.
+		if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000.: hop_time = 1.15
 		_skill("Air")
 	last_hop = hop
 	hop_time = maxf(0.,hop_time-delta)
 	hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
+	if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000. and hop_time > 0.: hop_height = sin(clampf(hop_time, 0., 1.15)*PI/1.15)*2.0
 	if hop_height > 0. and not flying: _gain(delta*.1)
 	pad_flash = maxf(0., pad_flash - delta * 1.6)
 	track.pad_flash(last_strip, pad_flash)
@@ -521,6 +530,8 @@ func _drive_player(delta: float) -> void:
 			_skill("Induction")
 	# Ocean launch shaft: the magnetic catapult fires the car up the water column.
 	if track.stage == "ocean" and distance > 9600. and distance < track.GAP_START: turbo = maxf(turbo, .3)
+	# Hekla launch rail: the stators fire the car up the vent.
+	if track.stage == "hekla" and distance > 9900. and distance < track.GAP_START: turbo = maxf(turbo, .3)
 	var can_ignite := boost >= BOOST_MIN or (_manual_boosting and boost > 0.001)
 	var manual := not flying and boost_input and throttle > .05 and can_ignite and stall <= 0.
 	_manual_boosting = manual
@@ -561,7 +572,7 @@ func _drive_player(delta: float) -> void:
 			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
 		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
 			_vo_jump_done = true
-			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else "WATERFALL GORGE"))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
+			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else ("ERUPTION LAUNCH" if track.stage == "hekla" else "WATERFALL GORGE")))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
 		elif not _vo_final_done and distance >= 12000.0:
 			_vo_final_done = true
 			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
@@ -595,9 +606,14 @@ func _drive_player(delta: float) -> void:
 				sound.speak("vo_mn_dust", "DUNE SEA  //  REGOLITH ON THE DECK", 1, 60.0)
 			if distance >= 7000.0 and distance < 7060.0:
 				sound.speak("vo_mn_mass_driver", "MASS DRIVER OVERHEAD", 2, 60.0)
+		if track.stage == "hekla":
+			# Hekla callouts, recorded as vo_hk_* (vo_hk_hop is subtitle only until recorded).
+			for c in [[320.0, "vo_hk_tundra", "POLAR NIGHT  //  ICE ON THE DECK  //  GRIP DOWN"], [2200.0, "vo_hk_crevasse", "CREVASSE AHEAD  //  WE ARE GOING UNDER THE GLACIER"], [3100.0, "vo_hk_glacier", "GLACIER INTERIOR  //  LIGHTS ON"], [track.HEKLA_BREACH - 330.0, "vo_hk_breach", "THERMAL BOUNDARY  //  BRACE FOR BREAKTHROUGH"], [track.HEKLA_BREACH + 180.0, "vo_hk_foundry", "HEKLA FOUNDRY  //  HEAT SHIELD HOLDING  //  UPDRAFT ON THE VIADUCT"], [6100.0, "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE"], [8150.0, "vo_hk_tube", "MAGMA TUBE  //  LAVA RISING ON THE RIGHT"], [9820.0, "vo_hk_rail", "LAUNCH RAIL CHARGED  //  RIDE THE ERUPTION"], [11050.0, "vo_hk_summit", "CALDERA RIM  //  OBSERVATORY AT THE LINE"]]:
+				if distance >= c[0] and distance < c[0] + 70.0:
+					sound.speak(c[1], c[2], 2, 120.0)
 		if track.stage == "ocean":
 			# Ocean callouts, recorded as vo_oc_*.
-			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_CURTAIN - 160.0, "vo_oc_curtain", "PRESSURE CURTAIN AHEAD  //  BRACE FOR THE PLUNGE"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
+			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_CURTAIN - 160.0, "vo_oc_curtain", "PRESSURE CURTAIN AHEAD  //  BRACE FOR THE PLUNGE"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
 				if distance >= c[0] and distance < c[0] + 70.0:
 					sound.speak(c[1], c[2], 2, 120.0)
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
@@ -656,23 +672,28 @@ func _drive_player(delta: float) -> void:
 	distance = _player_s
 	# A magnetic launch keeps even a coasting car clear of the far rim. The
 	# same path is used for AI and ghosts. Award only time actually in flight.
-	if previous < track.GAP_START and distance >= track.GAP_START:
-		speed = maxf(speed,135.)
-		_skill("Air")
-	if distance >= track.GAP_START and previous < track.GAP_END:
-		var dt_air := (minf(distance,track.GAP_END)-maxf(previous,track.GAP_START))/maxf(1.,forward_s)
-		airtime += dt_air
-		_gain(dt_air*.1)
-		if distance >= track.GAP_END:
-			_skill("Touchdown")
-			air_bonus = roundi(airtime*500.)*multiplier
-			combo_score += air_bonus
-			landing_timer = 2.
-			kick = .15
-			_rumble(.82,.18)
+	for gap in track.gaps():
+		if previous < gap[0] and distance >= gap[0]:
+			speed = maxf(speed,135.)
+			_gap_air = 0.
+			_skill("Air")
+		if distance >= gap[0] and previous < gap[1]:
+			var dt_air: float = (minf(distance,gap[1])-maxf(previous,gap[0]))/maxf(1.,forward_s)
+			airtime += dt_air
+			_gap_air += dt_air
+			_gain(dt_air*.1)
+			if distance >= gap[1]:
+				_skill("Touchdown")
+				air_bonus = roundi(_gap_air*500.)*multiplier
+				combo_score += air_bonus
+				landing_timer = 2.
+				kick = .15
+				_rumble(.82,.18)
 
 	var grip_limit := (105.0 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	if moon: grip_limit = ((105.0 * (0.62 if vac else 0.8)) + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
+	# Hekla: ice on the deck from the start to the breakthrough costs a little mechanical grip.
+	if track.stage == "hekla" and distance < track.HEKLA_BREACH: grip_limit = (105.0 * 0.86 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	var lat_accel_req := bend * speed * speed
 	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
 	var lateral_target := speed * sin(_yaw) + understeer_push
@@ -810,7 +831,7 @@ func _resolve_contacts(dt):
 		var dl = _ai_lane[i]-_lateral
 		if ds > 0. and ds < 12. and absf(dl)<ds*.268 and not (track.stage == "moon" and track.vacuum(distance) > 0.):
 			drafting = true
-		if absf(ds) < 4.8 and absf(dl) < 2.36 and hop_height < 1. and not (distance >= track.GAP_START and distance < track.GAP_END):
+		if absf(ds) < 4.8 and absf(dl) < 2.36 and hop_height < 1. and not track.airborne(distance):
 			if not touched[i]:
 				touched[i] = true
 				contact[i] += 1
@@ -887,10 +908,29 @@ func _update_camera(dt):
 	var target_up := road.basis.y
 	if wall_t > 0.001 and not bonnet and not finished and reduced < 0.5:
 		target_up = road.basis.y.lerp(Vector3.UP, 0.42 * wall_t).normalized()
+	# Climbs (track.CLIMBS, every stage but the city): the camera keeps a share of world-up
+	# instead of pitching with the road, pulls back and drops, so the road rears up the
+	# screen and the car is seen from below. Camera only; the simulation is untouched.
+	var cl := 0.
+	if not bonnet and not finished:
+		for w in track.CLIMBS: cl = maxf(cl, smoothstep(w[0]-110., w[0]+10., _player_s)*(1.-smoothstep(w[1]-10., w[1]+110., _player_s)))
+	var cam_pos: Vector3 = road * (offset+shake)
+	if cl > 0.:
+		offset += Vector3(0., -.5, 2.2) * cl
+		cam_pos = road * (offset+shake) + Vector3(sin(elapsed*31.), sin(elapsed*43.), 0.) * .06 * cl * (1.-reduced)
+		var d: Vector3 = (target - cam_pos).normalized()
+		var flat := Vector3(d.x, 0., d.z)
+		if flat.length() > .01:
+			var p := asin(clampf(d.y, -1., 1.))
+			# Lag the road's pitch by at most 17 degrees: more and the deck fills the frame.
+			var pk := p - signf(p)*minf(absf(p)*.45, .30) * cl * (1.-.5*reduced)
+			d = flat.normalized()*cos(pk) + Vector3.UP*sin(pk)
+			target = cam_pos + d*20.
+		target_up = target_up.lerp(Vector3.UP, cl).normalized()
 	_cam_up = _cam_up.lerp(target_up, 1.0 - exp(-dt * 4.5)).normalized() if dt > 0.0 else target_up
-	_chase_camera.global_position = road * (offset+shake)
+	_chase_camera.global_position = cam_pos
 	_chase_camera.look_at(target, _cam_up)
-	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*13.+zoom*7.+wall_t*4.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*13.+zoom*7.+wall_t*4.+cl*8.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)

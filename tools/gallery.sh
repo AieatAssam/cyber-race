@@ -43,6 +43,11 @@ rm -rf /tmp/strata-ocean && mkdir -p /tmp/strata-ocean
 native --fixed-fps 30 -- --stage=ocean --demo --balanced --capture --verify --shots=/tmp/strata-ocean
 grep -q '^FINISH' "$log"
 python3 tools/captures.py --ocean /tmp/strata-ocean --since "$start"
+# HEKLA: tundra, glacier, breakthrough, foundry, magma tube, eruption and the rim.
+rm -rf /tmp/strata-hekla && mkdir -p /tmp/strata-hekla
+native --fixed-fps 30 -- --stage=hekla --demo --balanced --capture --verify --shots=/tmp/strata-hekla
+grep -q '^FINISH' "$log"
+python3 tools/captures.py --hekla /tmp/strata-hekla --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"
 native --fixed-fps 10 -- --demo --balanced --playback-test

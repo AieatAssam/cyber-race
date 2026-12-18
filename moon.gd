@@ -5,7 +5,7 @@ extends Node3D
 ## preserve.gd: track, mats, models, road_material, glass_deck, set_tier(),
 ## configure_bounce(), mist(), atmosphere(), zone() and SHOTS.
 ## Every object comes from moon/moon_kit.glb by name; a missing one is a box.
-const SHOTS=[60,300,355,450,520,700,1100,1500,1990,2005,2030,2300,2640,2900,3150,3400,3650,3900,4300,4800,5300,5800,6400,6890,7000,7100,7130,7180,7400,7700,8300,8435,8550,8700,8800,9100,9350,9700,10200,10900,11000,11180,11260,11500,11800,12100,12300,12500,12900]
+const SHOTS=[60,300,355,450,520,700,1100,1500,1990,2005,2030,2210,2300,2560,2640,2900,3150,3400,3650,3870,3900,4300,4800,5300,5800,6400,6890,7000,7100,7130,7180,7400,7700,8300,8435,8550,8700,8800,9100,9350,9700,10200,10900,11000,11180,11260,11500,11800,12100,12300,12500,12900]
 const CELL=192.
 const REACH=1450.
 const FAR_CELL=1536.
@@ -47,6 +47,7 @@ var _chunks=[]
 var _results=[]
 var _placed={}
 var _fps=["",0,0]
+var _vo_spots=[[2080.,"vo_mn_rilles","RILLE CHAIN  //  THREE HOPS  //  LOW-G"],[3700.,"vo_mn_crater_wall","CRATER WALL MAG-RAIL  //  ADHESION ENGAGED"]]
 var _ft=[0.,0.]
 var _dust=[]
 var _domes=[]
@@ -296,7 +297,18 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	if vac<=0.: return capped
 	# Vacuum: the road lies on graded regolith with an embankment or cutting either side.
 	var graded:=lerpf(deck-.3,h,smoothstep(14.,60.,ad))
-	return lerpf(capped,graded,vac)
+	var out:=lerpf(capped,graded,vac)
+	# Rilles: sinuous trenches crossing the road under each hop of the Mare chain.
+	if not track.HOPS.is_empty():
+		var sp:float=(fi-_start)*track.STEP
+		for hp in track.HOPS:
+			if sp<hp[0]-60. or sp>hp[1]+60.: continue
+			var c:float=(hp[0]+hp[1])*.5+sin(d*.011+hp[0])*9.+sin(d*.037)*3.
+			var half:float=(hp[1]-hp[0])*.5-14.
+			# Sloped walls (not cliffs) so the sun reaches the far face, with stepped strata terraces.
+			var w:=1.-smoothstep(half-16.,half+6.,absf(sp-c))
+			out-=(13.*w+1.2*sin(w*18.))*(1.-smoothstep(700.,1100.,ad))
+	return out
 
 func _plan_chunks():
 	var nearest={}
@@ -507,6 +519,8 @@ func stand(id:String,s:float,d:float,yaw:=0.,sc:=1.,lift:=0.):
 	place(id,t.rotated_local(Vector3.UP,yaw).scaled_local(Vector3.ONE*sc))
 
 func in_gap(s)->bool:
+	for hp in track.HOPS:
+		if s>=hp[0]+10. and s<hp[1]-10.: return true
 	return s>=track.GAP_START-30 and s<track.GAP_END
 
 func vacuum(s:float)->bool:
@@ -609,6 +623,9 @@ func tubes():
 				place("LightMast",t.rotated_local(Vector3.UP,0. if side>0 else PI))
 	# Low-g launch ramp: its 4 m rise scaled to the 1.2 m ramp in track.gd, ending at the lip.
 	place("JumpRamp",track.frame(track.GAP_START-15.).scaled_local(Vector3(1,.3,1)))
+	for hp in track.HOPS: place("JumpRamp",track.frame(hp[0]-4.).scaled_local(Vector3(1,.3,.7)))
+	_rille_dressing()
+	_climb_rails()
 	place("Gate",track.frame(13000.).scaled_local(Vector3.ONE*.9))
 	place("Gate",track.frame(60.).scaled_local(Vector3.ONE*.9))
 	for b in track.barriers():
@@ -810,6 +827,15 @@ func _process(_dt):
 		_animate(_dt,race)
 		return
 	_animate(_dt,race)
+	# Set-piece callouts: recorded line if present, otherwise subtitle only.
+	if race.countdown<=0. and race.get("sound") and not race._demo:
+		for v in _vo_spots:
+			if v[0]>-1e8 and race.distance>=v[0] and race.distance<v[0]+150.:
+				if race.sound.voice_clips.has(v[1]): race.sound.speak(v[1],v[2],1,30.)
+				else:
+					race.sound.copilot_line=v[2]
+					race.sound.copilot_timer=3.
+				v[0]=-1e9
 	if _dust.is_empty():
 		for car in [race.player]+race.opponents:
 			var p=_make_dust()
@@ -818,7 +844,7 @@ func _process(_dt):
 	for i in _dust.size():
 		var s:float=race.distance if i==0 else race._ai_s[i-1]
 		var v:float=race.speed if i==0 else race._ai_v[i-1]
-		var on:bool=vacuum(s) and not (s>=track.GAP_START and s<track.GAP_END) and v>25. and race.countdown<=0. and not race.paused
+		var on:bool=vacuum(s) and not track.airborne(s) and v>25. and race.countdown<=0. and not race.paused
 		_dust[i].emitting=on
 		_dust[i].initial_velocity_max=8.+v*.08
 
@@ -1052,18 +1078,33 @@ func _colony(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
 			var p0:Vector3=all_t[i].origin
 			var p1:Vector3=all_t[j].origin
 			var dd:=p0.distance_to(p1)
-			if dd<22. or dd>48. or rng.randf()<.5: continue
+			if dd<16. or dd>60. or rng.randf()<.3: continue
 			var mid:=(p0+p1)*.5+Vector3(0,rng.randf_range(14.,22.),0)
 			var b:=Basis.looking_at((p1-p0).normalized())
 			decks.append(Transform3D(b.scaled(Vector3(3.,2.6,dd-12.)),mid))
 			for k in 3: walkers.append(Transform3D(b.rotated(Vector3.UP,PI*float(k%2)),mid+b.z*rng.randf_range(-(dd-14.)*.5,(dd-14.)*.5)+Vector3(0,-1.3,0)))
+	# Three skybridges span the road itself, so the walkways read from the car, on lit piers.
+	var piers=[]
+	for k in [-1,0,1]:
+		var f:Transform3D=upright(c_s+k*R*.38+30.,Vector3.ZERO)
+		var b:=f.basis.rotated(f.basis.y,PI*.5)
+		var y:float=24.+k*4.
+		decks.append(Transform3D(b.scaled(Vector3(3.4,2.8,96.)),f.origin+Vector3(0,y,0)))
+		for k2 in 4: walkers.append(Transform3D(b.rotated(Vector3.UP,PI*float(k2%2)),f.origin+b.z*rng.randf_range(-40.,40.)+Vector3(0,y-1.4,0)))
+		for side in [-1.,1.]:
+			var o:Vector3=f.origin+f.basis.x*48.*side
+			piers.append(Transform3D(Basis.IDENTITY.scaled(Vector3(4.,y+6.,4.)),Vector3(o.x,height(o.x,o.z)+(y+6.)*.5-1.,o.z)))
+	var pier=BoxMesh.new()
+	var pm_:=StandardMaterial3D.new()
+	pm_.albedo_color=Color(.9,.89,.86)
+	pier.material=pm_
+	_multi(pier,piers,[],900.)
 	var deck=BoxMesh.new()
 	var dg=StandardMaterial3D.new()
-	dg.albedo_color=Color(.75,.9,1.,.35)
-	dg.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+	dg.albedo_color=Color(.32,.4,.48)
 	dg.emission_enabled=true
-	dg.emission=Color(.5,.8,1.)
-	dg.emission_energy_multiplier=.6
+	dg.emission=Color(.45,.8,1.)
+	dg.emission_energy_multiplier=.55
 	deck.material=dg
 	_multi(deck,decks,[],900.)
 	_crowd(walkers,rng)
@@ -1163,6 +1204,40 @@ func _farm(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
 	var ctx=[c_s,R,centre,floor_y,stands,rng]
 	_band(rows,ctx,["FlowerBed"],13.6,14.,1.,4.)
 	_band(rows,ctx,["FlowerBed"],15.6,16.,1.,4.)
+	# Terraced beds between the kerb and the flower borders: an irrigation channel, then three
+	# planted steps behind low concrete retaining walls.
+	var walls=[]
+	var beds=[]
+	var water=[]
+	var ta:=c_s-R*.97
+	while ta<c_s+R*.97:
+		for side in [-1.,1.]:
+			var t:=upright(ta)
+			var g:=func(off:float,y:float)->Vector3:
+				var o:Vector3=t.origin+t.basis.x*side*off
+				return Vector3(o.x,floor_y+y,o.z)
+			water.append(Transform3D(t.basis.scaled(Vector3(.6,.06,4.3)),g.call(10.5,.03)))
+			# A planted verge from the kerb to the channel, so no bare floor shows at the road edge.
+			beds.append(Transform3D(t.basis.scaled(Vector3(1.3,.12,4.3)),g.call(9.55,.06)))
+			for k in 3:
+				var h:=.45*(k+1)
+				walls.append(Transform3D(t.basis.scaled(Vector3(.22,h,4.3)),g.call(10.9+k*.9,h*.5)))
+				beds.append(Transform3D(t.basis.scaled(Vector3(.7,.18,4.1)),g.call(11.35+k*.9,h+.05)))
+		ta+=4.
+	var wm=BoxMesh.new()
+	wm.material=_lit(Color(.78,.77,.74),.7)
+	_multi(wm,walls,[],500.)
+	var bdm=BoxMesh.new()
+	bdm.material=_lit(Color(.24,.48,.18),.85)
+	var bcols=[]
+	for i in beds.size(): bcols.append([Color(.22,.45,.16),Color(.34,.52,.18),Color(.28,.42,.14),Color(.4,.5,.2)][i%4])
+	bdm.material.vertex_color_use_as_albedo=true
+	bdm.material.albedo_color=Color.WHITE
+	_multi(bdm,beds,bcols,500.)
+	var chm=BoxMesh.new()
+	chm.material=_emit(Color(.3,.65,.85),.6)
+	chm.material.roughness=.05
+	_multi(chm,water,[],500.)
 	# Hanging planters: a post between the flower beds, an arm out toward the road and a trailing basket.
 	var hp=[[],[],[]]
 	var at:=c_s-R*.92
@@ -1273,6 +1348,55 @@ func life():
 		add_child(n)
 		var s0=[1300.,2100.,2400.,5400.,6000.,7100.,7300.,10500.,11200.,12100.][k]
 		_movers.append({"kind":"drive","node":n,"s":s0,"d":(45.+rng.randf()*40.)*(1 if k%3 else -1),"v":rng.randf_range(6.,14.)*(1 if k%2 else -1),"range":260.})
+	# Convoys: a rover leading three haulers in line along the surface tracks.
+	for c in [[2560.,30.,6.],[2520.,-40.,6.],[4700.,-85.,-8.],[6200.,95.,10.],[10900.,-75.,-9.]]:
+		for k in 4:
+			var n=MeshInstance3D.new()
+			n.mesh=mesh("Rover" if k==0 else "Hauler")
+			add_child(n)
+			_movers.append({"kind":"drive","node":n,"s":c[0]-k*16.*signf(c[2]),"d":c[1],"v":c[2],"range":420.})
+	# Regolith mining: an excavator pit with a refinery, haulers and a conveyor tower throwing spoil
+	# in clean ballistic arcs (no air: the dust never billows, it falls on parabolas).
+	var dust_mat=ShaderMaterial.new()
+	dust_mat.shader=load("res://moon_dust.gdshader")
+	for site in [[2720.,-62.],[5650.,140.],[6650.,-150.],[10300.,130.]]:
+		stand("Refinery",site[0]+30.,site[1]+40.*signf(site[1]),rng.randf()*TAU)
+		stand("Ejecta_A",site[0],site[1],rng.randf()*TAU,1.4)
+		stand("Hauler",site[0]-25.,site[1]-10.*signf(site[1]),rng.randf()*TAU)
+		stand("SolarField",site[0]+80.,site[1]+30.*signf(site[1]),0.)
+		var t=upright(site[0],Vector3(site[1],0,0))
+		t.origin.y=height(t.origin.x,t.origin.z)+3.
+		var plume=GPUParticles3D.new()
+		plume.amount=260
+		plume.lifetime=7.
+		plume.preprocess=7.
+		plume.fixed_fps=30
+		var pm=ParticleProcessMaterial.new()
+		pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+		pm.emission_sphere_radius=1.5
+		pm.direction=Vector3(0,.8,-1.)
+		pm.spread=9.
+		pm.initial_velocity_min=7.
+		pm.initial_velocity_max=8.5
+		pm.gravity=Vector3(0,-1.62,0)
+		pm.scale_min=.5
+		pm.scale_max=1.3
+		var g=Gradient.new()
+		g.offsets=PackedFloat32Array([0.,.05,.85,1.])
+		g.colors=PackedColorArray([Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,.8),Color(1,1,1,0)])
+		pm.color_ramp=GradientTexture1D.new()
+		pm.color_ramp.gradient=g
+		plume.process_material=pm
+		plume.draw_pass_1=QuadMesh.new()
+		plume.material_override=dust_mat
+		plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		plume.transform=t.rotated_local(Vector3.UP,rng.randf()*TAU)
+		plume.visibility_aabb=AABB(Vector3(-80,-10,-160),Vector3(160,90,200))
+		plume.visibility_range_end=1600.
+		add_child(plume)
+	# More solar arrays and parked landers on the open mare.
+	for f in [[2820.,52.],[2980.,-58.],[1700.,-120.],[3900.,150.],[8000.,-140.],[11700.,160.]]: stand("SolarField",f[0],f[1],0.)
+	for l in [[2900.,40.],[2250.,-95.],[6900.,110.],[12000.,-110.]]: stand("Lander",l[0],l[1],rng.randf()*TAU)
 	# Lit hab clusters on the crater rims.
 	for spot in [[3130,170],[3130,-190],[4060,210],[9120,160],[9880,-170],[11350,240]]:
 		stand("HabModule",spot[0],spot[1],rng.randf()*TAU)
@@ -1448,3 +1572,63 @@ func _animate(dt:float,race):
 		_lander.get_node("Glow").light_energy=8. if burn else 0.
 		_lander.get_node("Flame").visible=burn
 		_lander_dust.emitting=burn and y<25.
+
+# Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck.
+func _climb_rails():
+	var rails=[]
+	for w in track.CLIMBS:
+		var at:float=w[0]-40.
+		while at<w[1]+30.:
+			var f:Transform3D=track.frame(at)
+			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
+			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
+			# Rail gantries over the climb: two posts and a lit crossbar every 24 m.
+			if int(at)%24==0:
+				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
+				rails.append(Transform3D(f.basis.scaled(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
+			at+=2.
+	if rails.is_empty(): return
+	# Floodlights up the crater wall so the climb, the strata and the floor below are lit.
+	for w in track.CLIMBS:
+		for k in 4:
+			var f:Transform3D=track.frame(lerpf(w[0]-20.,w[1]+10.,k/3.))
+			var l=OmniLight3D.new()
+			l.light_color=Color(1.,.86,.66)
+			l.light_energy=8.
+			l.omni_range=60.
+			l.position=f*Vector3(0,9.,0)
+			add_child(l)
+	var m=BoxMesh.new()
+	m.material=_emit(Color(.35,.85,1.),3.)
+	_multi(m,rails,[],900.)
+
+# Rille chain: boulders down the walls and on the floor, survey masts and beacons on both rims,
+# and a cold Earthshine fill in each trench so the floor reads instead of going black.
+func _rille_dressing():
+	var rng=RandomNumberGenerator.new()
+	rng.seed=track.course_seed+77
+	var marks=[]
+	for hp in track.HOPS:
+		var c:float=(hp[0]+hp[1])*.5
+		for k in 26:
+			var s:float=c+rng.randf_range(-28.,28.)
+			var d:float=rng.randf_range(-160.,160.)
+			if absf(d)<16.: continue
+			stand(["MoonRock_B","MoonRock_C","MoonRock_D","MoonRock_E"][k%4],s,d,rng.randf()*TAU,rng.randf_range(.6,1.6))
+		for rim in [hp[0]-2.,hp[1]+2.]:
+			for side in [-1.,1.]:
+				stand("LightMast",rim,side*24.,0.)
+				for k in 6:
+					var o:Vector3=upright(rim,Vector3(side*(30.+k*14.),0,0)).origin
+					marks.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.7,.7,.7)),Vector3(o.x,height(o.x,o.z)+.6,o.z)))
+		var f:=upright(c)
+		var l=OmniLight3D.new()
+		l.light_color=Color(.62,.72,1.)
+		l.light_energy=3.
+		l.omni_range=95.
+		l.omni_attenuation=.6
+		l.position=f.origin+Vector3(0,-2.,0)
+		add_child(l)
+	var m=BoxMesh.new()
+	m.material=_emit(Color(1.,.55,.15),6.)
+	_multi(m,marks,[],900.)

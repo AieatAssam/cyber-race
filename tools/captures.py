@@ -30,15 +30,16 @@ preserve_shots = {
     "canopy-walk": 500, "old-growth": 1500, "wetlands": 3400, "rewild": 5000,
     "eco-bridge": 7240, "canyon": 7800, "seed-vault": 9550, "headwall": 11150,
     "leap": 11260, "glacier": 12700,
-    "launch": 5900, "orbital-ring": 8600, "elevator": 12300,
+    "launch": 4200, "orbital-ring": 8600, "elevator": 12300,
     "forest-arcology": 800, "spaceport": 3800, "liftoff": 4600,
     "rim-processors": 8400, "weather-mast": 9200, "ground-station": 12850,
-    "deer-herd": 4690,
+    "deer-herd": 4690, "falls-drop": 7690, "headwall-climb": 10440,
 }
 
 # MOON: --stage=moon --capture --shots=DIR saves DIR/s<metres>.png.
 moon_shots = {
-    "colony-gate": 355, "colony": 450, "forcefield": 2005, "mare": 2300, "plunge": 3400,
+    "colony-gate": 355, "colony": 450, "forcefield": 2005, "mare": 2560, "plunge": 3400,
+    "rille-hops": 2210, "crater-climb": 3870,
     "dunes": 5300, "mass-driver": 7100, "farm-gate": 8435, "farm": 8700, "leap": 11500,
 }
 
@@ -47,6 +48,14 @@ ocean_shots = {
     "storm-wall": 1500, "curtain-plunge": 3590, "kelp": 4600, "reef": 5600,
     "drowned-city": 7100, "trench": 8800, "ascent-burst": 10420, "floating-city": 11000,
     "surface-from-below": 3690, "caustics-car": 3735, "headlights": 5640,
+    "wall-gap": 2040, "corkscrew": 4580, "launch-climb": 9930,
+}
+
+# HEKLA: --stage=hekla --capture --shots=DIR saves DIR/s<metres>.png.
+hekla_shots = {
+    "aurora-tundra": 800, "collider-gate": 1040, "crevasse-drop": 2500, "crevasse": 2750, "glacier-hall": 3700,
+    "ice-membrane": 5180, "breakthrough": 5215, "foundry": 7600, "viaduct-hop": 6400, "crucibles": 7100,
+    "magma-tube": 8700, "launch-rail": 9950, "vent-climb": 10300, "eruption-leap": 10800, "caldera-rim": 12000,
 }
 
 root = Path(__file__).resolve().parents[1]
@@ -71,6 +80,7 @@ def check_gallery(since=0):
     screens.update("preserve-" + key for key in preserve_shots)
     screens.update("moon-" + key for key in moon_shots)
     screens.update("ocean-" + key for key in ocean_shots)
+    screens.update("hekla-" + key for key in hekla_shots)
     files = set(folder.glob("*.png")) | {folder / f"{name}.png" for name in screens.union(shots)}
     seen = {}
     for path in sorted(files):
@@ -116,6 +126,14 @@ def collect_ocean(shots_dir, since=0):
     print(f"Collected {len(sources)} ocean frames in {folder}")
 
 
+def collect_hekla(shots_dir, since=0):
+    sources = {f"hekla-{key}": Path(shots_dir) / f"s{metres}.png" for key, metres in hekla_shots.items()}
+    for name, source in sources.items():
+        check_png(source, since)
+        copyfile(source, folder / f"{name}.png")
+    print(f"Collected {len(sources)} hekla frames in {folder}")
+
+
 def collect_moon(shots_dir, since=0):
     sources = {f"moon-{key}": Path(shots_dir) / f"s{metres}.png" for key, metres in moon_shots.items()}
     for path in sources.values():
@@ -132,10 +150,13 @@ if __name__ == "__main__":
     parser.add_argument("--since", type=int, default=0, help="Reject stale frames before this Unix time")
     parser.add_argument("--preserve", metavar="DIR", help="Collect preserve frames from a --shots directory")
     parser.add_argument("--ocean", metavar="DIR", help="Collect ocean frames from a --shots directory")
+    parser.add_argument("--hekla", metavar="DIR", help="Collect hekla frames from a --shots directory")
     parser.add_argument("--moon", metavar="DIR", help="Collect moon frames from a --shots directory")
     args = parser.parse_args()
     if args.ocean:
         collect_ocean(args.ocean, args.since)
+    elif args.hekla:
+        collect_hekla(args.hekla, args.since)
     elif args.moon:
         collect_moon(args.moon, args.since)
     elif args.preserve:

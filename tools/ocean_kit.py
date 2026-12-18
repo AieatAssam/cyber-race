@@ -634,21 +634,53 @@ def ReefRock():
 
 def tower(name, w, d, h, broken, seed, lean_floors=False):
     r_ = np.random.default_rng(seed)
-    # Jagged broken crown: each corner stops at a different height.
-    tops = [h - r_.random() * broken for _ in range(4)]
-    P = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
-    for i in range(4):
-        a, b = P[i], P[(i + 1) % 4]
-        face([(a[0], 0, a[1]), (b[0], 0, b[1]), (b[0], tops[(i + 1) % 4], b[1]), (a[0], tops[i], a[1])], RF)
-    # Exposed floor slabs at the break and a few hanging spandrels.
-    for k in range(int(min(tops) / 4), int(max(tops) / 4) + 1):
-        y = k * 4.
-        box(0, y, 0, w - .4, .4, d - .4, CP)
-    for k in range(int(h / 12)):
+    P = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+
+    def shell(w, d, y0, top, broken, off=(0, 0), gap=None):
+        # Four walls from y0 with a jagged broken crown (each corner stops at its own height).
+        # `gap` = (face, y_lo, y_hi): a torn-away stretch of facade showing the floors inside.
+        tops = [top - r_.random() * broken for _ in range(4)]
+        Q = [(off[0] + x * w / 2, off[1] + z * d / 2) for x, z in P]
+        for i in range(4):
+            a, b = Q[i], Q[(i + 1) % 4]
+            if gap and gap[0] == i:
+                face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], gap[1], b[1]), (a[0], gap[1], a[1])], RF)
+                face([(a[0], gap[2], a[1]), (b[0], gap[2], b[1]), (b[0], tops[(i + 1) % 4], b[1]), (a[0], tops[i], a[1])], RF)
+            else:
+                face([(a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], tops[(i + 1) % 4], b[1]), (a[0], tops[i], a[1])], RF)
+        lo = int(y0 / 4) + 1 if gap else int(min(tops) / 4)
+        for k in range(lo, int(max(tops) / 4) + 1):
+            if gap and k * 4 < gap[1] and k * 4 < min(tops) - 4: continue
+            box(off[0], k * 4., off[1], w - .4, .4, d - .4, CP)
+        return min(tops)
+
+    # Base shaft with a torn-open stretch of floors, then a setback upper block, broken.
+    h0 = h * (.55 + .15 * r_.random())
+    g = int(r_.integers(4)); gl = h0 * (.3 + .3 * r_.random())
+    top0 = shell(w, d, 0, h0, 3, gap=(g, gl, gl + 12 + 8 * r_.random()))
+    ws, ds = w * .62, d * .62
+    off = ((r_.random() - .5) * (w - ws) * .8, (r_.random() - .5) * (d - ds) * .8)
+    box(0, top0 + .5, 0, w + 1.2, 1., d + 1.2, CP)
+    top1 = shell(ws, ds, top0, h, broken, off)
+    # A leaning broken spire and a snapped mast.
+    sx, sz = off[0], off[1]
+    lean = Vector(((r_.random() - .5) * 14, 18 + 10 * r_.random(), (r_.random() - .5) * 10))
+    beam((sx, top1, sz), (sx + lean.x, top1 + lean.y, sz + lean.z), 1.1, 1.1, FR)
+    tube((sx + lean.x, top1 + lean.y, sz + lean.z), (sx + lean.x * 1.4, top1 + lean.y * 1.25, sz + lean.z * 1.3), .35, FR, 6)
+    # Hanging cables and streamers of kelp off the ledges.
+    for k in range(9):
+        f = int(r_.integers(4)); u = (r_.random() - .5) * .9
+        ww, dd, yt, o = (w, d, top0, (0, 0)) if k < 5 else (ws, ds, top1, off)
+        x, z = [(ww / 2 + .4, u * dd), (-ww / 2 - .4, u * dd), (u * ww, dd / 2 + .4), (u * ww, -dd / 2 - .4)][f]
+        x += o[0]; z += o[1]
+        drop = 8 + r_.random() * 18
+        if k % 2: tube((x, yt, z), (x * 1.03, yt - drop, z * 1.03), .12, MD, 4)
+        else: tube((x, yt, z), (x * 1.02, yt - drop, z * 1.02), .3, KF, 4, .05)
+    for k in range(int(h0 / 12)):
         if r_.random() < .4: box(w / 2 + .1, k * 12 + 2, (r_.random() - .5) * d * .6, .2, 2.5, 3, BG)
     # A few windows still lit amber, as if someone never left.
     for k in range(26):
-        f = r_.integers(4); y = 2 + r_.integers(int(min(tops) / 4) - 1) * 4.
+        f = r_.integers(4); y = 2 + r_.integers(max(1, int(top0 / 4) - 1)) * 4.
         u = (r_.random() - .5) * .8
         if f == 0: box(w / 2 + .05, y, u * d, .1, 1.6, 2.2, EA)
         elif f == 1: box(-w / 2 - .05, y, u * d, .1, 1.6, 2.2, EA)
@@ -847,6 +879,160 @@ def FinishArch():
     box(0, 16.5, 0, 32.4, 2, 3, MW)
     box(0, 15.35, 0, 27, .3, 2.2, EC)
     return emit('FinishArch', 30)
+
+@obj
+def Hydrofoil():
+    # A 14 m Halcyon water taxi riding up on its foils: white hull, glass canopy, cyan strip.
+    beam((0, 1.6, 7), (0, 1.6, -7), 3.2, 1.4, MW, c=.4)
+    beam((0, 1.6, -7), (0, 1.4, -8.5), 1.6, .8, MW)
+    sphere((0, 2.6, .5), 1.5, GB, 12, 6)
+    box(0, 1.0, 0, 3.3, .12, 13, EC)
+    for z in (-4.5, 4.5):
+        for sx in (-1, 1): beam((sx * 1.3, 1., z), (sx * 1.9, -.6, z), .2, .5, MD)
+        box(0, -.65, z, 4.4, .1, .8, MD)
+    return emit('Hydrofoil', 30)
+
+@obj
+def SkyCraft():
+    # A small air taxi: pod body, four ducted fans, a white running light.
+    sphere((0, 0, 0), 1.6, MW, 14, 7)
+    beam((0, 0, -1.4), (0, .1, -3.2), 1.2, .8, MW)
+    for sx in (-1, 1):
+        for z in (-1.8, 1.8):
+            collar(-.2, 1.0, 1.25, .5, MW, 14, cx=sx * 2.6, cz=z)
+            beam((sx * 1.2, 0, z * .5), (sx * 2.6, 0, z), .3, .2, MD)
+    box(0, -.5, 0, 1.2, .1, 2.6, EC)
+    sphere((0, .2, -3.3), .25, EW, 6, 3)
+    return emit('SkyCraft', 30)
+
+@obj
+def Banner():
+    # A tall festival banner on a mast for the Halcyon terraces: amber and cyan cloth.
+    tube((0, 0, 0), (0, 14, 0), .12, FR, 6)
+    box(0, 13.9, -.9, .1, .1, 1.8, FR)
+    face([(0, 13.8, -.1), (0, 13.8, -1.8), (0, 6, -1.6), (0, 6.6, -.1)], HZ)
+    face([(0, 13.8, -1.8), (0, 13.8, -.1), (0, 6.6, -.1), (0, 6, -1.6)], HZ)
+    box(0, 13.5, -.95, .05, .12, 1.5, EC)
+    return emit('Banner', 30)
+
+@obj
+def TubeRing():
+    # 12 m of the corkscrew tube: a full glass circle (R 14, axis 7.2 m over the road) so the
+    # road can roll right round it, one lit rib, longitudinal light lines at 60-degree steps.
+    c = ellipse(14., 14., 32, 7.2)
+    grid([[(x, y, 6) for x, y in c], [(x, y, -6) for x, y in c]], GT, True, orient=False)
+    grid([[(x, y, -6) for x, y in c[::-1]], [(x, y, 6) for x, y in c[::-1]]], GT, True, orient=False)
+    ro = ellipse(14.4, 14.4, 32, 7.2); ri = ellipse(13.8, 13.8, 32, 7.2)
+    for i in range(32):
+        j = (i + 1) % 32
+        for z0, z1 in ((.5, -.5),):
+            face([(ro[i][0], ro[i][1], z0), (ro[j][0], ro[j][1], z0), (ro[j][0], ro[j][1], z1), (ro[i][0], ro[i][1], z1)], FR)
+            face([(ri[j][0], ri[j][1], z0), (ri[i][0], ri[i][1], z0), (ri[i][0], ri[i][1], z1), (ri[j][0], ri[j][1], z1)], EC if i % 16 == 0 else FR)
+    for k in range(2):
+        a_ = k * pi + .26
+        x, y = 13.7 * cos(a_), 7.2 + 13.7 * sin(a_)
+        tube((x, y, 6), (x, y, -6), .12, EC, 4)
+    return emit('TubeRing', 30)
+
+@obj
+def TubeCollar():
+    # Pressure bulkhead where the arched tube meets the corkscrew ring: a heavy lit frame that
+    # fills everything between the arch (and its hull) and the full circle, so no step shows.
+    def inside(x, y):
+        return (y >= 1 and (x / 13.6) ** 2 + ((y - 1) / 10.) ** 2 <= 1) or (-3.2 <= y < 1 and abs(x) <= 13.6)
+    N = 48; ro = ellipse(15.6, 15.6, N, 7.2); ri = []
+    for i in range(N):
+        a_ = tau * i / N; r = 0.
+        while r < 15.5 and inside(r * cos(a_), 7.2 + r * sin(a_)): r += .05
+        r = min(r, 15.5) - .05
+        ri.append((r * cos(a_), 7.2 + r * sin(a_)))
+    for i in range(N):
+        j = (i + 1) % N
+        for z in (1.5, -1.5):
+            q = [(ro[i][0], ro[i][1], z), (ro[j][0], ro[j][1], z), (ri[j][0], ri[j][1], z), (ri[i][0], ri[i][1], z)]
+            face(q if z > 0 else q[::-1], MD)
+        face([(ro[i][0], ro[i][1], 1.5), (ro[j][0], ro[j][1], 1.5), (ro[j][0], ro[j][1], -1.5), (ro[i][0], ro[i][1], -1.5)][::-1], MD)
+        face([(ri[j][0], ri[j][1], 1.5), (ri[i][0], ri[i][1], 1.5), (ri[i][0], ri[i][1], -1.5), (ri[j][0], ri[j][1], -1.5)][::-1], EC if i % 6 == 0 else MD)
+    return emit('TubeCollar', 30)
+
+@obj
+def Breaker():
+    # A 60 m plunging breaker moving toward -x. Body (rock_reef slot) is re-shaded in Godot by a
+    # shader keyed on UV.y = position along the profile: 0 back slope, .4 crest, .6 lip tip,
+    # .6-.75 under the lip / barrel roof, .75-1 the concave face. UV.x = along the wave (0..1).
+    # The foam (metal_white slot) is a continuous lumpy ribbon over the crest and lip:
+    # UV.x = across the ribbon (0 behind the crest .. 1 at the lip tip), UV.y = along (0..1).
+    prof = [(26, -4, 0), (17, 2.5, .15), (11, 8, .28), (6, 11.2, .36), (2.5, 12.4, .42), (-1, 11.8, .47),
+            (-4, 9.6, .53), (-5.6, 6.8, .58), (-5.4, 5, .6), (-3.8, 5.8, .63), (-1.5, 8, .67), (1.2, 9, .71),
+            (3.6, 8, .75), (5, 5.6, .8), (5.2, 2.5, .86), (4, -.5, .92), (1, -3, .97), (-3, -4, 1)]
+    prof = [tuple(p) for p in cr(prof, 3)]
+    def at(x, y, u):
+        e = sin(pi * u) ** .6
+        return Vector((x * (.6 + .4 * e), -4 + (y + 4) * e, (u - .5) * 60))
+    NZ = 41
+    rows = [[at(x, y, k / (NZ - 1)) for x, y, _ in prof] for k in range(NZ)]
+    for k in range(NZ - 1):
+        for i in range(len(prof) - 1):
+            u0, u1 = k / (NZ - 1), (k + 1) / (NZ - 1); t0, t1 = prof[i][2], prof[i + 1][2]
+            face([rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]], RR,
+                 [(u0, t0), (u0, t1), (u1, t1), (u1, t0)])
+    # Foam ribbon: two layers following the curl from behind the crest to the lip tip, pushed out
+    # along the profile normal and lumped with noise so the silhouette breaks up.
+    r_ = np.random.default_rng(7)
+    seg = [p for p in prof if .3 <= p[2] <= .6]
+    for off, amp, lo in ((.25, .35, 0), (.9, .7, .35)):
+        part = seg[int(lo * (len(seg) - 1)):]
+        lump = r_.random((NZ, len(part)))
+        R = []
+        for k in range(NZ):
+            u = k / (NZ - 1); row = []
+            for i, (x, y, _) in enumerate(part):
+                a = part[max(i - 1, 0)]; b = part[min(i + 1, len(part) - 1)]
+                tx, ty = b[0] - a[0], b[1] - a[1]; l = (tx * tx + ty * ty) ** .5 or 1
+                nx, ny = ty / l, -tx / l  # outward (profile runs clockwise over the top)
+                d = off + amp * lump[k, i]
+                row.append(at(x + nx * d, y + ny * d, u))
+            R.append(row)
+        m = len(part)
+        for k in range(NZ - 1):
+            for i in range(m - 1):
+                c0, c1 = (lo + (1 - lo) * i / (m - 1)), (lo + (1 - lo) * (i + 1) / (m - 1))
+                u0, u1 = k / (NZ - 1), (k + 1) / (NZ - 1)
+                face([R[k][i], R[k][i + 1], R[k + 1][i + 1], R[k + 1][i]], MW, [(c0, u0), (c1, u0), (c1, u1), (c0, u1)])
+    return emit('Breaker', 50)
+
+@obj
+def WallBreach():
+    # A broken end of the sea wall at the storm gap: jagged deck edge, slumped blocks, rebar.
+    # Origin at the break on the road centreline; the intact wall continues toward +z.
+    r_ = np.random.default_rng(12)
+    for i in range(9):
+        x = -13 + i * 3.25; d = 1.5 + r_.random() * 4
+        face([(x, -.05, 0), (x + 3.25, -.05, 0), (x + 3.25, -.05 - 2 - r_.random() * 3, d * .3), (x, -.05 - 2.5 - r_.random() * 3, d * .2)], CW)
+        blob((x + 1.6, -4 - r_.random() * 6, -2 - r_.random() * 6), 1.5 + r_.random() * 2, CW, 8, 4, seed=i, rough=.4)
+        for k in range(2): tube((x + r_.random() * 3, -.3, .2), (x + r_.random() * 3 + (r_.random() - .5), -.5 - r_.random() * 2, -1.5 - r_.random() * 2), .07, MS, 4)
+    box(14.5, -6, 1, 3, 10, 2, CW)
+    box(-14.5, -8, 1, 3, 12, 2, CW)
+    return emit('WallBreach', 30)
+
+@obj
+def SeaWallRail():
+    # The sea-wall section with the seaward glass screen opened to posts and rails.
+    sec = [(-13.6, -.05), (13.6, -.05), (13.6, -1.6), (15.5, -2.2), (17.2, -4.5), (17.0, -8.), (15.6, -12.), (16.6, -20.),
+           (19.5, -30.), (24., -46.), (-24., -46.), (-21., -34.), (-18., -34.), (-18., -22.), (-15.5, -22.), (-15.5, -10.), (-13.6, -10.)]
+    slab(sec, 6, -6, CW)
+    slab([(-12.1, 0), (-13.6, 0), (-13.6, .35), (-12.3, .35)], 6, -6, CW)
+    slab([(-12.75, .35), (-12.95, .35), (-12.95, 1.3), (-12.75, 1.3)], 6, -6, GB)
+    slab([(-12.7, 1.3), (-13.0, 1.3), (-13.0, 1.4), (-12.7, 1.4)], 6, -6, EC)
+    slab([(12.1, 0), (13.6, 0), (13.6, .2), (12.3, .2)], 6, -6, CW)
+    for z in (-6, -3, 0, 3):
+        box(12.85, .75, z, .14, 1.1, .14, MS)
+    for y in (.6, 1.25):
+        box(12.85, y, 0, .08, .06, 12, MS)
+    slab([(12.75, 1.3), (12.95, 1.3), (12.95, 1.36), (12.75, 1.36)], 6, -6, EC)
+    slab([(15.9, -2.4), (17.6, -4.4), (17.4, -26.), (15.7, -26.)], .9, -.9, CW)
+    box(0, -.02, 0, 22.6, .02, .2, MD)
+    return emit('SeaWallRail', 30)
 
 # ---------------------------------------------------------------- export and review
 make_materials()

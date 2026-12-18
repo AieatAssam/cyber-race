@@ -428,7 +428,7 @@ func _draw():
 	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
-	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS","ocean":"THE DROWNED COAST"}[game.track.stage]
+	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS","ocean":"THE DROWNED COAST","hekla":"HEKLA DEEP"}[game.track.stage]
 	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if game.track.stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:

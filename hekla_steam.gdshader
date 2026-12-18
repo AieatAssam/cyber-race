@@ -1,0 +1,44 @@
+shader_type spatial;
+render_mode blend_mix,unshaded,cull_disabled,depth_draw_never,shadows_disabled,skip_vertex_transform;
+// Steam, ice fog and ash as eroded noise sheets: rising billows cut by a threshold so the
+// edge is ragged, never a soft blob; soft where it meets geometry and near the lens.
+// COLOR (instance or vertex) = tint and density. UV.y 0 at the foot.
+uniform sampler2D depth_tex:hint_depth_texture,filter_nearest;
+uniform float rise=.25;
+uniform float scale=3.;
+uniform float density=1.;
+uniform vec3 lit:source_color=vec3(1.);
+uniform vec3 core:source_color=vec3(0.);
+uniform bool billboard=false;
+uniform bool column=true;
+varying float seed;
+void vertex(){
+ seed=fract(MODEL_MATRIX[3].x*.137+MODEL_MATRIX[3].z*.211);
+ if(billboard){
+  vec3 o=MODEL_MATRIX[3].xyz;
+  vec3 f=normalize(vec3(CAMERA_POSITION_WORLD.x-o.x,0.,CAMERA_POSITION_WORLD.z-o.z));
+  vec3 r=normalize(cross(vec3(0.,1.,0.),f));
+  float sx=length(MODEL_MATRIX[0].xyz), sy=length(MODEL_MATRIX[1].xyz);
+  vec3 w=o+r*VERTEX.x*sx+vec3(0.,1.,0.)*VERTEX.y*sy;
+  VERTEX=(VIEW_MATRIX*vec4(w,1.)).xyz;
+ }else VERTEX=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;
+}
+float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+void fragment(){
+ float t=TIME*rise;
+ vec2 p=vec2(UV.x,1.-UV.y)*scale+seed*17.;
+ p.x+=(vn(vec2(p.y*.7-t,seed*9.))-.5)*.9;
+ float n=vn(p*vec2(1.,.6)-vec2(0.,t))*.5+vn(p*2.3-vec2(.3,t*1.7))*.3+vn(p*5.1-vec2(0.,t*2.6))*.2;
+ float y=1.-UV.y;
+ float wdt=.08+.4*y;
+ float shape=column?smoothstep(wdt,wdt*.25,abs(UV.x-.5+(vn(vec2(y*3.-t*.5,seed*5.))-.5)*.25*y))*smoothstep(0.,.05,y)*smoothstep(1.,.5,y)
+  :smoothstep(.5,.15,abs(UV.x-.5))*smoothstep(.5,.2,abs(UV.y-.5));
+ float a=smoothstep(.12,.55,shape*(n*1.9-.42));
+ float d=texture(depth_tex,SCREEN_UV).r;
+ vec4 v=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,d,1.); v.xyz/=v.w;
+ a*=clamp((VERTEX.z-v.z)*.12,0.,1.)*smoothstep(1.5,9.,-VERTEX.z);
+ ALBEDO=mix(COLOR.rgb*lit*(.55+.6*n),core,column?smoothstep(.25,.0,y)*.8:0.);
+ ALPHA=a*COLOR.a*density;
+}

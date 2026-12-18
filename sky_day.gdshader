@@ -48,10 +48,12 @@ void sky(){
   vec3 ru=normalize(cross(RING_N,vec3(1,0,0)));
   float phi=atan(dot(d,vec3(1,0,0)),dot(d,ru));
   float k=fract(phi/.1047+.5)-.5;
-  float hull=max(line(g,.0019),.7*line(g-.0062,.0006));
-  float stn=line(g+.0008,.0045)*line(k*.1047,.005);
-  float ring=(max(hull*.5,stn*.9))*smoothstep(.0,.08,d.y);
-  col=mix(col,horizon*.72,line(g+.0026,.0007)*smoothstep(.0,.08,d.y)*.5);
+  // Wide sunlit hull, a twin truss band, a soft glow and bold stations, so it reads at a glance.
+  float hull=max(line(g,.0034),.8*line(g-.0092,.0013));
+  float stn=line(g+.0008,.0075)*line(k*.1047,.009);
+  float rglow=exp(-abs(g+.003)*90.)*.22;
+  float ring=(max(max(hull*.78,stn),rglow))*smoothstep(.0,.08,d.y);
+  col=mix(col,horizon*.62,line(g+.0045,.0012)*smoothstep(.0,.08,d.y)*.6);
   col=mix(col,mix(horizon,sl*1.25,.85),ring*mix(.8,.55,haze));
   // Space elevator: tether from beyond the ranges up to its station on the ring.
   float top=atan(RING_N.z*cos(elev_az),RING_N.y);

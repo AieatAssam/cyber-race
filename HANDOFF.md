@@ -762,6 +762,23 @@ Reproduce benchmarks with `sh tools/bench.sh && python3 -B tools/bench.py` (1920
 
 Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M5 thermal throttling across Runs 2–3 pulled the three-run means slightly below target on Medium–Cinematic (`tools/bench.py` exits 1 when any mean is below target), while preserving strict monotonic ordering (`125.89 > 88.66 > 64.86 > 43.99 > 23.76`). All 15 benchmark races finished in position 1 with zero warnings or errors, and no features were turned off on High, Ultra or Cinematic.
 
+## 18 Dec (round 6) · Track variety on the Preserve and Moon
+
+- Track generalisation (track.gd): `HOPS` [start, end, apex, drop] and `CLIMBS` [start, end] per stage; `gaps()`, `airborne(s)`, `climb(s)`; `air_height`/`air_pitch` follow hop arcs outside the main gap. race.gd awards air per gap (`_gap_air`), uses `airborne()` for flight and for skipping rival contact, and on preserve/moon measures bends on the level so a steep crest is not read as a turn (that false bend put the demo into the wall at the top of the headwall climb). The city takes none of these paths and stays bit-identical.
+- Preserve: a waterfall drop at 7660–7780 (the road ends at a cliff lip, the car falls 35 m to the lower road beside a 118 m fall), and a mag-rail headwall climb at 10370–10530 with glowing rails and rungs. Callouts `vo_pr_falls_drop`, `vo_pr_headwall`, recorded in the real voice.
+- Moon: a three-hop rille chain at 2180–2520 over sinuous trenches cut into the mare, and a mag-rail crater-wall climb at 3800–3940. Callouts `vo_mn_rilles`, `vo_mn_crater_wall`, recorded in the real voice. A convoy and a mining site moved close to the road for the mare frame.
+- Colony: hab towers have recessed windows behind mullion fins, chamfered corners and a glazed rooftop dome (tools/moon_farm.py); three skybridges span the road on piers.
+- Round 6b: rilles have sloped, terraced walls, boulders, rim survey masts and amber beacons, a cold Earthshine fill light in each trench and taller launch lips. Climbs get rail gantries every 24 m, floodlights up the crater wall and cliffs/boulders beside the headwall. Car wall sparks, vapour puffs and vent particles stay off on mag-rail climbs (they lay as white blobs on the steep road). Falls are now 3–6 strands of uneven width and density. Skybridge decks are darker steel-blue, a planted verge fills the farm road edge and the terraces run the full dome, and more solar fields and a lander stand near the mare frame.
+- Preserve: gorge ledges stay below the rock shader's snowline (no snow caps); the orbital ring in sky_day.gdshader is wider and brighter with a glow; the `launch` capture moved to the ignition at 3000 m.
+
+## 18 Dec (round 5) · Falls, gorge, moon vacuum
+
+- Preserve falls rebuilt: one translucent body sheet (soft masses, no strands) plus dense GPU-particle water clumps dropped from the lip under gravity (`mats.clump`, `dense` uniform in falls.gdshader), a churning foam pool at each foot (`foam.gdshader`), and spray drifting across the flight line at the leap. The wet-rock band was removed.
+- Gorge far wall: ledges are now flattened scanned Boulder_A/B placed via `place()`, with bushes and small pines on wider shelves and Rock_A–D scree along the foot; terrain.gdshader adds wandering strata bands on rock.
+- Moon farm: terraced beds between kerb and flower border (irrigation channel, three planted steps behind concrete retaining walls).
+- Moon vacuum: four rover/hauler convoys, four regolith mining sites (refinery, pit, hauler, solar array, ballistic dust plume in vacuum gravity via `moon_dust.gdshader`), more solar fields and parked landers.
+- Colony skybridges are now opaque lit glass (24 bridges).
+
 ## 17 Dec (round 4) · Weak spots again
 
 - Colony dome: new approach. `dome_glass.gdshader` colony branch is near-clear glass with thin bright ribs, warm sky-glow and broken city-light reflections on the lower shell. Colony interior: lamp posts along the road and through the plaza with additive warm ground pools (`light_pool.gdshader`), glass skybridges between neighbouring towers with people on them.
@@ -796,3 +813,71 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
   - **Car caustics:** an `instance uniform root` (the car's position) removes the seams between car parts.
   - **Timing:** main.gd verify prints `RENDER gpu_ms/cpu_ms`, and ocean zone lines carry GPU and CPU ms. The machine was shared with another Blender/Metal workload, so the numbers were noisy.
   - **Still weak:** the wave reads as glassy rather than massive; the near sea is still fog-pale; the pool's nearest 25 m sits behind the car in chase view; the 75 fps target is unverified.
+- **Ocean iteration (18 Dec, night).**
+  - **Headlights:**
+    - The haze cones fade out when seen down their own axis, so the chase and cockpit views no longer get a vanishing-point glow; the cones show only side-on.
+    - The pool has crisp side edges, a bright projector cut-off line with a cold fringe, and is dimmer right under the nose so the cockpit view no longer whites out.
+    - Spot energy is down from 160 to 110.
+    - `--bonnet-shots` (main.gd) lets a `--cockpit` capture run write every shot.
+  - **Wave:** `wave_sheet.gdshader` now has an opaque dark-green body, a thick white crest and vertical curtains as it falls; `foam_wash.gdshader` leaves foam running across the deck for about 2.2 s.
+  - **Storm sea:** dark storm-green and greener storm fog. The parapet was not opened to railings (the kit glass is already 22 % alpha; railings need posts in the kit).
+  - **Drowned city towers** (`tools/ocean_kit.py` `tower()`, Ruin_A/B):
+    - a setback upper block and a torn-open stretch of facade showing the floors
+    - a leaning snapped spire
+    - hanging cables and kelp
+    - towers were already tracking-spot targets
+  - **Halcyon:**
+    - `foam_ring.gdshader` rings round every floating footing
+    - 26 `Banner`s on the ring-road verge
+    - 12 `Hydrofoil`s and 10 `SkyCraft` moving round the city (new kit objects; the kit is now 27.2 k triangles)
+  - **Not done:** people on terraces; tower reflections beyond what SSR already gives; depth colour absorption beyond the fog colour.
+
+## 18 Dec · HEKLA DEEP (fifth location, stage id `hekla`)
+
+- **Files.** `hekla.gd` (stage, same interface as `ocean.gd`), `tools/hekla_kit.py` → `hekla/hekla_kit.glb` (31 objects, 21.6 k tris, 1.7 MB, `blender -b --factory-startup --python tools/hekla_kit.py`), `hekla/CREDITS.md`, shaders `sky_hekla`, `hekla_snow`, `hekla_ice`, `hekla_clear`, `hekla_rock`, `hekla_lava`, `hekla_steam`, `hekla_membrane`, `hekla_haze` (`.gdshader`), nine `tools/audio_assets/sfx_hk_*.wav` (ElevenLabs SFX, prompts in `tools/audio_catalogue.json`, 1,620 credits).
+- **Course (`track.gd`, all `stage == "hekla"`).** Tundra at 120 m, crevasse dive 2,300 to 2,900 m, glacier caves to `HEKLA_BREACH` 5,200 m, foundry to 8,200 m, magma tube sinking to 9,880 m, launch rail climbing 205 m to the crater lip, gap 10,600 to 10,950 m (`HEKLA_APEX` 22 m), caldera rim to the finish. Straights are forced through the breach and the rail.
+- **World.** Tundra and summit are sheared ribbons (rows along world X); glacier and tube are rings square to the road; the foundry is arches about a smoothed axis with the lake at a fixed height 11.5 m under the entry deck. Vertex colour drives the ice glow (r heat, g lamps, b frost, a aurora) and the basalt (r crack heat, g bounce). Everything in `atmosphere()` is a function of `s`. `clear()` keeps scatter out of the corridor by true road distance.
+- **Transitions.** Breakthrough: ice heats over the last 260 m, membrane cracks over 420 m, then at 5,200 m shards, steam sheets, `hekla_haze` blast ripple, exposure spike, fog and light snap to the furnace grade, music low-pass opens, steam blast cue. Eruption: `race.gd` gives rail turbo from 9,900 m, eruption cue 330 m before the lip, ash curtains, 22 lava bombs on ballistic paths from 10,440 m, six scripted lightning flashes with thunder, then the grade snaps cold at the lip.
+- **Gameplay (`race.gd`).** Grip base ×0.86 before the breach; hops last 1.15 s and reach 2 m in the foundry; rail turbo floor .3.
+- **Audio (`audio.gd`).** Beds tundra wind, ice cave, foundry, magma tube on Ambience; cues ice crack, steam blast, rail launch, eruption, thunder. Music reuses the moon stems (preserve dawn stem), as the ocean does. Copilot ids `vo_hk_online, vo_hk_jump, vo_hk_tundra, vo_hk_crevasse, vo_hk_glacier, vo_hk_breach, vo_hk_foundry, vo_hk_tube, vo_hk_rail, vo_hk_summit` are recorded in the real voice (`tools/audio_assets/vo_hk_*.wav`, 18 Dec); `vo_hk_hop` is the one new id still subtitle only.
+- **Verified headed 18 Dec.** Hekla 2062/7/101 `81.838754669062` / `81.3436277937544` / `82.5545641926802`, position 1, no ERROR or WARNING lines. City `81.8233836977044`, preserve `81.8942426427339`, moon `80.8137596540846`, ocean `81.5628771694128`, position 1. `tools/clearance.gd` (headed) `{}` for hekla 2062, 7, 101. Balanced 1280×720: hekla GPU 14.04 ms mean, CPU 0.88 ms (load 7.6); moon in the same session 14.19 / 1.32 (load 4.9); both sit on the 60 Hz cap.
+- **Still weak.** The magma lake is hard to see from the deck (viaduct shields and a low chase camera hide it except on bends and in the troughs); foundry walls are dark and read as a corridor in places; lava falls are flat ribbons; conduits now sit low beside the viaduct and are mostly hidden; the breakthrough frame is a pale flash for about 15 m; ice shards bend with the haze; the ash column is a few billboards; far collider ring and cloud deck live only in the sky shader; no people or moving machinery in the foundry.
+- **Ocean set pieces (round 4).**
+  - **Storm-wall breach hop.** s 2000–2100, apex 6 m, in the shared `track.HOPS` format `[start, end, apex, drop]`. The road and sea wall stop at the breach, with `WallBreach` broken ends at both sides. A `Breaker` runs through the gap as the cars cross, and pads near it are locked to the centre lane.
+  - **Corkscrew.** `track.OCEAN_CORKSCREW` = 4400–4760, `track.roll(s)` (ocean only). The frames roll one full turn round an axis 7.2 m above the road: `_frames` shifts the origin so the road orbits the tube axis.
+    - The tube is `TubeRing` (full-round glass, R 14), with a `TubeCollar` at each end; pads there are locked.
+    - Headlights use the car's own up, so the beams follow the roll; the pool fades during the roll.
+  - **Launch shaft.** The +150 m climb is now 9790–10050 (was 9550–10250): 60° at its steepest. It is limited there because frames are 4 m steps and pitch comes from asin(dAlt/4), so a steeper climb would kink. `CLIMBS = [[9850, 9990]]` drives the shared HUD climb cue.
+  - **Callouts (recorded in the copilot voice, 18 Dec):**
+    - `vo_oc_wall_gap` "SEA WALL BREACHED // JUMP THE GAP"
+    - `vo_oc_corkscrew` "CORKSCREW AHEAD // ADHESION LOCKED // ROLL WITH IT"
+    - `vo_oc_ascent` now reads "LAUNCH SHAFT // VERTICAL CLIMB // FULL POWER TO THE SURFACE"
+  - **Kit.** `Breaker` is a curling mesh with foam blobs, re-shaded opaque dark green in ocean.gd; it replaces `wave_sheet.gdshader`, which is no longer used. `SeaWallRail` (posts and rails on the seaward side) is placed in 4 of every 9 wall sections.
+  - **Other fixes.** Ruin facades are double-sided. Halcyon hydrofoils now run 32–90 m from the road and air taxis 20–70 m out, at 22–55 m up.
+  - **Captures.** New `ocean-wall-gap` (2040), `ocean-corkscrew` (4580) and `ocean-launch-climb` (9930).
+  - **Round 4b.**
+    - **Breaker.** Re-modelled: overhanging lip, concave face, and a continuous two-layer lumpy foam ribbon over the crest and lip instead of bead blobs. `breaker.gdshader` shades both. The body has bottle-green translucency at the crest and foam streaks dragged up the face; the ribbon is noise-eroded and scrolls. `_lip_spray` streams fine streaks off the lip while the wave stands.
+    - **Sea foam.** `ocean_sea.gdshader` crest foam is multiplied by a lace mask, so capped swell tops no longer read as solid white hills.
+    - **Climb camera (race.gd, every stage's `CLIMBS`).** The camera keeps world-up, levels the view to 55 % of the road pitch, pulls back 2.2 m, drops 0.5 m, adds roll-free shake and +8 FOV. It blends over 120 m either side. It is camera only: hekla 2062 `81.0958511222041` before and after, and ocean was unchanged by it. City has no `CLIMBS` and is untouched.
+    - **Shaft cues (`ocean.shaft_cues`).** Plumb cables with lit bobs hang world-vertical from the vault, bubble columns rise straight up (Particles option), and a bright surface disc sits over the exit. Jellyfish are kept out of the shaft (they were the lavender blob).
+    - **Corkscrew.** The teal plane was a flashing boost pad in the roll: ocean pads are now skipped in 4400–4760, which moves ocean times. God rays are kept off the corkscrew, and the headlight pool fades whenever the road 80 m ahead rolls. `TubeCollar` is now a full bulkhead filling arch-to-circle, so there is no step.
+    - **Halcyon.** Movers are drawn 2× size; air taxis fly 16–30 m above the road, 6–30 m out.
+    - **Verified headed.** Ocean 2062/7/101 `81.8042341350294` / `82.0919723950019` / `81.7430215226784`, position 1. City `81.8233836977044`, hekla 2062 `81.0958511222041`. Clearance `{}` for ocean.
+  - **Still weak:** at 600+ km/h inside a closed tube the climb still reads only moderately steep; the breaker is small in frame at the storm-wall shots.
+
+### 18 Dec (round 2) · Hekla set pieces and refinements
+
+- **Track (`track.gd`, stage-guarded, uses the shared `HOPS`/`CLIMBS`).** `HOPS = [[2300,2540,2,40],[6360,6520,6,0]]`: the crevasse drop (road ends at the lip, 40 m fall, hard landing) and the broken-viaduct hop over the magma lake. `CLIMBS = [[9990,10360]]`: the vent is now a 76 degree grade (`_ramp()` integrates the eased slope; 462 m of climb, summit near 545 m). The course is straight through both hops. Pad at 2,350 m removed.
+- **`hekla.gd`.** Road, guards and viaduct skip the hops; `ViaductBreak` ends and three fallen spans in the lake; crevasse floor at landing level under the drop; `GantryArm`s run along their trusses and seven `LadleCar`s cross the cavern (`_process`); lava falls have a bulged cross-section; crater crags (70 scaled boulders) and terraced bowl; drips fall down the shaft on the climb; `SHOTS` must stay ascending (main.gd takes them in order).
+- **Kit.** Viaduct shields cut to a 0.4 m kerb so the lake shows from the chase camera; new `GantryArm`, `LadleCar`, `ViaductBreak` (22.4 k tris).
+- **Shaders.** `hekla_rock`: a few wide lava seams with a white core instead of fine squiggles. `hekla_ice`: deep navy pockets, pale thin sections, lamps frozen 6 m inside (parallax). `sky_hekla`: billowed cloud sea. Breakthrough: darker layered steam, tumbling ice chips, much smaller exposure spike and veil.
+- **Verified headed.** Hekla 2062/7/101 `81.1348321117824` / `81.0509617063021` / `81.2600238338869`, position 1, no ERROR or WARNING. City `81.8233836977044`. Clearance `{}` for hekla 2062, 7, 101. Timings were taken under load 12 to 80 from other agents' runs and are not meaningful.
+- **Still weak.** The climb reads as a tunnel of hoops from the chase camera (the HUD adhesion gauge and falling drips are the only vertical cues); the lake is bright and glary from the hop; fallen spans are plain deck pieces; ladle rails are bare beams; glacier walls improved but still fairly uniform at speed; ash columns are billboards.
+
+### 18 Dec (round 2b) · Hekla crevasse, cloud deck, lake and vent cues
+
+- **Crevasse drop.** The green dome was the glacier cave's headwall annulus standing 130 m above the lowered mouth; its top is clamped to the plateau. Both walls are the same striated ice. The floor under the drop is a 70 m pit (`tundra_h`, vertex alpha darkens with depth) with `Crystal_A` clusters and cyan lamps at the bottom. README frame moved to s = 2500 (mid-fall, pit below).
+- **Cloud deck.** `sky_hekla` cloud sea is billowed and takes eruption light; 70 billboard cloud towers (`_sheets`, 420x220, tops up to road level) stand round the summit so the horizon is broken by cloud rather than a flat line.
+- **Foundry lake.** `_lava(true,.032,1.,.62)`, heat .5: dark crust with glowing cracks. Extra tilted `ViaductBreak` decks and `ViaductPier` stubs in the lake.
+- **Vent world-vertical cues (camera is the shared climb camera in `race.gd`, not edited here).** `_fall` streaks, embers and drips use `f.basis.inverse()*DOWN` as gravity on the climb; `hekla_rock` `strata` uniform draws world-horizontal beds; 46 plumb cables with lamps; `hekla_skyhole.gdshader` disc of stars and aurora at the mouth.
+- **Catalogue.** `vo_hk_online`, `vo_hk_jump`, `vo_hk_tundra` text set to the recorded wording. `vo_hk_hop` is subtitle only until recorded.

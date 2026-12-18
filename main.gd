@@ -33,7 +33,7 @@ var auto_quality=true
 var status=Label.new()
 var status_time=0.
 static var seed_value=2062
-const STAGES=["city","preserve","moon","ocean"]
+const STAGES=["city","preserve","moon","ocean","hekla"]
 static var stage="city"
 var shot_path="/tmp/strata-s%d.png"
 func _ready():
@@ -300,7 +300,7 @@ func _process(delta):
 		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
-		if not race.bonnet or point==1070: snapshot(shot_path%point)
+		if not race.bonnet or point==1070 or "--bonnet-shots" in OS.get_cmdline_user_args(): snapshot(shot_path%point)
 		if point==1070 and race.bonnet and race._demo and "--cabin-shot" in OS.get_cmdline_user_args():
 			set_process(false)
 			await race.sound.shutdown()

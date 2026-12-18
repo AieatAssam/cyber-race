@@ -2,13 +2,15 @@
 
 ### ⬇ [Download for Windows, macOS, Linux, Android and iOS](https://github.com/AieatAssam/cyber-race/releases/latest)
 
-A futuristic racer set in 2062. One 13 km sprint, four locations, in a 3.2 MW fan-suction hypercar that tops out near 640 km/h. Each location sets the far future against another reality: neon city against open sky, protected wilderness against orbital industry, dead regolith against greenhouse colour, storm sea against a sunlit floating city.
+A futuristic racer set in 2062. One 13 km sprint, five locations, in a 3.2 MW fan-suction hypercar that tops out near 640 km/h. Each location sets the far future against another reality: neon city against open sky, protected wilderness against orbital industry, dead regolith against greenhouse colour, storm sea against a sunlit floating city, glacier ice against a volcanic foundry.
 
 | [Strata City](#strata-city) | [The Preserve](#the-preserve) |
 |---|---|
 | ![A building-sized holographic whale swims over the road in the undercity](captures/whale.png) | ![Launch towers and arcologies on the far shore of the lake](captures/preserve-spaceport.png) |
 | **[Mare Tranquillitatis](#mare-tranquillitatis)** | **[The Drowned Coast](#the-drowned-coast)** |
 | ![Open vacuum on the lunar mare under Earth and a hard sun](captures/moon-mare.png) | ![Halcyon's ring road between white terraced arcologies](captures/ocean-floating-city.png) |
+| **[Hekla Deep](#hekla-deep)** | |
+| ![The foundry cavern: lava falls, crucibles and gantries beside the heat-shielded viaduct](captures/hekla-foundry.png) | ![Launch stators up the volcanic vent](captures/hekla-launch-rail.png) |
 
 Pick a location with **Location** on the title screen (left and right change it). The game remembers your choice. Every mode works in every location: Race, Time Trial, Daily, Career and Photo, each with its own records.
 
@@ -55,10 +57,11 @@ A sealed biosphere reserve, crossed on a road carried by needle pylons that neve
 | ![Causeway over the lake with a seeding drone and a mist harvester](captures/preserve-wetlands.png) | ![Birches on a bank above the road in rewilded pasture](captures/preserve-rewild.png) |
 | ![Timber eco-bridge carrying a wildlife crossing over the road](captures/preserve-eco-bridge.png) | ![Sandstone outcrops along the canyon rim](captures/preserve-canyon.png) |
 | ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![The headwall falls beside the launch ramp](captures/preserve-headwall.png) |
-| ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A far rocket climbing on its arc past the orbital ring](captures/preserve-launch.png) |
+| ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A far rocket climbing on its arc from the spaceport](captures/preserve-launch.png) |
 | ![Contrail and orbital ring over the canyon approach](captures/preserve-orbital-ring.png) | ![Space elevator tether rising to its ring station above the alpine snow](captures/preserve-elevator.png) |
 | ![Atmosphere processors standing on the canyon rims](captures/preserve-rim-processors.png) | ![A weather mast with blinking beacons on an alpine ridge](captures/preserve-weather-mast.png) |
-| ![A deer herd grazing on a rise in the rewilded pasture beside the road](captures/preserve-deer-herd.png) | |
+| ![A deer herd grazing on a rise in the rewilded pasture beside the road](captures/preserve-deer-herd.png) | ![The road ends at the cliff lip and drops to the lower road beside a big fall](captures/preserve-falls-drop.png) |
+| ![Mag-rail climb up the headwall, adhesion rails glowing either side](captures/preserve-headwall-climb.png) | |
 
 </details>
 
@@ -78,7 +81,8 @@ The lunar highway between the colonies. Most of it runs in pressurised glass tub
 |---|---|
 | ![The colony dome gate](captures/moon-colony-gate.png) | ![Crop rows inside the Highland Farm](captures/moon-farm.png) |
 | ![Glass tube across the dune sea](captures/moon-dunes.png) | ![Diving into the crater bowl](captures/moon-plunge.png) |
-| ![The mass driver rail on the horizon](captures/moon-mass-driver.png) | |
+| ![The mass driver rail on the horizon](captures/moon-mass-driver.png) | ![Rille chain: three low-g hops over sinuous trenches on the mare](captures/moon-rille-hops.png) |
+| ![Mag-rail climb up the crater wall](captures/moon-crater-climb.png) | |
 
 </details>
 
@@ -93,6 +97,30 @@ Four realities in hard contrast, joined by transitions you drive through. It ope
 | ![Half-sunk towers of the drowned old-world city, a few windows still lit](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
 | ![Breaking the surface: the white burst out of the launch shaft](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
 | ![Caustics rippling over the road and the cars in the shallows](captures/ocean-caustics-car.png) | ![Projector headlights in a dark tube: beams, racing-line chevrons and a tracking bracket on the rival ahead](captures/ocean-headlights.png) |
+| ![The storm-wall breach: cars jump the broken sea wall as a breaker runs through the gap](captures/ocean-wall-gap.png) | ![The corkscrew: the road rolls a full turn round a round glass tube](captures/ocean-corkscrew.png) |
+| ![The launch shaft climb, 60 degrees up toward the surface](captures/ocean-launch-climb.png) | |
+
+## Hekla Deep
+
+Fire and ice, in hard contrast. The sprint starts on a snowfield highway in polar night, under a moving aurora, with blowing snow, ice fog, a collider gate over the road and geothermal stations steaming on the horizon. The road ends at a crevasse lip and the cars drop 40 m into the glacier, landing hard on the cave road. It runs through the glacier itself: blue ice caves whose walls glow from lamps buried inside them, icicles, crystal clusters, frozen falls, ice bridges and research pods, driven on headlights with the sound muffled to creaks. Then the ice turns orange. The last skin of it is a glowing membrane that cracks as you close and bursts in a steam blast, and the road is suddenly inside a volcanic foundry: black basalt with glowing cracks, lava falls down the cavern walls, crucibles, smelters, gantries and fusion cores beside a heat-shielded viaduct over a magma lake, embers and heat shimmer in the air, gantry arms and ladle cars at work. One span of the viaduct has fallen into the lake and the cars hop the break over the melt. The cavern narrows to a magma tube with the lava channel rising beside the deck, then a magnetic launch rail clamps the car and fires it 76 degrees up the vent wall on an eruption, stator hoops rushing past, through ash, lava bombs and volcanic lightning, out of the crater in mid-jump into clear cold air. The finish is on the caldera rim above the clouds, steam vents and snow on black rock, at an observatory under the aurora. Ice costs a little grip as far as the breakthrough, the updraft off the lake carries a hop further in the foundry, and the rail gives a free shove up the vent.
+
+| | |
+|---|---|
+| ![Polar-night snowfield highway under the aurora](captures/hekla-aurora-tundra.png) | ![A hall of the glacier interior with crystals and buried light](captures/hekla-glacier-hall.png) |
+| ![The breakthrough: steam and ice shards as the car bursts into the foundry](captures/hekla-breakthrough.png) | ![Mid-jump out of the crater over the lava, aurora ahead](captures/hekla-eruption-leap.png) |
+
+<details>
+<summary>More of Hekla Deep</summary>
+
+| | |
+|---|---|
+| ![The collider gate over the tundra highway](captures/hekla-collider-gate.png) | ![Diving into the crevasse between ice walls](captures/hekla-crevasse.png) |
+| ![The crevasse drop: off the lip of the glacier into the chasm](captures/hekla-crevasse-drop.png) | ![Hopping the broken viaduct over the magma lake](captures/hekla-viaduct-hop.png) |
+| ![The near-vertical rail climb up the vent](captures/hekla-vent-climb.png) | ![Launch stators at the foot of the vent](captures/hekla-launch-rail.png) |
+| ![The glowing ice membrane at the thermal boundary](captures/hekla-ice-membrane.png) | ![Crucibles and lava falls in the foundry](captures/hekla-crucibles.png) |
+| ![The magma tube with the lava channel beside the road](captures/hekla-magma-tube.png) | ![The caldera rim road above the clouds](captures/hekla-caldera-rim.png) |
+
+</details>
 
 ## At track level
 
@@ -109,7 +137,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 - **A 2062 hypercar.** Four in-wheel motors, fan suction, plasma flow control, a morphing long-tail, light trails and a cockpit view.
 - **Risk-earned boost.** Drifts, near misses, slipstream and airtime fill a three-segment boost bar; a skill chain multiplies your score until you crash.
 - **One more go.** Instant restart, a personal-best ghost, 25 sector deltas, medals calibrated per course, a nemesis rival, a daily seed and unlockable liveries.
-- **Four locations.** Strata City, The Preserve, Mare Tranquillitatis and The Drowned Coast, chosen on the title screen, each with its own physics touches, music, ambience, copilot callouts and records.
+- **Five locations.** Strata City, The Preserve, Mare Tranquillitatis, The Drowned Coast and Hekla Deep, chosen on the title screen, each with its own physics touches, music, ambience, copilot callouts and records.
 - **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([preserve](captures/pad-preserve.png), [moon](captures/pad-moon.png)).
 - **Fully procedural.** Cities, tracks, cars, building kits and the city music and sound effects are all generated by scripts, with models built by Blender generators. The one set of downloaded assets is in The Preserve, whose trees, rock, ground and building surfaces are built from [Poly Haven](https://polyhaven.com) CC0 scans, credited in [nature/CREDITS.md](nature/CREDITS.md). The Preserve and Moon music, stage ambience and the stage copilot lines are generated with ElevenLabs (see [tools/audio_assets/README.md](tools/audio_assets/README.md)); no third-party music is used.
 
@@ -236,7 +264,7 @@ Requires [Godot 4.8](https://godotengine.org/download).
 godot --path .
 ```
 
-Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. `-- --stage=city|preserve|moon|ocean` starts in a given location; without it the game opens where you last raced. To regenerate the modelled assets you also need Blender; see [HANDOFF.md](HANDOFF.md).
+Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. `-- --stage=city|preserve|moon|ocean|hekla` starts in a given location; without it the game opens where you last raced. To regenerate the modelled assets you also need Blender; see [HANDOFF.md](HANDOFF.md).
 
 ## How it was made
 

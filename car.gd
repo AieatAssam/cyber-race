@@ -505,7 +505,7 @@ func _physics_process(delta):
 			vt.color = Color(1.0, 0.42, 0.22, 0.55) if is_braking else Color(0.75, 0.95, 1.0, 0.52)
 			vt.emitting = vortex_on
 		for puff in vapor:
-			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished
+			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished and race.track.climb(race.distance) < 0.05  # puffs lie on a steep climb
 			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
 
 		var parts_ok: bool = bool(race.controls.options.get("Particles", 1)) and show_ext and not race.finished
@@ -518,7 +518,7 @@ func _physics_process(delta):
 			_damage_sparks.position.x = -0.95 if race.damage_zones.x > race.damage_zones.y else (0.95 if race.damage_zones.y > 0.1 else 0.0)
 			_damage_sparks.color = Color(1.0, 0.62, 0.18, 0.95)
 		if _wall_sparks:
-			_wall_sparks.emitting = parts_ok and wall_t > 0.08 and speed > 25.0
+			_wall_sparks.emitting = parts_ok and wall_t > 0.08 and speed > 25.0 and race.track.adhesion(race.distance) > 0.08  # not on mag-rail climbs
 			_wall_sparks.color = Color(0.28, 0.86, 1.0, 0.85 * wall_t)
 		if _sill_glow:
 			_sill_glow.light_color = Color(0.025, 0.42, 1.0).lerp(Color(0.32, 0.68, 1.0), wall_t)
@@ -534,7 +534,7 @@ func _physics_process(delta):
 		_vent_mat.set_shader_parameter("speed", 22.0 if cryo_mode else 13.0)
 		for vp in _vent_plumes:
 			vp.visible = vent_active
-		var p_on: bool = vent_active and bool(race.controls.options.get("Particles", 1))
+		var p_on: bool = vent_active and bool(race.controls.options.get("Particles", 1)) and race.track.climb(race.distance) < 0.05
 		for vp_em in _vent_particles:
 			vp_em.visible = vent_active
 			vp_em.emitting = p_on

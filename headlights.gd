@@ -226,8 +226,10 @@ func _process(_dt):
 	var to := (ahead - ct.origin).normalized()
 	var want := clampf(fwd.signed_angle_to(to, Vector3.UP), -.45, .45)
 	_swivel = lerpf(_swivel, want, .15)
-	var dir: Vector3 = fwd.rotated(Vector3.UP, _swivel)
-	dir = (dir + Vector3(0, -.13, 0)).normalized()
+	# Car-relative up, so the beams stay on the road through the corkscrew roll.
+	var up: Vector3 = ct.basis.y.normalized()
+	var dir: Vector3 = fwd.rotated(up, _swivel)
+	dir = (dir - up * .13).normalized()
 	# Dip while a rival sits in the beam ahead rather than dazzling it.
 	var dip := 1.
 	if player:
@@ -237,9 +239,9 @@ func _process(_dt):
 				dip = .55
 	for b in _beams:
 		var side: float = b.get_meta("side")
-		var p: Vector3 = ct.origin + Vector3(0, 1.1, 0) + ct.basis.x * side * .8 + fwd * 3.1
-		b.global_transform = Transform3D(Basis.looking_at(dir), p)
-		b.light_energy = level * (160. if player else 40.) * dip
+		var p: Vector3 = ct.origin + up * 1.1 + ct.basis.x * side * .8 + fwd * 3.1
+		b.global_transform = Transform3D(Basis.looking_at(dir, up), p)
+		b.light_energy = level * (110. if player else 40.) * dip
 	_cone_mat.set_shader_parameter("strength", level * (.15 if player else .1) * dip)
 	if not player: return
 	_build_pool(s)
@@ -301,6 +303,14 @@ func _projections(s: float):
 	for d in _decals():
 		d.material_override.albedo_color = Color(GLYPH.r * 2.2, GLYPH.g * 3.4, GLYPH.b * 3.4, level * pulse)
 
+# 0..1 while any of the road 80 m ahead is rolled (the ocean corkscrew). The strip twists into
+# a sheet across the tube and the spots hit the rolled road face-on, so both back off.
+func _rolling(s: float) -> float:
+	var r := 0.
+	if race.track.has_method("roll"):
+		for d in [0., 40., 80.]: r = maxf(r, clampf(absf(sin(race.track.roll(s + d) * .5)) * 4., 0., 1.))
+	return r
+
 func _build_pool(s: float):
 	# 26 rows from the lamps to the cut-off 80 m out, centred on the car's lateral line
 	# so it bends with the road ahead (the beams swivel into the corner).
@@ -317,7 +327,9 @@ func _build_pool(s: float):
 			_pool_mesh.surface_add_vertex(f * Vector3(side * w, 0, 0))
 	_pool_mesh.surface_end()
 	_pool.global_transform = Transform3D.IDENTITY
-	_pool_mat.set_shader_parameter("strength", level * .8)
+	# Faded through the corkscrew roll, where the strip would light the rolled road too hard.
+	var rolling := _rolling(s)
+	_pool_mat.set_shader_parameter("strength", level * .6 * (1. - rolling))
 
 # Comfortably on screen: in front of the camera and inside the middle of the frame.
 func _in_view(p: Vector3) -> bool:

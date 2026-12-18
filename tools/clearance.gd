@@ -200,11 +200,62 @@ class Deep extends "res://ocean.gd":
 		structures()
 		for key in _placed:
 			var id:String=key.get_slice("|",0)
-			if id in ["SeaWall","RingRail","TubeSaddle","RingPylon"]: continue
+			if id in ["SeaWall","SeaWallRail","RingRail","TubeSaddle","RingPylon"]: continue
 			var a:AABB=mesh(id).get_aabb()
 			if models.has(id+"_glass"): a=a.merge(models[id+"_glass"].get_aabb())
 			for t in _placed[key]:
-				if id in ["Tube","LiftRing","CurtainGate","FinishArch"]:
+				if id in ["Tube","LiftRing","CurtainGate","FinishArch","TubeRing","TubeCollar"]:
+					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.get_center().y,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
+					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
+				else: test(id,t,a.get_center(),a.size)
+		for n in get_children(): n.free()
+	func test(key,t,pos,size):
+		t=t.translated_local(pos).scaled_local(size)
+		var half=t.basis.get_scale().abs()*.5
+		var b=t.basis.orthonormalized()
+		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
+		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
+			for item in samples.get(z,[]):
+				var road=item[1]
+				var v=road.origin-t.origin
+				if v.length_squared()>pow(half.length()+11,2): continue
+				var lateral=road.basis.x*10.
+				var vertical=road.basis.y*1.12
+				var encroaches=true
+				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
+					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
+					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+						encroaches=false
+						break
+				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
+
+# HEKLA: tundra kit, glacier ice, foundry structures, tube ribs, launch hoops and the rim.
+# Barriers, viaduct and rail guides are the deck itself; gates, ribs, hoops, the ice bridge
+# and the gantry are hollow frames.
+class Fire extends "res://hekla.gd":
+	var samples={}
+	var hits={}
+	func prepare(path):
+		for s in range(0,13600,2):
+			if s>=path.GAP_START-30 and s<path.GAP_END: continue
+			var t=path.frame(s)
+			var key=floori(t.origin.z/24.)
+			if not samples.has(key): samples[key]=[]
+			samples[key].append([s,t.translated_local(Vector3(0,path.air_height(s)+1.5,0))])
+	func scan(path):
+		track=path
+		_noise.seed=track.course_seed
+		_noise.frequency=.012
+		_noise.fractal_octaves=4
+		load_assets()
+		structures()
+		for key in _placed:
+			var id:String=key.get_slice("|",0)
+			if id in ["Guard","Viaduct","ViaductPier","RailGuide"]: continue
+			var a:AABB=mesh(id).get_aabb()
+			if models.has(id+"_glass"): a=a.merge(models[id+"_glass"].get_aabb())
+			for t in _placed[key]:
+				if id in ["ColliderGate","IceRib","IceBridge","BreachGate","Gantry","TubeRib","RailRing","FinishArch"]:
 					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.get_center().y,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
 					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
 				else: test(id,t,a.get_center(),a.size)
@@ -277,5 +328,15 @@ func _initialize():
 		print("ocean ",seed_id," ",sea.hits)
 		failed=failed or not sea.hits.is_empty()
 		sea.free()
+		path.free()
+	for seed_id in [2062,7,101]:
+		var path=load("res://track.gd").new()
+		path.build(seed_id,"hekla")
+		var fire=Fire.new()
+		fire.prepare(path)
+		fire.scan(path)
+		print("hekla ",seed_id," ",fire.hits)
+		failed=failed or not fire.hits.is_empty()
+		fire.free()
 		path.free()
 	quit(int(failed))
