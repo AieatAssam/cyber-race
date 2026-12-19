@@ -59,6 +59,7 @@ var _lander_dust
 var _time=0.
 var _look=[]
 var _sat0:=-1.
+var dome_materials: Array[ShaderMaterial]=[]
 var _farm_glass:ShaderMaterial
 var _look_wait=0
 
@@ -440,7 +441,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	for i in items.size(): mm.set_instance_transform(i,items[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC if shadow else GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
@@ -480,7 +481,7 @@ func _assemble():
 		land.mesh=ArrayMesh.new()
 		land.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		land.material_override=ground
-		land.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		land.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		# Long low-sun shadows need the near terrain to cast; the far ring is unlit relief only.
 		land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _chunks[i][2]<=16 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(land)
@@ -746,7 +747,6 @@ func mist(_t,_size,_density):
 func atmosphere(game,s:float):
 	var env:Environment=game.env
 	# No air: no fog, no scattering. One hard white sun low in the east.
-	env.volumetric_fog_enabled=false
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color=Color(.42,.48,.6)
 	var inside:=0. if vacuum(s) else 1.
@@ -955,6 +955,7 @@ func habitats():
 		shell.scale=Vector3(1,.42,1)
 		shell.position=centre-Vector3(0,.8,0)
 		var glass=_smat("dome_glass.gdshader")
+		dome_materials.append(glass)
 		glass.set_shader_parameter("farm",1. if farm else 0.)
 		if farm: _farm_glass=glass
 		# Where the road actually crosses the wall circle.

@@ -13,16 +13,18 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
 void vertex(){ wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz; }
 void fragment(){
  float u=abs(UV.x), v=UV.y;
- float side=1.-smoothstep(.9,.97,u);
+ float side=1.-smoothstep(.38,1.,u);
+ float near_fade=smoothstep(.0,.14,v);
+ float lobes=exp(-pow(abs(u-.29)*3.4,2.));
  // Dim right under the nose (the cockpit sees it all), brightest mid-pool.
- float body=side*mix(.3,1.,smoothstep(0.,.35,v))*mix(1.,.5,v);
+ float body=side*mix(.32+.49*lobes,.67,smoothstep(.08,.48,v))*(1.-.6*v);
  float hot=exp(-u*u*5.)*exp(-pow((v-.45)*3.,2.))*.15;
- float cut=1.-smoothstep(.968,.972,v);
+ float cut=1.-smoothstep(.78,.98,v+.055*u*u);
  // A bright projector cut-off line with a cold fringe just before it.
  float fringe=(smoothstep(.93,.968,v)*.6+smoothstep(.955,.968,v)*1.2)*cut*side;
  float puddle=smoothstep(.45,.8,vn(wp.xz*.12)+.4*vn(wp.xz*.5));
  float sheen=.7+.9*puddle*exp(-u*u*3.);
  float glint=step(.985,h21(floor(wp.xz*3.)))*puddle*side*2.;
  vec3 c=tint*((body+hot)*sheen*cut+glint*cut)+vec3(.4,.8,1.)*fringe;
- ALBEDO=c*strength;
+ ALBEDO=c*strength*near_fade;
 }

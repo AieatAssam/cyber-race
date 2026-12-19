@@ -670,6 +670,10 @@ func apply():
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
 		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,[1,1,1,3,5,1][opt.Preset]][opt.Shadows])
+		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if opt.Shadows==2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+		sun.directional_shadow_split_1=.075
+		sun.directional_shadow_split_2=.205
+		sun.directional_shadow_split_3=.485
 		sun.directional_shadow_max_distance=choices["Shadow range"][opt["Shadow range"]]
 		sun.light_angular_distance=.55 if opt["Soft shadows"] else 0.
 		sun.shadow_contact_shadows_allow=forward and bool(opt.Contact)
@@ -688,9 +692,15 @@ func apply():
 		env.ssil_intensity=2.15 if opt.Preset==4 else 1.85
 		env.ssil_sharpness=.85
 		# Coarse world bounce complements short-range SSIL at racing speed.
-		env.sdfgi_min_cell_size=2.
-		env.sdfgi_cascades=2
-		env.sdfgi_energy=1.35
+		# Smaller voxels capture road walls and nearby structures. Keep distant
+		# bounce in the outer clipmap, with screen-space contact at the car.
+		env.sdfgi_min_cell_size=1.0
+		env.sdfgi_use_occlusion=true
+		env.sdfgi_read_sky_light=true
+		env.sdfgi_normal_bias=1.1
+		env.sdfgi_probe_bias=1.15
+		env.sdfgi_cascades=3
+		env.sdfgi_energy=.92
 		env.sdfgi_bounce_feedback=.65
 		if forward:
 			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==2 else 2,40. if opt.Preset==2 else 50.,160. if opt.Preset==2 else 300.)
@@ -731,6 +741,7 @@ func apply():
 		if page=="Driving": r._save_profile()
 	hud.modulate=Color("9cdfff") if opt["Safe colours"] else Color.WHITE
 	for a in ["Grain","Flares"]: game.blur.set_shader_parameter(a.to_lower(),float(opt[a]))
+	if game.course_lighting: game.course_lighting.configure(game.tier,{} if game.auto_quality else opt)
 	city.glass_deck.set_shader_parameter("refract_strength",float(opt.Refraction))
 	city.road_material.set_shader_parameter("line_hint",float(opt["Racing line"]))
 	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage=="city" else 1.)

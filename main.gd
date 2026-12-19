@@ -1,4 +1,5 @@
 extends Node3D
+var course_lighting
 var district
 var console
 var env=Environment.new()
@@ -202,6 +203,10 @@ func _ready():
 		var scenery=preload("res://living_world.gd").new()
 		city.add_child(scenery)
 		scenery.build(track)
+		course_lighting=preload("res://course_lighting.gd").new()
+		city.add_child(course_lighting)
+		course_lighting.build(self,scenery)
+		course_lighting.configure(tier,{})
 	_load_stamp("world")
 	if stage!="city": shots=city.SHOTS.duplicate()
 	if "--gallery-pad" in OS.get_cmdline_user_args():
@@ -288,6 +293,7 @@ func quality(level,resize=true):
 		if blur.shader: blur.set_shader_parameter("finish_edges",tier>0)
 		get_viewport().scaling_3d_scale=[.62,1.,1.][tier]
 	if has_node("City"): get_node("City").set_tier(tier)
+	if course_lighting: course_lighting.configure(tier,{})
 	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
 	status_time=2.
 
@@ -408,6 +414,7 @@ func _process(delta):
 		if not urban:
 			# Each other stage owns its sky, sun, fog and exposure.
 			get_node("City").atmosphere(self,race.distance)
+			if course_lighting: course_lighting.atmosphere(env,race.distance)
 		elif phase!=sky_phase:
 			env.sky.sky_material.set_shader_parameter("daybreak",phase)
 			sky_phase=phase

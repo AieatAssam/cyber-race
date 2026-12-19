@@ -786,7 +786,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->M
 	for i in items.size(): mm.set_instance_transform(i,items[i] if fix==null else Transform3D(items[i].basis*fix,items[i].origin))
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC if shadow else GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_begin=range_begin
 	node.visibility_range_end=range_end
@@ -858,7 +858,7 @@ func _assemble():
 		land.mesh=ArrayMesh.new()
 		land.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		land.material_override=ground
-		land.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		land.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _chunks[i][2]<=8 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(land)
 		if r.has("water"):

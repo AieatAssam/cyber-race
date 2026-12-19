@@ -9,6 +9,7 @@ uniform float line_v=-9.;   // screen v of the waterline (0 top .. 1 bottom), of
 uniform float below_up=1.;  // 1: water is below the line on screen, -1: above
 uniform vec3 grade=vec3(.8,.97,1.05);
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+uniform float optics=1.;
 void fragment(){
  vec2 uv=SCREEN_UV;
  float asp=SCREEN_PIXEL_SIZE.y/SCREEN_PIXEL_SIZE.x;
@@ -40,9 +41,9 @@ void fragment(){
    lit+=drop*smoothstep(rad*.7,0.,length(f+vec2(rad*.35,rad*.4)))*.5-drop*smoothstep(rad*.6,rad,d)*.15;
   }
  }
- vec2 q=uv+o+off*wet;
- vec3 col=textureLod(screen,q,blur*2.*wet).rgb;
- if(men>.01){col.r=textureLod(screen,q+vec2(.0012,0.),0.).r;col.b=textureLod(screen,q-vec2(.0012,0.),0.).b;}
+ vec2 q=uv+(o+off*wet)*optics;
+ vec3 col=textureLod(screen,q,blur*2.*wet*optics).rgb;
+ if(men*optics>.01){col.r=textureLod(screen,q+vec2(.0012,0.),0.).r;col.b=textureLod(screen,q-vec2(.0012,0.),0.).b;}
  col=mix(col,col*grade,m);
  col+=men*vec3(.25,.35,.38)+lit*wet;
  COLOR=vec4(col,1.);

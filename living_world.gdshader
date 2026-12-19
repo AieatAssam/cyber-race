@@ -5,9 +5,10 @@ instance uniform float phase = 0.;
 instance uniform float spin = 0.;
 instance uniform float drift = 0.;
 instance uniform float flap = 0.;
+uniform float motion=1.;
 varying float beat;
 void vertex(){
-	float t = TIME + phase;
+	float t = TIME*motion + phase;
 	float a = spin*t;
 	mat2 turn = mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)));
 	VERTEX.xy = turn*VERTEX.xy;

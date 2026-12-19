@@ -2,6 +2,9 @@ extends Node3D
 ## Shared two-sided ribbon meshes. UV2 holds lateral flex and pulse offset.
 var surface: SurfaceTool
 var library := {}
+var solids := []
+var particles := []
+var animated := true
 var material := ShaderMaterial.new()
 var rng := RandomNumberGenerator.new()
 
@@ -173,12 +176,14 @@ func build(route):
 			for bank in [-1,1]:
 				var dust := MeshInstance3D.new()
 				dust.mesh=model("swarm")
+				dust.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 				dust.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				dust.visibility_range_end=185.
 				dust.visibility_range_end_margin=45.
 				dust.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				dust.extra_cull_margin=4.
 				dust.transform=route.frame(s+bank*45.).translated_local(Vector3(bank*16.,3.,0))
+				particles.append(dust)
 				add_child(dust)
 				dust.set_instance_shader_parameter("tint",Color("ffbd41") if kind=="bloom" else tint)
 				dust.set_instance_shader_parameter("phase",float(s+bank))
@@ -196,6 +201,7 @@ func build(route):
 			if kind=="wheel": size=rng.randf_range(.8,1.75)
 			var yaw := -side*.65 if kind=="dish" else rng.randf_range(-.55,.55)
 			obj.transform=f.translated_local(Vector3(side*(distance+j*5.),height+rng.randf_range(-3.,3.),0)).rotated_local(Vector3.UP,yaw).scaled_local(Vector3.ONE*size)
+			solids.append(obj)
 			add_child(obj)
 			obj.set_instance_shader_parameter("tint",tint)
 			obj.set_instance_shader_parameter("phase",rng.randf_range(0.,TAU))
@@ -258,6 +264,7 @@ func add_crossings(route):
 		for j in (3 if kind=="probe" else 7):
 			var body := MeshInstance3D.new()
 			body.mesh=model(kind)
+			body.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 			body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			body.extra_cull_margin=4.
 			var rank := (j+1)>>1
@@ -271,7 +278,17 @@ func add_crossings(route):
 			body.set_instance_shader_parameter("drift",1.7)
 			body.set_instance_shader_parameter("flap",1.4 if kind=="ray" else 2.3 if kind=="glider" else 0.)
 
+func configure(detail: bool, shadows: bool, motes: bool, motion: bool):
+	animated=motion
+	material.set_shader_parameter("motion",float(motion))
+	for obj in solids:
+		obj.visibility_range_end=650. if detail else 320.
+		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if shadows and detail else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for dust in particles: dust.visible=motes
+	for item in crossings: item[1].visible=false
+
 func _process(_dt):
+	if not animated: return
 	if not game.race: return
 	for item in crossings:
 		var d: float=item[0]-game.race.distance

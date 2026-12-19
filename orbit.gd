@@ -265,7 +265,7 @@ func _flush(parent:Node3D):
 		node.multimesh=batch
 		node.material_override=mats[parts[1]]
 		if int(parts[2])>=9: node.layers=1<<6
-		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if parts[1] in ["metal","carbon","porcelain","foil","cell"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if parent==self and parts[1] not in ["sea","ridge"]:
 			node.visibility_range_end=1500.
 			_minor.append(node)
@@ -680,7 +680,6 @@ func atmosphere(game,s:float):
 	env.fog_enabled=k<1.
 	env.fog_density=.0017*(1.-k)+.0035*exp(-pow((s-2690.)/210.,2.))
 	env.fog_light_color=Color("f4b298")
-	env.volumetric_fog_enabled=false
 	var release:=exp(-pow((s-3200.)/62.,2.)) if not game.race.controls.options.get("Reduced motion",0) else 0.
 	env.tonemap_exposure=.96+.64*release
 	env.ambient_light_energy=.72-k*.31

@@ -439,7 +439,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	for i in items.size(): mm.set_instance_transform(i,items[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC if shadow else GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
@@ -488,7 +488,7 @@ func seabed_mesh():
 		var n=MeshInstance3D.new()
 		n.mesh=st.commit()
 		n.material_override=mat
-		n.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		n.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(n)
 		s0+=256
@@ -568,7 +568,7 @@ func curtain():
 	_lens_mat=ShaderMaterial.new()
 	_lens_mat.shader=load("res://lens.gdshader")
 	_lens_plain=Shader.new()
-	_lens_plain.code=_lens_mat.shader.code.replace("filter_linear_mipmap","filter_linear").replace("textureLod(screen,q,blur*2.*wet)","textureLod(screen,q,0.)")
+	_lens_plain.code=_lens_mat.shader.code.replace("filter_linear_mipmap","filter_linear").replace("textureLod(screen,q,blur*2.*wet*optics)","textureLod(screen,q,0.)")
 	_lens_mip=_lens_mat.shader
 	_lens_mat.shader=_lens_plain
 	_lens.material=_lens_mat
@@ -1237,7 +1237,6 @@ func atmosphere(game,s:float):
 	# Fog: storm haze, then thick sea water that blackens in the trench and brightens as
 	# the shaft nears the surface, then almost none in the sunlit city.
 	env.fog_enabled=true
-	env.volumetric_fog_enabled=false
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var sea_col:=Color(.02,.2,.24).lerp(Color(.0,.012,.02),trench).lerp(Color(.12,.55,.6),rise*rise)
 	sea_col=sea_col.lerp(Color(.0,.07,.1),w_reef(s)*.6)

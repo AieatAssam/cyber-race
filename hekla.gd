@@ -446,7 +446,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	for i in items.size(): mm.set_instance_transform(i,items[i])
 	var node=MultiMeshInstance3D.new()
 	node.multimesh=mm
-	node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC if shadow else GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
@@ -484,7 +484,7 @@ func _skin(rows:Array,mat:Material,closed:bool,inward:bool,shadow:=false):
 		var node=MeshInstance3D.new()
 		node.mesh=st.commit()
 		node.material_override=mat
-		node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(node)
 		j0+=32
@@ -1122,7 +1122,6 @@ func atmosphere(game,s:float):
 		_bolt_light.light_energy=flash*60.
 	# Fog and light.
 	env.fog_enabled=true
-	env.volumetric_fog_enabled=false
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var cold:=Color(.035,.075,.1).lerp(Color(.012,.07,.13),cave)
 	var warm:=Color(.2,.05,.012).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)

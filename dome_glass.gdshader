@@ -11,6 +11,8 @@ uniform vec3 sun_dir=vec3(0.,.3,-1.);
 varying vec3 wp;
 varying vec3 lpos;
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;lpos=VERTEX;}
+uniform sampler2D screen:hint_screen_texture,filter_linear,repeat_disable;
+uniform float optics=1.;
 void fragment(){
  if(distance(wp,portal_a)<portal_r || distance(wp,portal_b)<portal_r) discard;
  vec3 n=normalize(lpos);
@@ -55,5 +57,13 @@ void fragment(){
   +vec3(1.,.66,.38)*(low*low*.55+streak*.5)*(1.-thin)
   +vec3(.5,.65,.85)*fres*.25;
  ALPHA=clamp(.015+thin*.85+low*low*.22+streak*.15+fres*.12,0.,1.);
+ if(optics>0.){
+  vec3 face=faceforward(normalize(NORMAL),-VIEW,normalize(NORMAL));
+  vec2 bend=(refract(-VIEW,face,.68).xy+VIEW.xy)*.011;
+  vec3 through=texture(screen,SCREEN_UV+bend).rgb*vec3(.935,.97,1.);
+  float layer=.24*(1.-ALPHA);
+  EMISSION=(EMISSION*ALPHA+through*layer)/(ALPHA+layer);
+  ALPHA+=layer;
+ }
  }
 }

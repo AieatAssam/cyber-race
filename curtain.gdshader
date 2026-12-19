@@ -10,11 +10,12 @@ void vertex(){lp=VERTEX.xy;}
 float h21(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+uniform float optics=1.;
 void fragment(){
  float t=TIME;
  float fall=vn(vec2(lp.x*.6,lp.y*.08+t*2.2))*.6+vn(vec2(lp.x*2.,lp.y*.25+t*4.))*.4;
  vec2 off=vec2(fall-.5,vn(lp*.3+t)-.5)*.045;
- vec3 behind=textureLod(screen,SCREEN_UV+off,1.5).rgb;
+ vec3 behind=textureLod(screen,SCREEN_UV+off*optics,1.5*optics).rgb;
  float edge=smoothstep(size_x,size_x-12.,abs(lp.x));
  float streak=smoothstep(.62,.9,fall);
  float ring=0.;
