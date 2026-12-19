@@ -744,7 +744,7 @@ func apply():
 	if game.course_lighting: game.course_lighting.configure(game.tier,{} if game.auto_quality else opt)
 	city.glass_deck.set_shader_parameter("refract_strength",float(opt.Refraction))
 	city.road_material.set_shader_parameter("line_hint",float(opt["Racing line"]))
-	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage=="city" else 1.)
+	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage in ["city","ocean"] else 1.)
 	city.road_material.set_shader_parameter("detail",float(opt.Detail))
 	for key in ["glass","stone","carbon","dark","alloy","glass_lod","stone_lod","carbon_lod","dark_lod","alloy_lod"]:
 		if city.mats.get(key) is ShaderMaterial: city.mats[key].set_shader_parameter("relief",float(opt.Detail))

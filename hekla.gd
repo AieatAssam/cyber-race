@@ -265,6 +265,7 @@ func road():
 	road_material.set_shader_parameter("grain",tex)
 	road_material.set_shader_parameter("micro",load("res://surfaces/asphalt.png"))
 	road_material.set_shader_parameter("weather",1.)
+	road_material.set_shader_parameter("alpine",1.)
 	n.material_override=road_material
 	add_child(n)
 	var body=StaticBody3D.new()

@@ -461,6 +461,11 @@ func _process(delta):
 		if race.finished:
 			verification_frames.sort()
 			if verification_frames.size():
+				# The historical WALL metric includes loading and the countdown.
+				# Use measured wall intervals after GO even under --fixed-fps.
+				var race_ms := 0.
+				for frame_ms in verification_frames: race_ms+=frame_ms
+				print("RACE FPS ",snappedf(1000.*verification_frames.size()/maxf(race_ms,.001),.01)," frames ",verification_frames.size()," p95_ms ",snappedf(verification_frames[int(verification_frames.size()*.95)],.01))
 				print("Seed ",seed_value," race ms p99 ",verification_frames[int(verification_frames.size()*.99)]," max ",verification_frames[-1])
 			if render_gpu.size()>60 and DisplayServer.get_name()!="headless":
 				var g=render_gpu.slice(30); var c=render_cpu.slice(30)

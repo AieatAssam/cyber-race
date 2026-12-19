@@ -5,6 +5,8 @@ uniform sampler2D grain : repeat_enable,filter_linear_mipmap_anisotropic;
 uniform vec3 guide_light = vec3(.06,.48,.78);
 uniform float line_hint;
 uniform float weather;
+uniform float storm_coast=0.;
+uniform float alpine=0.;
 uniform float detail=1.;
 uniform float planar;
 uniform sampler2D reflected : filter_linear;
@@ -67,6 +69,8 @@ void fragment(){
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
  vec2 ground=UV*vec2(.46,.34);
  float wetness=(weather>.5 && weather<1.5)?0.:(weather>1.5?1.:1.-smoothstep(4200.,4750.,s));
+ // Water drains away at the pressure curtain. The sealed tube stays dry.
+ if(storm_coast>.5 && weather<.5) wetness=1.-smoothstep(3270.,3450.,s);
  float basin=0.;
  if(wetness>0.) basin=max(0.,puddle_fbm(ground)+.105*rut+.075*x/10.-.065)*wetness;
  float fw=clamp(fwidth(basin)*1.6,.025,.14);
@@ -113,6 +117,17 @@ void fragment(){
  base_rough=mix(base_rough,.06,pool);
  METALLIC=.055+.08*film+.16*pool;
  SPECULAR=.19+.12*film+.19*pool;
+ // Smooth tyre-polished sealant broken by rough patches and painted markings.
+ float seal=detail*(1.-film)*(1.-line)*(1.-drain)*(.32+.68*rut)*smoothstep(.2,.66,sheen);
+ base_rough-=.19*seal;
+ SPECULAR+=.14*seal;
+ if(alpine>.5 && detail>.5){
+  float cold=1.-smoothstep(4930.,5180.,s)+smoothstep(10950.,11250.,s);
+  float ice=cold*(1.-line)*smoothstep(.37,.72,.52*coarse+.48*sheen+.14*smoothstep(6.,10.,x));
+  ALBEDO=mix(ALBEDO,vec3(.26,.42,.55),ice*(.48-.31*rut));
+  base_rough=mix(base_rough,.205+.15*coarse,ice);
+  SPECULAR=mix(SPECULAR,.52,ice);
+ }
  float micro_atten=(1.-.75*film)*(1.-pool);
  NORMAL_MAP=vec3(.5+(.017*fine+.012*(coarse-.5))*micro_atten,.5+((n-.5)*.021+.009*aggregate+joint*.044)*micro_atten+drain*slots*.2,1.);
  NORMAL_MAP.xy+=ripple_vec*.26;

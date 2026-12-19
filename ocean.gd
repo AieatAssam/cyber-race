@@ -270,7 +270,7 @@ func road():
 	tex.seamless=true
 	road_material.set_shader_parameter("grain",tex)
 	road_material.set_shader_parameter("micro",load("res://surfaces/asphalt.png"))
-	road_material.set_shader_parameter("weather",1.)
+	road_material.set_shader_parameter("storm_coast",1.)
 	n.material_override=road_material
 	_overlay.shader=load("res://caustic_overlay.gdshader")
 	_overlay_nodes.append([n,_overlay])

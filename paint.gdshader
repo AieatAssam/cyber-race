@@ -72,9 +72,13 @@ void fragment(){
  stripe*=smoothstep(.0,.15,local.y)*(1.-scrape);
  ALBEDO=mix(base_col,vec3(.48,.59,.68),stripe*.74);
  CLEARCOAT=clamp(1.-scrape*1.2-chip,0.,1.);
- CLEARCOAT_ROUGHNESS=.022+scrape*.24;
+ // Broaden small specular highlights on curved panels at distance.
+ vec3 nx=dFdx(NORMAL),ny=dFdy(NORMAL);
+ float variance=min(.032,.16*(dot(nx,nx)+dot(ny,ny)));
+ CLEARCOAT_ROUGHNESS=sqrt(.0016+variance)+scrape*.24;
  METALLIC=mix(.8,.45,scrape);
  ROUGHNESS=clamp(.115+flake*.056+scrape*.48+scorch*.20,0.08,0.88);
+ ROUGHNESS=sqrt(ROUGHNESS*ROUGHNESS+variance);
  float flash=max(damage,impact_flash)*(0.45+0.95*local_scar);
  vec3 scar_ember=vec3(1.15,.18,.02)*flash+vec3(.75,.14,.02)*impact_flash*scorch;
  if(quiet_fx) scar_ember*=.22;
