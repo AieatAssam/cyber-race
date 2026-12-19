@@ -102,14 +102,27 @@ void fragment(){
  ALBEDO=alb*mix(1.,.5,wet*(1.-ws))*mix(1.,.42,sk);
  snowy=ws;
  float near=1.-smoothstep(40.,220.,dist);
- vec2 pn=mix(nxy(gravel_n,wp.xz*.2),nxy(forest_n,uv),wf);
- pn=mix(mix(pn,nxy(meadow_n,uv),wm),nxy(mud_n,wp.xz*.33),wmud*.9);
- pn=mix(pn,nxy(snow_n,wp.xz*.07)*.35,ws);
- vec3 nw=n+vec3(pn.x,0.,pn.y)*.75*near*(1.-wr);
- nw+=vec3(big.x,0.,big.y)*(.1+.3*far+.32*ws);
- vec2 rz=nxy(rock_n,ra*.09)+nxy(rock_n,ra.yx*.017)*.8,rx=nxy(rock_n,rb*.09)+nxy(rock_n,rb.yx*.017)*.8;
- nw+=mix(vec3(rz.x,rz.y,0.),vec3(0.,rx.y,rx.x),bx)*.75*wr*(.25+.75*near);
- nw+=crack*.8*wr*(1.-.6*ws);
+ vec3 nw=n+vec3(big.x,0.,big.y)*(.1+.3*far+.32*ws);
+ // Fine relief has zero weight beyond 220 m. Use explicit gradients
+ // inside divergent branches to preserve mip selection at the boundary.
+ vec2 dx=dFdx(wp.xz),dy=dFdy(wp.xz);
+ if(near>0. && wr<1.){
+  vec2 pn=mix(textureGrad(gravel_n,wp.xz*.2,dx*.2,dy*.2).xy,textureGrad(forest_n,uv,dx*.25,dy*.25).xy,wf);
+  pn=mix(pn,textureGrad(meadow_n,uv,dx*.25,dy*.25).xy,wm);
+  if(wmud>0.) pn=mix(pn,textureGrad(mud_n,wp.xz*.33,dx*.33,dy*.33).xy,wmud*.9);
+  pn=pn*2.-1.;
+  if(ws>0.) pn=mix(pn,(textureGrad(snow_n,wp.xz*.07,dx*.07,dy*.07).xy*2.-1.)*.35,ws);
+  nw+=vec3(pn.x,0.,pn.y)*.75*near*(1.-wr);
+ }
+ vec2 da=dFdx(ra),ea=dFdy(ra),db=dFdx(rb),eb=dFdy(rb);
+ if(wr>0.){
+  vec2 rz=textureGrad(rock_n,ra*.09,da*.09,ea*.09).xy+.8*textureGrad(rock_n,ra.yx*.017,da.yx*.017,ea.yx*.017).xy;
+  vec2 rx=textureGrad(rock_n,rb*.09,db*.09,eb*.09).xy+.8*textureGrad(rock_n,rb.yx*.017,db.yx*.017,eb.yx*.017).xy;
+  rz=rz*2.-1.8;
+  rx=rx*2.-1.8;
+  nw+=mix(vec3(rz.x,rz.y,0.),vec3(0.,rx.y,rx.x),bx)*.75*wr*(.25+.75*near);
+  nw+=crack*.8*wr*(1.-.6*ws);
+ }
  NORMAL=normalize((VIEW_MATRIX*vec4(normalize(nw),0.)).xyz);
  ROUGHNESS=mix(mix(.93,.82,wr),.5,ws)*mix(1.,.3,wmud*(1.-ws))*mix(1.,.35,sk);
  SPECULAR=.3+.25*ws;

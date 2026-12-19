@@ -8,10 +8,10 @@ extends Node3D
 const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7690,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10440,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
-const NEAR_TREES=184.
-const MID_TREES=368.
+const NEAR_TREES=156.
+const MID_TREES=264.
 const FADE=30.
-const TREE_BLEND=84.
+const TREE_BLEND=44.
 # The camera stays on the road, so only trees this close to the centreline are ever drawn in full.
 # The render-to-card impostors beyond read soft inside about 150 m, hence the wide band.
 const HERO_BAND=126.
@@ -801,6 +801,9 @@ func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->M
 # finished its own fade before the entire MultiMesh leaves the render list.
 func _tree_batch(id:String,items:Array,enter:float,leave:float)->MultiMeshInstance3D:
 	var node:=_node(id,items,leave,false)
+	# The per-tree shader already handles the transition. Keep opaque trees
+	# on the depth-tested path instead of fading the entire MultiMesh too.
+	node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	var radius:=node.multimesh.get_aabb().size.length()*.5
 	node.visibility_range_begin=maxf(0.,enter-TREE_BLEND-radius)
 	node.visibility_range_end=leave+radius
@@ -881,6 +884,9 @@ func _assemble():
 			pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			pool.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
 			add_child(pool)
+		# Far crowns use per-root shader distances, so equivalent cards
+		# can share one draw per terrain chunk instead of per 48 m cell.
+		var crowns := {}
 		for key in r.scatter:
 			var id:String=key.get_slice("|",0)
 			var kind:String=key.get_slice("|",1)
@@ -891,14 +897,21 @@ func _assemble():
 				var start:=0.
 				if kind!="mid":
 					var full:=_tree_batch(id,items,0.,NEAR_TREES)
-					full.lod_bias=64.
+					full.lod_bias=3.
 					start=NEAR_TREES
 				if mid:
 					_tree_batch(id+"_mid",_mid_fit(id,items),start,MID_TREES)
 					start=MID_TREES
-				_shade(_tree_batch(id+"_far",items,start,1600.))
+				var group := id+"|"+str(start)
+				if not crowns.has(group): crowns[group]=[]
+				crowns[group].append_array(items)
 			else:
-				_node(id,items,RANGE[kind][0],RANGE[kind][1])
+				var batch:=_node(id,items,RANGE[kind][0],RANGE[kind][1])
+				if kind in ["grass","flower","patch","drift","small"]:
+					batch.layers=16 # Omit ground clutter from cubemap captures.
+		for group in crowns:
+			var cards:=_tree_batch(group.get_slice("|",0)+"_far",crowns[group],float(group.get_slice("|",1)),1600.)
+			_shade(cards)
 	_results.clear()
 	for key in _placed:
 		var id:String=key.get_slice("|",0)
@@ -927,7 +940,7 @@ func _shade(cards:MultiMeshInstance3D):
 	shade.multimesh=cards.multimesh
 	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	shade.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-	shade.visibility_range_end=170.
+	shade.visibility_range_end=170.+cards.multimesh.get_aabb().size.length()*.25
 	shade.visibility_range_end_margin=40.
 	shade.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(shade)

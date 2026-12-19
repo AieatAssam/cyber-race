@@ -2,8 +2,8 @@ shader_type spatial;
 render_mode cull_disabled,alpha_to_coverage;
 // Leaf and blade cards from flora.glb: alpha-to-coverage cutout, sun
 // transmission and wind that grows with height above the plant's root.
-uniform sampler2D albedo_tex:source_color,filter_linear_mipmap_anisotropic;
-uniform sampler2D normal_tex:hint_normal,filter_linear_mipmap_anisotropic;
+uniform sampler2D albedo_tex:source_color,filter_linear_mipmap;
+uniform sampler2D normal_tex:hint_normal,filter_linear_mipmap;
 uniform vec4 tint:source_color=vec4(1.);
 uniform float tall=1.;  // plant height in model units
 uniform float sway=.1;  // tip travel in metres
@@ -14,6 +14,9 @@ uniform vec3 ground:source_color=vec3(.24,.33,.12);
 #include "res://tree_lod.gdshaderinc"
 void vertex(){
  tree_coverage=tree_band(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
+ // A batch can straddle two LOD boundaries. Collapse fully hidden instances
+ // before rasterization, preserving the complementary per-pixel crossfade.
+ if(tree_coverage.x>=tree_coverage.y) VERTEX=vec3(0.);
  vec3 root=MODEL_MATRIX[3].xyz;
  float h=clamp(VERTEX.y/tall,0.,1.);
  float gust=sin(TIME*1.3+root.x*.11+root.z*.07)+.5*sin(TIME*2.9+root.x*.31+VERTEX.y*.4);
@@ -23,7 +26,7 @@ void vertex(){
  vec2 push=vec2(.8,.6)*(gust*h*h+flutter*h)*sway;
  // World push into model space: the transpose serves a uniformly scaled rotation.
  mat3 m=mat3(MODEL_MATRIX);
- VERTEX.xz+=((vec3(push.x,0.,push.y)*m)/dot(m[0],m[0])).xz;
+ if(tree_coverage.x<tree_coverage.y) VERTEX.xz+=((vec3(push.x,0.,push.y)*m)/dot(m[0],m[0])).xz;
 }
 void fragment(){
  if(tree_ranges.w>0. && hidden_tree_pixel(FRAGCOORD.xy)) discard;

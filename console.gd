@@ -600,7 +600,7 @@ func setup():
 		game.auto_quality=false
 	opt.Difficulty=r.level-1
 	if not config.has_section_key("options","MSAA") and not r._demo and not testing:
-		opt.AA=2
+		opt.AA=0 if forward and opt.Preset in [3,4] else 2
 		opt.Temporal=int(forward and opt.Preset in [1,2,3,4])
 	if compatibility: pages.Display.erase("AA")
 	if not forward: pages.Display.erase("Temporal")
@@ -617,7 +617,9 @@ func preset(p):
 	# SSAO, a longer view and more shadow taps than High.
 	opt.Resolution=[1,4,5,5,5,1][p]
 	opt.Upscaler=0
-	opt.AA=2
+	# With temporal resolve and MSAA, a third full-screen AA pass blurs
+	# fine detail. The separate AA selector remains available as an override.
+	opt.AA=0 if forward and n>=3 else 2
 	opt.MSAA=[0,0,0,1,2,1][p] if forward else int(compatibility or p==5)
 	opt.Temporal=int(forward and n>=1)
 	opt.Sharpening=0
@@ -669,7 +671,7 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,[1,1,1,3,5,1][opt.Preset]][opt.Shadows])
+		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,[1,1,1,2,4,1][opt.Preset]][opt.Shadows])
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if opt.Shadows==2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_split_1=.075
 		sun.directional_shadow_split_2=.205
@@ -691,20 +693,19 @@ func apply():
 		env.ssil_radius=9.
 		env.ssil_intensity=2.15 if opt.Preset==4 else 1.85
 		env.ssil_sharpness=.85
-		# Coarse world bounce complements short-range SSIL at racing speed.
-		# Smaller voxels capture road walls and nearby structures. Keep distant
-		# bounce in the outer clipmap, with screen-space contact at the car.
-		env.sdfgi_min_cell_size=1.0
+		# A two-metre inner grid spans a full city block. SSIL resolves
+		# near-field bounce while the outer grid covers the skyline.
+		env.sdfgi_min_cell_size=2.0 if game.track.stage=="city" else 1.0
 		env.sdfgi_use_occlusion=true
 		env.sdfgi_read_sky_light=true
 		env.sdfgi_normal_bias=1.1
 		env.sdfgi_probe_bias=1.15
-		env.sdfgi_cascades=3
+		env.sdfgi_cascades=2 if game.track.stage=="city" else 3
 		env.sdfgi_energy=.92
 		env.sdfgi_bounce_feedback=.65
 		if forward:
-			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==2 else 2,40. if opt.Preset==2 else 50.,160. if opt.Preset==2 else 300.)
-			RenderingServer.environment_set_ssil_quality(3 if opt.Preset==4 else 1,true,.5,2,50.,300.)
+			RenderingServer.environment_set_ssao_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset in [2,3] else 2,40. if opt.Preset==2 else 50.,160. if opt.Preset==2 else 300.)
+			RenderingServer.environment_set_ssil_quality(3 if opt.Preset==4 else 1,true,.5,1 if opt.Preset==3 else 2,50.,300.)
 		env.sdfgi_enabled=forward and opt.GI>0
 		env.glow_enabled=bool(opt.Bloom)
 		city.configure_bounce(env)

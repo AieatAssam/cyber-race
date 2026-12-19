@@ -28,6 +28,9 @@ varying float up;
 #include "res://tree_lod.gdshaderinc"
 void vertex(){
  tree_coverage=tree_band(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
+ // A batch can straddle two LOD boundaries. Collapse fully hidden instances
+ // before rasterization, preserving the complementary per-pixel crossfade.
+ if(tree_coverage.x>=tree_coverage.y) VERTEX=vec3(0.);
  wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  up=normalize(mat3(MODEL_MATRIX)*NORMAL).y;
 }

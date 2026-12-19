@@ -216,6 +216,10 @@ High is the desktop default for a new profile. Saved graphics settings take prec
 
 ## Edge quality
 
+Ultra and Cinematic combine temporal AA with 2× and 4× MSAA respectively. The separate screen-space AA setting defaults to Off on these presets. Select SMAA in Display to add that pass. Saved settings still take precedence, so reselect the preset to load its new defaults.
+
+See [the full-race benchmark](WORLD_BENCHMARK.md) for frame times and the difference between race FPS and startup-inclusive throughput.
+
 High uses native resolution with temporal AA, SMAA, 16× anisotropic filtering, fragment curvature roughness clamping on cladding, facades and foliage, and cylindrical anti-aliased rain streaks. It combines a 640×360 reflected camera and smooth Perlin-noise wet puddles with sparse reflection probes. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
 
 | Previous High | Current High |
