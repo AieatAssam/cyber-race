@@ -4,6 +4,7 @@ instance uniform vec4 tint : source_color = vec4(1.);
 instance uniform float phase = 0.;
 instance uniform float spin = 0.;
 instance uniform float drift = 0.;
+instance uniform float flap = 0.;
 varying float beat;
 void vertex(){
 	float t = TIME + phase;
@@ -12,7 +13,14 @@ void vertex(){
 	VERTEX.xy = turn*VERTEX.xy;
 	NORMAL.xy = turn*NORMAL.xy;
 	VERTEX.y += drift*sin(t*.64);
-	VERTEX.x += UV2.x*sin(t*1.8+VERTEX.y*.55);
+	if (flap > 0.) {
+		float wave = t*flap - abs(VERTEX.x)*.48;
+		VERTEX.y += UV2.x*1.65*sin(wave);
+		NORMAL.x -= NORMAL.y*sign(VERTEX.x)*(.55*sqrt(UV2.x)*sin(wave)-.79*UV2.x*cos(wave));
+		NORMAL = normalize(NORMAL);
+	} else {
+		VERTEX.x += UV2.x*sin(t*1.8+VERTEX.y*.55);
+	}
 	beat = .5+.5*cos(UV.y*12.-t*2.4+UV2.y);
 }
 void fragment(){

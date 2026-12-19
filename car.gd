@@ -509,10 +509,11 @@ func _physics_process(delta):
 		jet.set_shader_parameter("tint", jet_col)
 		jet.set_shader_parameter("power", thrust*(.58 if race.controls.options.get("Reduced flash",0) else 1.))
 		jet.set_shader_parameter("clock_s",race.elapsed)
+		var atmosphere: bool = race.track.stage!="orbit" or s<1800.
 		for trail in trails:
-			trail.emitting=show_ext and race._drifting and not race.finished
+			trail.emitting=atmosphere and show_ext and race._drifting and not race.finished
 			trail.color=color*(3. if race.boosting else 1.4)
-		var vortex_on: bool = show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_braking or is_drifting) and not race.finished
+		var vortex_on: bool = atmosphere and show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_braking or is_drifting) and not race.finished
 		for idx in _vortex_trails.size():
 			var vt: Trail3D = _vortex_trails[idx]
 			if idx < 2:
@@ -521,7 +522,7 @@ func _physics_process(delta):
 			vt.color = Color(1.0, 0.42, 0.22, 0.55) if is_braking else Color(0.75, 0.95, 1.0, 0.52)
 			vt.emitting = vortex_on
 		for puff in vapor:
-			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished and race.track.climb(race.distance) < 0.05  # puffs lie on a steep climb
+			puff.emitting=atmosphere and race.controls.options.get("Particles",1) and v>.17 and ([race.distance<4300,false,true][race.controls.options.get("Weather",0)] or race.impact>0 or race._drifting) and not race.finished and race.track.climb(race.distance) < 0.05  # puffs lie on a steep climb
 			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
 
 		var parts_ok: bool = bool(race.controls.options.get("Particles", 1)) and show_ext and not race.finished
@@ -546,7 +547,7 @@ func _physics_process(delta):
 			_sill_glow.omni_range = lerpf(1.7, 5.5, wall_t)+1.45*thrust
 
 		# Thermal / cryo venting plumes & particles.
-		var vent_active: bool = show_ext and venting >= 0.02 and not race.finished
+		var vent_active: bool = atmosphere and show_ext and venting >= 0.02 and not race.finished
 		var cryo_mode := purge_wave > 0.08 and not hard_decel
 		var vent_col := Color(0.28, 0.88, 1.0, 1.0) if cryo_mode else Color(1.0, 0.56, 0.22, 1.0)
 		_vent_mat.set_shader_parameter("tint", vent_col)

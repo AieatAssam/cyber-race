@@ -709,25 +709,7 @@ func _build_rig(car:Node3D):
 		wing.material_override=_wing_finish
 		wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		hinge.add_child(wing)
-		var flame:=MeshInstance3D.new()
-		var plume:=CylinderMesh.new()
-		plume.top_radius=.5
-		plume.bottom_radius=.02
-		plume.height=1.
-		plume.radial_segments=16
-		plume.rings=0
-		plume.cap_bottom=false
-		plume.cap_top=false
-		flame.mesh=plume
-		var ion:=ShaderMaterial.new()
-		ion.shader=preload("res://jet.gdshader")
-		ion.set_shader_parameter("tint",Color("54eaff"))
-		ion.set_shader_parameter("power",1.22)
-		flame.material_override=ion
-		flame.rotation.x=-PI*.5
-		flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hinge.add_child(flame)
-		halves.append([hinge,flame,side])
+		halves.append([hinge,side])
 	_rigs.append(halves)
 
 func _process(_dt):
@@ -750,15 +732,9 @@ func _process(_dt):
 		var unfold:=smoothstep(3160.,3860.,s)
 		for half in _rigs[i]:
 			var hinge:Node3D=half[0]
-			var flame:MeshInstance3D=half[1]
-			var side:float=half[2]
+			var side:float=half[1]
 			hinge.visible=s>=1000. and (i!=0 or not race.bonnet or race.finished)
 			if not hinge.visible: continue
 			hinge.position=Vector3(side*(1.06+capture*9.),.43+capture*3.6,.04-capture*15.)
 			hinge.rotation.z=side*(1.01-.99*unfold)
-			var power:=smoothstep(1800.,2010.,s)*(.7+.09*sin(s*.29))
-			if i==0 and race.boosting: power*=3.4
-			flame.visible=power>.01
-			if flame.visible:
-				flame.scale=Vector3(.56,power,.108)
-				flame.position=Vector3(side*1.49,.13,2.575+.5*power)
+			hinge.rotation.x = -.04*unfold

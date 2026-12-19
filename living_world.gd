@@ -120,6 +120,7 @@ func model(kind: String):
 			"bloom","bell": bloom(kind=="bell")
 			"crystal": geode()
 			"swarm": swarm()
+			"glider","ray","probe": flyers(kind)
 			_: array_mesh(kind=="dish")
 		surface.generate_normals()
 		surface.set_material(material)
@@ -129,6 +130,7 @@ func model(kind: String):
 func build(route):
 	material.shader=preload("res://living_world.gdshader")
 	rng.seed=2062
+	add_crossings(route)
 	for s in range(160,12900,320):
 		var side := rng.randi_range(0,1)*2-1
 		var kind := ""
@@ -161,10 +163,10 @@ func build(route):
 				height=10.
 				tint=Color("ff952a") if s<6500 else Color("50dbff")
 			"orbit":
-				if s<3200: continue
+				if s<3200 or s%640==160: continue
 				kind="wheel"
 				height=13.
-				distance=46.
+				distance=64.
 				tint=Color("4deaff") if s<8500 else Color("ff8443")
 			_: return
 		if kind in ["bloom","bell","crystal"]:
@@ -181,7 +183,7 @@ func build(route):
 				dust.set_instance_shader_parameter("tint",Color("ffbd41") if kind=="bloom" else tint)
 				dust.set_instance_shader_parameter("phase",float(s+bank))
 				dust.set_instance_shader_parameter("drift",1.5)
-		for j in rng.randi_range(2,4):
+		for j in (1 if kind=="wheel" else rng.randi_range(2,4)):
 			var f: Transform3D=route.frame(s+j*26.)
 			var obj := MeshInstance3D.new()
 			obj.mesh=model(kind)
@@ -191,6 +193,7 @@ func build(route):
 			obj.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			obj.extra_cull_margin=5.
 			var size := rng.randf_range(.55,.95) if j else 1.18
+			if kind=="wheel": size=rng.randf_range(.8,1.75)
 			var yaw := -side*.65 if kind=="dish" else rng.randf_range(-.55,.55)
 			obj.transform=f.translated_local(Vector3(side*(distance+j*5.),height+rng.randf_range(-3.,3.),0)).rotated_local(Vector3.UP,yaw).scaled_local(Vector3.ONE*size)
 			add_child(obj)
@@ -198,3 +201,82 @@ func build(route):
 			obj.set_instance_shader_parameter("phase",rng.randf_range(0.,TAU))
 			if kind=="wheel": obj.set_instance_shader_parameter("spin",side*.26)
 			if kind=="bell": obj.set_instance_shader_parameter("drift",2.)
+
+# Crossings are keyed to route distance so the lead animal or craft passes
+# overhead just before the player. Each formation shares one animated mesh.
+const CROSSINGS = {
+	"preserve": [650,1740,3120,4300,5700,6690,8380,9690,12340],
+	"ocean": [530,1460,2800,4270,5700,6320,7340,8620,11240,12600],
+	"hekla": [550,1340,2050,5720,7320,7940,11400,12450],
+	"moon": [610,1720,2850,4330,5690,7460,9220,10440,12700],
+	"orbit": [4240,5080,5720,7470,8460,10200,11860]
+}
+var crossings := []
+var game
+
+func flyers(kind: String):
+	if kind=="probe":
+		# Foil-wrapped bus, bifacial cell banks, antenna and attitude lights.
+		beam(Vector3.FORWARD*2.,Vector3.BACK*2.,.94,Color(.78,.42,.08,.045))
+		beam(Vector3.LEFT*6.,Vector3.RIGHT*6.,.1,FRAME)
+		beam(Vector3.UP*2.,Vector3.DOWN*2.,.12,SHELL)
+		for side in [-1.,1.]:
+			var z := Vector3(0.,.68,1.12)
+			for i in 9:
+				var a: Vector3=Vector3.RIGHT*side*(1.1+i*.58)
+				var b: Vector3=a+Vector3.RIGHT*side*.54
+				strip([[a-z,a+z,0],[b-z,b+z,0]],Color(.024,.09,.26,.045))
+			var tip: Vector3=Vector3.RIGHT*side*6.34
+			beam(tip-z,tip+z,.065,LIGHT)
+		return
+	var ray := kind=="ray"
+	for side in [-1.,1.]:
+		var rows := []
+		for i in 21:
+			var t := i/20.
+			var x: float = side*t*(5.8 if ray else 3.8)
+			var chord := (2.8 if ray else 1.35)*pow(1.-t,.72)+.025
+			var p := Vector3(x,.45*sin(t*PI),t*t*1.7)
+			rows.append([p+Vector3.FORWARD*chord*.55,p+Vector3.BACK*chord,t*t])
+		strip(rows,Color(.045,.155,.24,.21) if ray else Color(.93,.74,.22,.12))
+	beam(Vector3.FORWARD*1.4,Vector3.BACK*1.6,.29,FRAME)
+	if ray: beam(Vector3.BACK,Vector3.BACK*6.,.055,SHELL)
+
+func add_crossings(route):
+	game=get_parent().get_parent()
+	for s in CROSSINGS[route.stage]:
+		var kind := "probe"
+		if route.stage=="preserve" or (route.stage=="ocean" and (s<3450 or s>10420)):
+			kind="glider"
+		elif route.stage=="ocean": kind="ray"
+		var group := Node3D.new()
+		add_child(group)
+		var side := 1 if crossings.size()%2 else -1
+		var altitude := 24. if kind=="probe" else 18. if kind=="ray" else 13.
+		group.transform=route.frame(s).translated_local(Vector3.UP*altitude).rotated_local(Vector3.UP,-side*1.35)
+		crossings.append([s,group,group.transform])
+		for j in (3 if kind=="probe" else 7):
+			var body := MeshInstance3D.new()
+			body.mesh=model(kind)
+			body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			body.extra_cull_margin=4.
+			var rank := (j+1)>>1
+			body.position=Vector3(rank*(9 if j%2 else -9),sin(float(j)*4.)*2.,rank*11.+sin(j)*3.)
+			body.rotation.z=.42*sin(j+1.)
+			body.rotation.x=.26 if j%2 else -.24
+			body.scale=Vector3.ONE*(1.35 if j==0 else .93)
+			group.add_child(body)
+			body.set_instance_shader_parameter("phase",float(j)*2.4)
+			body.set_instance_shader_parameter("tint",Color("ffa454") if kind=="glider" else Color("5de3ff"))
+			body.set_instance_shader_parameter("drift",1.7)
+			body.set_instance_shader_parameter("flap",1.4 if kind=="ray" else 2.3 if kind=="glider" else 0.)
+
+func _process(_dt):
+	if not game.race: return
+	for item in crossings:
+		var d: float=item[0]-game.race.distance
+		var group: Node3D=item[1]
+		group.visible=d > -120. and d<850.
+		if group.visible:
+			var base: Transform3D=item[2]
+			group.transform=base.translated_local(Vector3.BACK*(d-85.)*.29)

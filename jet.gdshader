@@ -32,7 +32,7 @@ void fragment() {
 		float halo = exp(-r2*18.)*(.83+.17*sin(flow+q.x*21.));
 		float flame = (1.-smoothstep(.05,.99,z))*(1.-z*.68);
 		light += flame*(tint.rgb*(halo*.95+core*2.) +
-			vec3(.77,.91,1.)*core*core*(.55+shock*2.4));
+			vec3(.77,.91,1.)*core*core*(.92+shock*3.6));
 		p += ray*ds;
 	}
 	ALBEDO = light*ds*power*2.6;
