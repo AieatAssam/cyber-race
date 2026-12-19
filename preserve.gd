@@ -24,7 +24,7 @@ const RUMBLE=900.
 # the course runs x 60..400 towards -Z, so these stand 0.6-1.5 km off it, at the boundary.
 const ELEVATOR=Vector2(600,-13900)
 const PORT=Vector2(-500,-6000)
-const ARCOLOGY=[[Vector2(800,-2000),"Arcology_A",.8],[Vector2(1150,-3350),"Arcology_C",1.9],[Vector2(-450,-4200),"Arcology_A",0.],[Vector2(-610,-4420),"Arcology_C",.6],[Vector2(-300,-4560),"Arcology_B",1.2],[Vector2(1010,-6500),"Arcology_B",2.],[Vector2(1180,-6260),"Arcology_A",.4],[Vector2(-450,-9600),"Arcology_A",2.4]]
+const ARCOLOGY=[[Vector2(800,-2000),"Arcology_A",.8],[Vector2(1150,-3350),"Arcology_C",1.9],[Vector2(-450,-4200),"Arcology_A",0.],[Vector2(-610,-4420),"Arcology_C",.6],[Vector2(20,-4560),"Arcology_B",1.2],[Vector2(1010,-6500),"Arcology_B",2.],[Vector2(1180,-6260),"Arcology_A",.4],[Vector2(-450,-9600),"Arcology_A",2.4]]
 # Big pieces draw no nearer than this: beyond it they shrink towards the eye, so every point keeps
 # its true direction (correct parallax and size) while staying inside the 950 m Balanced far plane.
 const PULL=700.

@@ -198,6 +198,10 @@ func _ready():
 	env.ssao_intensity=2.3
 	add_child(city)
 	city.build(track)
+	if stage!="city" and DisplayServer.get_name()!="headless":
+		var scenery=preload("res://living_world.gd").new()
+		city.add_child(scenery)
+		scenery.build(track)
 	_load_stamp("world")
 	if stage!="city": shots=city.SHOTS.duplicate()
 	if "--gallery-pad" in OS.get_cmdline_user_args():
