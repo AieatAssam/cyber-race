@@ -432,7 +432,7 @@ func _process(delta):
 				cam.attributes.dof_blur_amount=.07
 			cam.attributes.dof_blur_far_enabled=race.controls.options.get("Focus blur",1)>0 and tier>0 and (race.countdown>1. or race.finished)
 		velocity.visible=tier>0 and (warming or race.speed>15.0 or settings.get("AA",2)==2) and not race.paused and not race.finished
-		blur.set_shader_parameter("amount",settings.get("Motion blur",1)*(1-settings.get("Reduced motion",0))*smoothstep(45.,171.,race.speed)*(.95 if race.boosting else .075))
+		blur.set_shader_parameter("amount",settings.get("Motion blur",1)*(1-settings.get("Reduced motion",0))*smoothstep(45.,171.,race.speed)*(.075 + .29*race.zoom))
 	status_time-=delta
 	status.visible=status_time>0 and not race.paused and not race.controls.touch
 	if auto_quality and not warming and race and race.countdown>0 and buffer_tier!=tier:

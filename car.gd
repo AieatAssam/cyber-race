@@ -45,6 +45,7 @@ var wheels=[]
 var trails=[]
 var _vortex_trails=[]
 var plumes: Array[MeshInstance3D] = []
+var thrust := 0.0
 var jet=ShaderMaterial.new()
 var vapor=[]
 var _vent_plumes=[]
@@ -87,17 +88,9 @@ func _ready() -> void:
 		_vent_mat.shader=preload("res://vent.gdshader")
 		for side in [-1,1]:
 			var plume=MeshInstance3D.new()
-			var nozzle := CylinderMesh.new()
-			nozzle.top_radius = .275
-			nozzle.bottom_radius = .025
-			nozzle.height = 3.1
-			nozzle.radial_segments = 20
-			nozzle.rings = 0
-			nozzle.cap_top = false
-			nozzle.cap_bottom = false
-			plume.mesh = nozzle
-			plume.rotation.x = -PI*.5
-			plume.position = Vector3(side*.665,.422,4.12)
+			plume.mesh = BoxMesh.new()
+			plume.position = Vector3(side*.665,.422,2.57)
+			plume.set_instance_shader_parameter("phase",float(side)*1.7)
 			plume.material_override=jet
 			plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(plume)
@@ -504,20 +497,22 @@ func _physics_process(delta):
 		skin.set_shader_parameter("quiet_fx",bool(race.controls.options.get("Reduced flash",0)))
 		skin.set_shader_parameter("hull_damage",hull_dmg)
 		if race.drift_tier: color=[color,Color.CYAN,Color.ORANGE,Color.MAGENTA][race.drift_tier]
-		var jet_col := Color(0.28, 0.92, 1.0) if (race.boost_ready and not race.boosting) else color
-		var jet_pow := 1.0 if race.boosting else ((0.16 + 0.10 * sin(race.elapsed * 10.0)) if race.boost_ready else 0.0)
+		var firing: bool = is_boosting and not race.finished and race.wreck_timer<=0.
+		thrust = lerpf(thrust,1. if firing else 0.,1.-exp(-dt*(24. if firing else 12.)))
+		var jet_col := color.lerp(Color(.24,.63,1.),.25)
+		var jet_length := .16 + thrust*(1.05+.68*v)
 		for plume in plumes:
-			plume.visible = show_ext and jet_pow > 0.0 and not race.finished
+			plume.visible = show_ext and thrust>.015
 			if plume.visible:
-				# Keep the nozzle end fixed as the exhaust extends.
-				plume.scale.y = (0.76 + 0.24 * v) if is_boosting else 0.24 + jet_pow
-				plume.position.z = 2.57 + 1.55 * plume.scale.y
+				plume.scale = Vector3(.82,.63,jet_length)
+				plume.position.z = 2.53 + jet_length*.5
 		jet.set_shader_parameter("tint", jet_col)
-		jet.set_shader_parameter("power", jet_pow)
+		jet.set_shader_parameter("power", thrust*(.58 if race.controls.options.get("Reduced flash",0) else 1.))
+		jet.set_shader_parameter("clock_s",race.elapsed)
 		for trail in trails:
-			trail.emitting=(race.boosting or race._drifting) and not race.finished
+			trail.emitting=show_ext and race._drifting and not race.finished
 			trail.color=color*(3. if race.boosting else 1.4)
-		var vortex_on: bool = show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_boosting or is_braking or is_drifting) and not race.finished
+		var vortex_on: bool = show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_braking or is_drifting) and not race.finished
 		for idx in _vortex_trails.size():
 			var vt: Trail3D = _vortex_trails[idx]
 			if idx < 2:
@@ -545,7 +540,10 @@ func _physics_process(delta):
 		if _sill_glow:
 			_sill_glow.light_color = Color(0.025, 0.42, 1.0).lerp(Color(0.32, 0.68, 1.0), wall_t)
 			_sill_glow.light_energy = lerpf(0.42, 3.4, wall_t) + (0.6 if race.boost_ready and not race.boosting else 0.0)
-			_sill_glow.omni_range = lerpf(1.7, 5.5, wall_t)
+			_sill_glow.position.z = thrust*2.82
+			_sill_glow.light_color = _sill_glow.light_color.lerp(jet_col,thrust)
+			_sill_glow.light_energy += thrust*2.8
+			_sill_glow.omni_range = lerpf(1.7, 5.5, wall_t)+1.45*thrust
 
 		# Thermal / cryo venting plumes & particles.
 		var vent_active: bool = show_ext and venting >= 0.02 and not race.finished
@@ -572,7 +570,7 @@ func _physics_process(delta):
 	var dmg_flicker := 1.0
 	if hero and race.health < 0.55 and sin(race.elapsed * 37.0) > 0.72:
 		dmg_flicker = 0.25
-	var ion_pulse := 1.55 + ((0.35 + 0.35 * sin(race.elapsed * 8.0)) if (hero and race.boost_ready and not race.boosting) else 0.0)
+	var ion_pulse := 1.55 + thrust*1.45 + ((0.35 + 0.35 * sin(race.elapsed * 8.0)) if (hero and race.boost_ready and not race.boosting) else 0.0)
 	for ion_mat in _ion_mats.values():
 		ion_mat.set_shader_parameter("tint",color*ion_pulse*dmg_flicker)
 	var brake_tint := _brake_base_tint * (2.1 if is_braking else 1.0) * dmg_flicker

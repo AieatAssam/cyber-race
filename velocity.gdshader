@@ -21,7 +21,7 @@ void fragment(){
  vec2 step_uv=v*amount*mask*.009;
  vec2 uv=SCREEN_UV;
  vec2 plume=(abs(v)-vec2(.055,.254))*vec2(31.,14.);
- uv.x+=heat*.0025*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
+ uv.x+=heat*.0009*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
  float bead=0.;
  if(cab*rain>0.) {
   for(int i=0;i<2;i++){
@@ -70,13 +70,13 @@ void fragment(){
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
  }
  if(boost*mask>.001){
-  col.r=mix(col.r,texture(screen_texture,uv+v*.0025).r,boost*mask);
-  col.b=mix(col.b,texture(screen_texture,uv-v*.0025).b,boost*mask);
+  col.r=mix(col.r,texture(screen_texture,uv+v*.0009).r,boost*mask);
+  col.b=mix(col.b,texture(screen_texture,uv-v*.0009).b,boost*mask);
  }
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
  streak*=1.-smoothstep(.16,.48,length(fwidth(p)));
- col+=vec3(.37,.64,.92)*streak*mask*(.004*rain+.26*boost+.14*draft+.16*airbrake+.10*adhesion);
+ col+=vec3(.37,.64,.92)*streak*mask*(.004*rain+.045*boost+.14*draft+.16*airbrake+.10*adhesion);
  if(adhesion>.01){
   col+=vec3(.12,.52,1.)*adhesion*smoothstep(.36,.68,length(v))*(.10+.05*sin(TIME*14.));
  }
@@ -85,5 +85,5 @@ void fragment(){
   vec3 hot=max(texture(screen_texture,vec2(.5)-v*.72).rgb-vec3(.79),vec3(0.));
   col+=hot.bgr*.23+max(col-.82,vec3(0.))*.16;
  }
- COLOR=vec4(col*(1.-mask*.24*boost),1.);
+ COLOR=vec4(col*(1.-mask*.08*boost),1.);
 }
