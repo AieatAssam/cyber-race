@@ -13,7 +13,7 @@ class Scan extends "res://city.gd":
 	func module(key,t,data):
 		batch(key+"L0",t,data)
 	func assemble(): pass
-	func batch(key,t,custom=Color.WHITE):
+	func batch(key,t,_custom=Color.WHITE):
 		# Test fixed scenery against the swept vehicle lane, excluding actors.
 		if key in ["air","drones","lift","launch"] or t.origin.length()<30: return
 		# Hollow frames need separate supports, not the bounding box across the road.
@@ -46,15 +46,15 @@ class Scan extends "res://city.gd":
 		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
 		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
 			for item in samples.get(z,[]):
-				var road=item[1]
-				var v=road.origin-t.origin
+				var road_frame=item[1]
+				var v=road_frame.origin-t.origin
 				if v.length_squared()>pow(half.length()+11,2): continue
-				var lateral=road.basis.x*10.
-				var vertical=road.basis.y*1.12
+				var lateral=road_frame.basis.x*10.
+				var vertical=road_frame.basis.y*1.12
 				var encroaches=true
-				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
-					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
-					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+				for test_axis in [road_frame.basis.y,road_frame.basis.x,road_frame.basis.z,b.x,b.y,b.z]:
+					var span=abs(test_axis.dot(b.x))*half.x+abs(test_axis.dot(b.y))*half.y+abs(test_axis.dot(b.z))*half.z
+					if abs(test_axis.dot(v))>span+abs(test_axis.dot(lateral))+abs(test_axis.dot(vertical))+.03:
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
@@ -115,15 +115,15 @@ class Wild extends "res://preserve.gd":
 		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
 		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
 			for item in samples.get(z,[]):
-				var road=item[1]
-				var v=road.origin-t.origin
+				var road_frame=item[1]
+				var v=road_frame.origin-t.origin
 				if v.length_squared()>pow(half.length()+11,2): continue
-				var lateral=road.basis.x*10.
-				var vertical=road.basis.y*1.12
+				var lateral=road_frame.basis.x*10.
+				var vertical=road_frame.basis.y*1.12
 				var encroaches=true
-				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
-					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
-					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+				for test_axis in [road_frame.basis.y,road_frame.basis.x,road_frame.basis.z,b.x,b.y,b.z]:
+					var span=abs(test_axis.dot(b.x))*half.x+abs(test_axis.dot(b.y))*half.y+abs(test_axis.dot(b.z))*half.z
+					if abs(test_axis.dot(v))>span+abs(test_axis.dot(lateral))+abs(test_axis.dot(vertical))+.03:
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
@@ -166,15 +166,15 @@ class Lunar extends "res://moon.gd":
 		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
 		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
 			for item in samples.get(z,[]):
-				var road=item[1]
-				var v=road.origin-t.origin
+				var road_frame=item[1]
+				var v=road_frame.origin-t.origin
 				if v.length_squared()>pow(half.length()+11,2): continue
-				var lateral=road.basis.x*10.
-				var vertical=road.basis.y*1.12
+				var lateral=road_frame.basis.x*10.
+				var vertical=road_frame.basis.y*1.12
 				var encroaches=true
-				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
-					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
-					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+				for test_axis in [road_frame.basis.y,road_frame.basis.x,road_frame.basis.z,b.x,b.y,b.z]:
+					var span=abs(test_axis.dot(b.x))*half.x+abs(test_axis.dot(b.y))*half.y+abs(test_axis.dot(b.z))*half.z
+					if abs(test_axis.dot(v))>span+abs(test_axis.dot(lateral))+abs(test_axis.dot(vertical))+.03:
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
@@ -216,15 +216,15 @@ class Deep extends "res://ocean.gd":
 		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
 		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
 			for item in samples.get(z,[]):
-				var road=item[1]
-				var v=road.origin-t.origin
+				var road_frame=item[1]
+				var v=road_frame.origin-t.origin
 				if v.length_squared()>pow(half.length()+11,2): continue
-				var lateral=road.basis.x*10.
-				var vertical=road.basis.y*1.12
+				var lateral=road_frame.basis.x*10.
+				var vertical=road_frame.basis.y*1.12
 				var encroaches=true
-				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
-					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
-					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+				for test_axis in [road_frame.basis.y,road_frame.basis.x,road_frame.basis.z,b.x,b.y,b.z]:
+					var span=abs(test_axis.dot(b.x))*half.x+abs(test_axis.dot(b.y))*half.y+abs(test_axis.dot(b.z))*half.z
+					if abs(test_axis.dot(v))>span+abs(test_axis.dot(lateral))+abs(test_axis.dot(vertical))+.03:
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
@@ -267,15 +267,15 @@ class Fire extends "res://hekla.gd":
 		var reach=abs(b.x.z)*half.x+abs(b.y.z)*half.y+abs(b.z.z)*half.z+11
 		for z in range(floori((t.origin.z-reach)/24.),floori((t.origin.z+reach)/24.)+1):
 			for item in samples.get(z,[]):
-				var road=item[1]
-				var v=road.origin-t.origin
+				var road_frame=item[1]
+				var v=road_frame.origin-t.origin
 				if v.length_squared()>pow(half.length()+11,2): continue
-				var lateral=road.basis.x*10.
-				var vertical=road.basis.y*1.12
+				var lateral=road_frame.basis.x*10.
+				var vertical=road_frame.basis.y*1.12
 				var encroaches=true
-				for axis in [road.basis.y,road.basis.x,road.basis.z,b.x,b.y,b.z]:
-					var span=abs(axis.dot(b.x))*half.x+abs(axis.dot(b.y))*half.y+abs(axis.dot(b.z))*half.z
-					if abs(axis.dot(v))>span+abs(axis.dot(lateral))+abs(axis.dot(vertical))+.03:
+				for test_axis in [road_frame.basis.y,road_frame.basis.x,road_frame.basis.z,b.x,b.y,b.z]:
+					var span=abs(test_axis.dot(b.x))*half.x+abs(test_axis.dot(b.y))*half.y+abs(test_axis.dot(b.z))*half.z
+					if abs(test_axis.dot(v))>span+abs(test_axis.dot(lateral))+abs(test_axis.dot(vertical))+.03:
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half

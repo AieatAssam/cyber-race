@@ -25,11 +25,14 @@ float soak(vec3 p){
 }
 varying vec3 wpos;
 varying float up;
+#include "res://tree_lod.gdshaderinc"
 void vertex(){
+ tree_coverage=tree_band(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
  wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  up=normalize(mat3(MODEL_MATRIX)*NORMAL).y;
 }
 void fragment(){
+ if(tree_ranges.w>0. && hidden_tree_pixel(FRAGCOORD.xy)) discard;
  vec3 t=texture(albedo_tex,UV).rgb;
  float mv=texture(macro,wpos.xz*.011+wpos.y*.007).r;
  vec3 c=t*COLOR.rgb*lift*mix(vec3(.78,.8,.84),vec3(1.16,1.12,1.04),mv);

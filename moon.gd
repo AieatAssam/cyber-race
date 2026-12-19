@@ -26,7 +26,6 @@ var models={}
 var road_material:ShaderMaterial
 var glass_deck=ShaderMaterial.new()
 var tier=1
-var _mat_cache={}
 var _noise=FastNoiseLite.new()
 var _hills=FastNoiseLite.new()
 var _ridge=FastNoiseLite.new()
@@ -57,7 +56,6 @@ var _pods=[]
 var _crowd_mats=[]
 var _lander
 var _lander_dust
-var _beacons=[]
 var _time=0.
 var _look=[]
 var _sat0:=-1.
@@ -72,10 +70,10 @@ static func curve(points:Array,s:float)->float:
 	return points[-1][1]
 
 func zone(s:float)->String:
-	var name=ZONES[0][1]
+	var zone_name=ZONES[0][1]
 	for z in ZONES:
-		if s>=z[0]: name=z[1]
-	return name
+		if s>=z[0]: zone_name=z[1]
+	return zone_name
 
 # ---- assets -----------------------------------------------------------------
 func load_assets():
@@ -340,7 +338,7 @@ func _chunk(index:int):
 	var step:int=c[2]
 	var size:float=c[4]
 	var is_far:=size>CELL
-	var n:int=int(size)/step
+	var n:int=int(float(int(size))/step)
 	var m:=n+3
 	var x0:float=c[0]*size-step
 	var z0:float=c[1]*size-step
@@ -422,10 +420,10 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs,fis,ds,rims,out:Dictionary):
 				var tall:=mesh(id).get_aabb().end.y*sc
 				var reach:=mesh(id).get_aabb().size.length()*.5*sc
 				if hs[k]+tall>_deck[j]-2.5 and ad<14.+reach: continue
-				var basis:=Basis(Vector3(rng.randf()-.5,2.,rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3.ONE*sc)
+				var orientation:=Basis(Vector3(rng.randf()-.5,2.,rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3.ONE*sc)
 				var key:=id+"|"+str(floori(px/96.))+"|"+str(floori(pz/96.))
 				if not out.has(key): out[key]=[]
-				out[key].append(Transform3D(basis,Vector3(px,hs[k]-tall*.15,pz)))
+				out[key].append(Transform3D(orientation,Vector3(px,hs[k]-tall*.15,pz)))
 
 # Inside (or on the footing of) a colony dome: no regolith scatter there.
 func _domed(x:float,z:float)->bool:
@@ -447,7 +445,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
 		node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		node.visibility_range_end_margin=minf(40.,range_end*.2)
+		node.visibility_range_end_margin=minf(100.,range_end*.25)
 	add_child(node)
 	return node
 
@@ -547,6 +545,7 @@ func road():
 	var shader=Shader.new()
 	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
 	road_material.shader=shader
+	road_material.set_shader_parameter("guide_light", Vector3(1.0,.56,.16))
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
 	var tex=NoiseTexture2D.new()
@@ -617,7 +616,7 @@ func tubes():
 			if s%40==0:
 				for side in [-1,1]: place("Beacon",upright(s,Vector3(side*14.,0,0)).translated_local(Vector3(0,track.frame(s).origin.y-upright(s).origin.y,0)))
 			if s%120==0:
-				var side=1 if (s/120)%2==0 else -1
+				var side=1 if (int(s/120.))%2==0 else -1
 				var t=upright(s,Vector3(side*17.,0,0))
 				t.origin.y=height(t.origin.x,t.origin.z)
 				place("LightMast",t.rotated_local(Vector3.UP,0. if side>0 else PI))
@@ -830,12 +829,8 @@ func _process(_dt):
 	# Set-piece callouts: recorded line if present, otherwise subtitle only.
 	if race.countdown<=0. and race.get("sound") and not race._demo:
 		for v in _vo_spots:
-			if v[0]>-1e8 and race.distance>=v[0] and race.distance<v[0]+150.:
-				if race.sound.voice_clips.has(v[1]): race.sound.speak(v[1],v[2],1,30.)
-				else:
-					race.sound.copilot_line=v[2]
-					race.sound.copilot_timer=3.
-				v[0]=-1e9
+			if race.distance>=v[0] and race.distance<v[0]+150.:
+				race.sound.speak(v[1],v[2],2,120.)
 	if _dust.is_empty():
 		for car in [race.player]+race.opponents:
 			var p=_make_dust()
@@ -870,7 +865,7 @@ func _look_step(game,race):
 	_look_wait+=1
 	if _look_wait==50:
 		var v:PackedFloat64Array=_look.pop_front()
-		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],v[2] if v.size()>2 else 3]])
+		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],int(v[2]) if v.size()>2 else 3]])
 		_look_wait=0
 		if _look.is_empty():
 			set_process(false)
@@ -927,7 +922,6 @@ func _cells(m:Mesh,items:Array,colors:=[],range_end:=700.,shadow:=false,size:=48
 
 const CLOTHES=["e8453c","f2a93b","3b82f2","2fbf71","b04be0","f2f2f2","ffd23f","1a1a2e","ff6fb5","20c4d8"]
 func _crowd(items:Array,rng:RandomNumberGenerator):
-	var cols=[]
 	var poses={"Person_Stand":[[],[]],"Person_Cheer":[[],[]],"Person_Wave":[[],[]]}
 	for t in items:
 		var key=poses.keys()[rng.randi()%3]

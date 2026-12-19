@@ -92,10 +92,10 @@ static func curve(points:Array,s:float)->float:
 	return points[-1][1]
 
 func zone(s:float)->String:
-	var name=ZONES[0][1]
+	var zone_name=ZONES[0][1]
 	for z in ZONES:
-		if s>=z[0]: name=z[1]
-	return name
+		if s>=z[0]: zone_name=z[1]
+	return zone_name
 
 # ---- assets -----------------------------------------------------------------
 func load_assets():
@@ -235,8 +235,8 @@ func seabed(s:float,d:float)->float:
 	var n=_noise.get_noise_2d(s*.6,d*.6)
 	y+=(4.+22.*smoothstep(25.,220.,a))*n*(1.-.6*w_city(s))
 	y-=1.5*smoothstep(14.,6.,a)
-	var tr=w_trench(s)
-	y+=tr*(150.*smoothstep(42.,120.,a)+30.*n*smoothstep(40.,90.,a))
+	var trench_weight=w_trench(s)
+	y+=trench_weight*(150.*smoothstep(42.,120.,a)+30.*n*smoothstep(40.,90.,a))
 	# The shaft rises from the trench floor through open water.
 	return y
 
@@ -262,6 +262,7 @@ func road():
 	var shader=Shader.new()
 	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
 	road_material.shader=shader
+	road_material.set_shader_parameter("guide_light", Vector3(.04,.72,1.0))
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
 	var tex=NoiseTexture2D.new()
@@ -293,7 +294,7 @@ func structures():
 	for s in range(-240,int(track.OCEAN_CURTAIN)-30,12):
 		if s+12>hop[0] and s<hop[1]: continue
 		# Open stretches: the seaward glass gives way to posts and rails so the sea shows.
-		place("SeaWallRail" if posmod(s/12,9)<4 else "SeaWall",track.frame(s+6.))
+		place("SeaWallRail" if posmod(int(s/12.),9)<4 else "SeaWall",track.frame(s+6.))
 		if s%48==0:
 			for side in [-1,1]:
 				place("WallLamp",track.frame(s).translated_local(Vector3(side*13.2,0,0)).rotated_local(Vector3.UP,0. if side>0 else PI))
@@ -324,7 +325,7 @@ func structures():
 			if s<=ck[0]-12 or s+12>=ck[1]+12: place("TubeCollar",track.frame(ck[0]-12. if s<ck[0] else ck[1]+12.))
 			continue
 		place("Tube",f)
-		var k:=(s-int(track.OCEAN_CURTAIN)-6)/12
+		var k:=int((s-int(track.OCEAN_CURTAIN)-6)/12.)
 		if s>=9550:
 			if k%2==0: place("LiftRing",f)
 		elif k%3==0:
@@ -363,7 +364,6 @@ func structures():
 			elif r<.2 and kelp<.1 and reef<.1 and city<.1 and w_trench(ss)<.5:
 				place("ReefRock",t.translated(upright(ss).basis.x*signf(d)*10.).scaled_local(Vector3.ONE*rng.randf_range(.5,1.4)))
 	# Drowned old-world city: tilted towers half in the silt, a broken highway.
-	var towers=0
 	for s in range(6650,8200,28):
 		for side in [-1,1]:
 			if rng.randf()<.1: continue
@@ -381,7 +381,6 @@ func structures():
 			var sc=rng.randf_range(.7,.95) if pick=="Ruin_D" else rng.randf_range(1.,1.5)
 			place(pick,t.scaled_local(Vector3.ONE*sc))
 			if not far: _towers.append([s,t.origin+Vector3(0,30,0)])
-			towers+=1
 	# The old coast highway: long spans, some dropped at one end into the silt.
 	for k in 9:
 		var s=6750.+k*170.
@@ -445,7 +444,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
 		node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		node.visibility_range_end_margin=minf(40.,range_end*.2)
+		node.visibility_range_end_margin=minf(100.,range_end*.25)
 	add_child(node)
 	return node
 
@@ -588,14 +587,14 @@ func _soft()->Texture2D:
 	g.height=64
 	return g
 
-func _burst(c:Color,amount:int,life:float,dir:Vector3,v0:float,v1:float,box:Vector3,size:float)->CPUParticles3D:
+func _burst(c:Color,amount:int,lifetime:float,dir:Vector3,v0:float,v1:float,box:Vector3,size:float)->CPUParticles3D:
 	var p=CPUParticles3D.new()
 	p.local_coords=false
 	p.one_shot=true
 	p.emitting=false
 	p.explosiveness=.85
 	p.amount=amount
-	p.lifetime=life
+	p.lifetime=lifetime
 	p.direction=dir
 	p.spread=28.
 	p.initial_velocity_min=v0
@@ -686,8 +685,8 @@ func weather():
 	_wave_mat=foam
 	_wave_body=body
 	for i in _wave.mesh.get_surface_count():
-		var sm=_wave.mesh.surface_get_material(i)
-		_wave.set_surface_override_material(i,foam if sm and sm.resource_name=="metal_white" else body)
+		var wave_material=_wave.mesh.surface_get_material(i)
+		_wave.set_surface_override_material(i,foam if wave_material and wave_material.resource_name=="metal_white" else body)
 	_lip_spray=_burst(Color(.9,.95,1.,.4),420,1.1,Vector3(1,.35,0),9.,18.,Vector3(2.5,1.,24.),.5)
 	_lip_spray.particle_flag_align_y=true
 	_lip_spray.mesh.size=Vector2(.18,1.4)
@@ -1032,6 +1031,7 @@ func build(route_node):
 	_noise.frequency=.012
 	_noise.fractal_octaves=4
 	if DisplayServer.get_name()=="headless":
+		set_process(false)
 		road()
 		return
 	load_assets()
@@ -1126,6 +1126,7 @@ func _lamp_targets(s:float)->Array:
 	return out
 
 func atmosphere(game,s:float):
+	if not _sky: return
 	var env:Environment=game.env
 	var cur:float=track.OCEAN_CURTAIN
 	var breach:float=track.SUBMERGED[0][1]
@@ -1300,9 +1301,9 @@ func _prewarm(cam):
 	if _warm_t<0.: return
 	_warm_t+=get_process_delta_time()
 	if _warm.is_empty() and cam:
-		var mats=[_overlay,_overlay_car]
-		var sm=ShaderMaterial.new(); sm.shader=_sea_nofog; mats.append(sm)
-		for m in mats:
+		var warm_materials=[_overlay,_overlay_car]
+		var sm=ShaderMaterial.new(); sm.shader=_sea_nofog; warm_materials.append(sm)
+		for m in warm_materials:
 			var q=MeshInstance3D.new(); q.mesh=QuadMesh.new(); q.mesh.size=Vector2(.02,.02)
 			q.material_override=m; cam.add_child(q); q.position=Vector3(0,0,-.5); _warm.append(q)
 		for sh in [_lens_plain,_lens_mip]:

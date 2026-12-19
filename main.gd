@@ -26,6 +26,8 @@ var render_cpu=PackedFloat32Array()
 var last_usec=0
 var verify=false
 var sky_phase=-1.
+var gallery_pad := 0
+var pad_approach_saved := false
 var sweep=-1
 var courier_pixel=Vector2.ZERO
 var capture=false
@@ -33,9 +35,28 @@ var auto_quality=true
 var status=Label.new()
 var status_time=0.
 static var seed_value=2062
-const STAGES=["city","preserve","moon","ocean","hekla"]
+const STAGES=["city","preserve","moon","ocean","hekla","orbit"]
 static var stage="city"
+const TOUR=["city","preserve","ocean","hekla","moon","orbit"]
+const LOCATIONS={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS","ocean":"THE DROWNED COAST","hekla":"HEKLA DEEP","orbit":"ORBITAL RELAY"}
+# Only completed legs are committed, so a retry replaces the current finish.
+static var tour_index := -1
+static var tour_time := 0.
+static var tour_points := 0
 var shot_path="/tmp/strata-s%d.png"
+var _loading_label:Label
+var _loading_bar:ColorRect
+# One drawn frame per build step, so the loading screen shows where it is.
+func _loading(text:String,part:float):
+	if not _loading_label: return
+	_loading_label.text=text
+	_loading_bar.anchor_right=part
+	await RenderingServer.frame_post_draw
+
+func _load_stamp(section:String):
+	if "--profile-load" in OS.get_cmdline_user_args():
+		print("Load ",stage," ",section," ",Time.get_ticks_msec()-load_start," ms")
+
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
 	verify="--verify" in OS.get_cmdline_user_args()
@@ -48,6 +69,62 @@ func _ready():
 	capture="--capture" in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 	auto_quality="--auto" in OS.get_cmdline_user_args()
 	get_tree().paused=false
+	if not Engine.has_meta("strata_seed_initialized"):
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--seed="): seed_value=int(arg.get_slice("=",1))
+			if arg.begins_with("--stage=") and arg.get_slice("=",1) in STAGES: stage=arg.get_slice("=",1)
+		# Normal launches reopen the last location chosen in the menu; any run with arguments (demo, verify, captures) stays on the city unless --stage says otherwise.
+		var scripted=not OS.get_cmdline_user_args().is_empty()
+		var saved=ConfigFile.new()
+		if not scripted and saved.load("user://display.cfg")==OK and saved.get_value("game","stage","city") in STAGES: stage=saved.get_value("game","stage","city")
+		Engine.set_meta("strata_seed_initialized",true)
+	# Present feedback before constructing the 3D world, including on cold
+	# starts where Metal may still need to compile render pipelines.
+	if DisplayServer.get_name()!="headless":
+		warming=1
+		set_process(false)
+		var loading_layer:=CanvasLayer.new()
+		loading_layer.layer=8
+		add_child(loading_layer)
+		shutter=ColorRect.new()
+		loading_layer.add_child(shutter)
+		shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		shutter.color=Color("030610")
+		shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		var brand:=TextureRect.new()
+		shutter.add_child(brand)
+		brand.texture=preload("res://brand/strata.png")
+		brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+		brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		brand.set_anchor_and_offset(SIDE_LEFT,.33,0)
+		brand.set_anchor_and_offset(SIDE_RIGHT,.67,0)
+		brand.set_anchor_and_offset(SIDE_TOP,.38,0)
+		brand.set_anchor_and_offset(SIDE_BOTTOM,.52,0)
+		var loading_label:=Label.new()
+		shutter.add_child(loading_label)
+		loading_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		loading_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		loading_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
+		loading_label.offset_top=get_viewport().size.y*.16
+		loading_label.text="LOADING COURSE"
+		loading_label.add_theme_font_size_override("font_size",roundi(get_viewport().size.y/42.))
+		loading_label.modulate=Color("4ff5fc")
+		_loading_label=loading_label
+		var rail:=ColorRect.new()
+		shutter.add_child(rail)
+		rail.color=Color("4ff5fc",.18)
+		rail.set_anchor_and_offset(SIDE_LEFT,.38,0)
+		rail.set_anchor_and_offset(SIDE_RIGHT,.62,0)
+		rail.set_anchor_and_offset(SIDE_TOP,.705,0)
+		rail.set_anchor_and_offset(SIDE_BOTTOM,.71,0)
+		_loading_bar=ColorRect.new()
+		rail.add_child(_loading_bar)
+		_loading_bar.color=Color("4ff5fc")
+		_loading_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_loading_bar.anchor_right=0.
+		# Present the loading screen and let the old scene finish releasing its resources.
+		await RenderingServer.frame_post_draw
+		await get_tree().process_frame
 	var world=WorldEnvironment.new()
 	env.background_mode=Environment.BG_SKY
 	env.sky=Sky.new()
@@ -98,25 +175,22 @@ func _ready():
 	sun.shadow_normal_bias=1.25
 	sun.directional_shadow_blend_splits=true
 	quality(2 if "--ultra" in OS.get_cmdline_user_args() else 1)
+	await _loading("LAYING TRACK",.1)
 	track=load("res://track.gd").new()
 	add_child(track)
-	if not Engine.has_meta("strata_seed_initialized"):
-		for arg in OS.get_cmdline_user_args():
-			if arg.begins_with("--seed="): seed_value=int(arg.get_slice("=",1))
-			if arg.begins_with("--stage=") and arg.get_slice("=",1) in STAGES: stage=arg.get_slice("=",1)
-		# Normal launches reopen the last location chosen in the menu; any run with arguments (demo, verify, captures) stays on the city unless --stage says otherwise.
-		var scripted=not OS.get_cmdline_user_args().is_empty()
-		var saved=ConfigFile.new()
-		if not scripted and saved.load("user://display.cfg")==OK and saved.get_value("game","stage","city") in STAGES: stage=saved.get_value("game","stage","city")
-		Engine.set_meta("strata_seed_initialized",true)
 	track.build(seed_value,stage)
+	_load_stamp("track")
+	await _loading("BUILDING "+LOCATIONS[stage],.2)
 	var city=load("res://city.gd" if stage=="city" else "res://"+stage+".gd").new()
 	city.name="City"
 	env.ssao_radius=2.4
 	env.ssao_intensity=2.3
 	add_child(city)
 	city.build(track)
+	_load_stamp("world")
 	if stage!="city": shots=city.SHOTS.duplicate()
+	if "--gallery-pad" in OS.get_cmdline_user_args():
+		gallery_pad = {"city":980, "preserve":1560, "moon":2950}.get(stage, 0)
 	# Review frames just before each boost pad (chase camera sees the pad ahead).
 	if "--pad-shots" in OS.get_cmdline_user_args():
 		shots=[]
@@ -126,6 +200,7 @@ func _ready():
 		race=load("res://race.gd").new()
 		race.track=track
 		add_child(race)
+		_load_stamp("grid")
 		var layer=CanvasLayer.new()
 		add_child(layer)
 		blur.shader=load("res://velocity.gdshader")
@@ -150,20 +225,20 @@ func _ready():
 		if DisplayServer.get_name()!="headless":
 			initial_tier=tier if auto_quality else [0,1,1,2,2,0][console.opt.Preset]
 			warming=(9 if auto_quality else 3) if console.forward and not console.mobile else 2
-			shutter=ColorRect.new()
-			layer.add_child(shutter)
-			shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-			shutter.color=Color("030610")
-			shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
 			race.set_physics_process(false)
 			race.bonnet="--cockpit" in OS.get_cmdline_user_args()
 			var cabin=load("res://cabin.gd").new()
 			race._chase_camera.add_child(cabin)
+			_load_stamp("cockpit")
 	else:
 		var cam=Camera3D.new()
 		add_child(cam)
 		cam.transform=track.frame(0).translated_local(Vector3(0,2.6,6))
 		cam.fov=76
+	if _loading_label:
+		_loading_label.text="COMPILING SHADERS"
+		_loading_bar.anchor_right=.9
+	set_process(true)
 
 func quality(level,resize=true):
 	tier=level
@@ -186,15 +261,15 @@ func quality(level,resize=true):
 		RenderingServer.environment_set_ssr_half_size(tier!=2)
 		if DisplayServer.get_name()!="headless" and RenderingServer.get_current_rendering_method()=="forward_plus":
 			var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
-			get_viewport().scaling_3d_mode=(3 if metal else 1) if tier==0 else 0
+			get_viewport().scaling_3d_mode=(Viewport.SCALING_3D_MODE_METALFX_SPATIAL if metal else Viewport.SCALING_3D_MODE_FSR) if tier==0 else Viewport.SCALING_3D_MODE_BILINEAR
 			get_viewport().use_taa=tier>0
-			get_viewport().msaa_3d=int(tier>0)
-			get_viewport().anisotropic_filtering_level=4 if tier else 2
+			get_viewport().msaa_3d=Viewport.MSAA_2X if tier>0 else Viewport.MSAA_DISABLED
+			get_viewport().anisotropic_filtering_level=Viewport.ANISOTROPY_16X if tier else Viewport.ANISOTROPY_4X
 			get_viewport().texture_mipmap_bias=.15 if tier else 0.
 			RenderingServer.directional_shadow_atlas_set_size(4096 if tier else 2048,true)
 			RenderingServer.directional_soft_shadow_filter_set_quality(4 if tier else 1)
 			sun.light_angular_distance=.55 if tier else 0.
-		get_viewport().screen_space_aa=2
+		get_viewport().screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
 		if blur.shader: blur.set_shader_parameter("finish_edges",tier>0)
 		get_viewport().scaling_3d_scale=[.62,1.,1.][tier]
 	if has_node("City"): get_node("City").set_tier(tier)
@@ -209,16 +284,10 @@ func adapt_quality(fps,resize):
 
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
+		if warming or not console or console.loading: return
 		if e.keycode in [KEY_F,KEY_N]:
-			await race.sound.shutdown()
-		if e.keycode==KEY_F:
-			seed_value=Time.get_date_string_from_system().hash()
-			Engine.set_meta("quick_start",true)
-			get_tree().reload_current_scene()
-		if e.keycode==KEY_N:
-			seed_value=randi()%100000
-			Engine.set_meta("quick_start",true)
-			get_tree().reload_current_scene()
+			console.activate("Daily" if e.keycode==KEY_F else "New course")
+			return
 		if e.keycode==KEY_Q:
 			auto_quality=false
 			quality((tier+1)%3)
@@ -270,7 +339,7 @@ func _process(delta):
 				var editor=preload("res://tools/details.gd").new()
 				add_child(editor)
 				get_tree().create_timer(.75).timeout.connect(editor.photograph.bind(self))
-			create_tween().tween_property(shutter,"modulate:a",0.,.36).finished.connect(shutter.queue_free)
+			create_tween().tween_property(shutter,"modulate:a",0.,.36).finished.connect(shutter.get_parent().queue_free)
 	if verify:
 		var now=Time.get_ticks_usec()
 		if last_usec and race and race.countdown<=0:
@@ -298,6 +367,16 @@ func _process(delta):
 				print("Courier ",sweep," ",roundi(courier_pixel.x)," ",roundi(courier_pixel.y))
 			sweep+=250
 		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
+	if gallery_pad and race and race._demo:
+		if not pad_approach_saved and race.distance >= gallery_pad - 28:
+			snapshot("res://captures/pad-%s.png" % stage)
+			pad_approach_saved = true
+		elif race.distance >= gallery_pad + 8:
+			snapshot("res://captures/pad-%s-on.png" % stage)
+			set_process(false)
+			await race.sound.shutdown()
+			get_tree().quit()
+			return
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
 		if not race.bonnet or point==1070 or "--bonnet-shots" in OS.get_cmdline_user_args(): snapshot(shot_path%point)
@@ -350,7 +429,7 @@ func _process(delta):
 		var fps=samples/sample_time
 		print("STRATA fps ",fps," tier ",tier)
 		if verify:
-			print("draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," triangles ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," scale ",get_viewport().scaling_3d_scale," ms ",verification_frames[-1] if verification_frames else 0)
+			print("draws ",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," triangles ",Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)," scale ",get_viewport().scaling_3d_scale," ms ",verification_frames[-1] if verification_frames else 0.)
 		if auto_quality: adapt_quality(fps,false)
 		sample_time=0.
 		samples=0
@@ -361,7 +440,7 @@ func _process(delta):
 			verification_frames.sort()
 			if verification_frames.size():
 				print("Seed ",seed_value," race ms p99 ",verification_frames[int(verification_frames.size()*.99)]," max ",verification_frames[-1])
-			if render_gpu.size()>60:
+			if render_gpu.size()>60 and DisplayServer.get_name()!="headless":
 				var g=render_gpu.slice(30); var c=render_cpu.slice(30)
 				var gm=0.; var cm=0.
 				for x in g: gm+=x
@@ -371,6 +450,7 @@ func _process(delta):
 				print("RENDER gpu_ms mean ",snappedf(gm,.01)," p95 ",snappedf(g[int(g.size()*.95)],.01)," cpu_ms mean ",snappedf(cm,.01)," gpu_fps_equiv ",snappedf(1000./maxf(gm,cm),.1))
 			print("WALL FPS ",Engine.get_process_frames()*1000./(Time.get_ticks_msec()-started)," viewport ",get_viewport().size)
 			print("FINISH ",race.elapsed," position ",race.place," height ",race.player.position.y)
+			if stage=="orbit": print("Relay links ",race.relay_hits," barriers ",race.barriers)
 			if stage=="moon": print("Moon barriers ",race.barriers)
 			if stage=="ocean": print("Ocean barriers ",race.barriers)
 			print("Pads hit %d/%d" % [race._pads_hit.size(),track.PADS.size()])

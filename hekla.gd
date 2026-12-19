@@ -54,13 +54,12 @@ var _steam_wall=[]
 var _rock:ShaderMaterial
 var _ice:ShaderMaterial
 var _thunder_ok:=true
-var _creak:=6.
 
 func zone(s:float)->String:
-	var name=ZONES[0][1]
+	var zone_name=ZONES[0][1]
 	for z in ZONES:
-		if s>=z[0]: name=z[1]
-	return name
+		if s>=z[0]: zone_name=z[1]
+	return zone_name
 
 # ---- assets -----------------------------------------------------------------
 func load_assets():
@@ -99,8 +98,8 @@ func _split(id:String,m:Mesh):
 	var glass=ArrayMesh.new()
 	for i in m.get_surface_count():
 		var mat=m.surface_get_material(i)
-		var clear:bool=mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear")
-		var into=glass if clear else solid
+		var is_glass:bool=mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear")
+		var into=glass if is_glass else solid
 		into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m.surface_get_arrays(i))
 		into.surface_set_material(into.get_surface_count()-1,mat)
 	models[id]=solid if solid.get_surface_count() else m
@@ -171,36 +170,36 @@ func n2(x:float,y:float)->float: return _noise.get_noise_2d(x,y)
 func tundra_h(s:float,d:float)->Array:
 	var a=absf(d)
 	# Past the lip the road is gone: the crevasse floor lies at the landing level.
-	var road:float=track._altitude(2540. if s>2300. and s<2540. else s)
+	var road_height:float=track._altitude(2540. if s>2300. and s<2540. else s)
 	# ...and under the flight the chasm falls away another 70 m into the dark.
 	var pit:float=sqrt(sin(PI*(s-2300.)/240.)) if s>2300. and s<2540. else 0.
-	road-=70.*pit
+	road_height-=70.*pit
 	var hills=maxf(0.,n2(s*.25+300.,d*.25))*smoothstep(170.,480.,a)
 	var plateau=119.+4.*n2(s*.5,d*.5)*smoothstep(16.,110.,a)+1.2*n2(s*3.,d*3.)*smoothstep(13.,40.,a)+150.*hills
-	var depth=maxf(0.,plateau-road)
+	var depth=maxf(0.,plateau-road_height)
 	var k=smoothstep(13.,13.+lerpf(12.,7.,smoothstep(2.,20.,depth)),a)
 	var ice=smoothstep(3.,14.,depth)*smoothstep(.02,.5,k)*(1.-smoothstep(.97,1.,k)*.6)
-	var h:float=lerpf(road-1.,plateau,k)
+	var h:float=lerpf(road_height-1.,plateau,k)
 	return [h,Color(smoothstep(.2,.45,hills),maxf(ice,pit),0.,1.-.93*minf(pit*2.,1.)*smoothstep(plateau-18.,plateau-75.,h))]
 
 func summit_h(s:float,d:float)->Array:
 	var a=absf(d)
-	var road:float=track._altitude(s)
+	var road_height:float=track._altitude(s)
 	var n=n2(s*.8,d*.8)
 	var bowl=smoothstep(10590.,10680.,s)*(1.-smoothstep(10880.,10952.,s))
 	var out=maxf(0.,a-15.)
 	var h:float
-	if d>0.: h=road-1.-out*(.5+.25*n)-8.*absf(n2(s*2.,d*2.))*smoothstep(0.,30.,out)
-	else: h=maxf(road-1.-out*(1.05+.3*n)-6.*absf(n2(s*2.,d*2.))*smoothstep(0.,20.,out),road-320.+4.*n)
+	if d>0.: h=road_height-1.-out*(.5+.25*n)-8.*absf(n2(s*2.,d*2.))*smoothstep(0.,30.,out)
+	else: h=maxf(road_height-1.-out*(1.05+.3*n)-6.*absf(n2(s*2.,d*2.))*smoothstep(0.,20.,out),road_height-320.+4.*n)
 	# The observatory terrace by the finish.
 	var pad=smoothstep(12760.,12860.,s)*smoothstep(10.,24.,d)*(1.-smoothstep(120.,170.,d))
-	h=lerpf(h,road-1.,pad)
-	h=lerpf(h,road-104.+6.*n,bowl*(1.-smoothstep(90.,200.,a)*.6))
+	h=lerpf(h,road_height-1.,pad)
+	h=lerpf(h,road_height-104.+6.*n,bowl*(1.-smoothstep(90.,200.,a)*.6))
 	# Crater walls: broken terraces and crags instead of a smooth slope.
 	h+=bowl*smoothstep(20.,60.,a)*(16.*absf(n2(s*1.6+40.,d*1.6))+floorf(n2(s*.7,d*.7)*4.)*5.)
-	var floor_heat=bowl*smoothstep(road-70.,road-92.,h) if d<0. else 0.
+	var floor_heat=bowl*smoothstep(road_height-70.,road_height-92.,h) if d<0. else 0.
 	var rock=clampf(.25+smoothstep(.1,.5,absf(n))+smoothstep(20.,90.,out)*.3+bowl-pad*.5,0.,1.)
-	return [h,Color(rock,0.,.15*maxf(floor_heat,bowl*smoothstep(road-40.,road-68.,h)))]
+	return [h,Color(rock,0.,.15*maxf(floor_heat,bowl*smoothstep(road_height-40.,road_height-68.,h)))]
 
 # Glacier cave radius at angle a (0 right, PI/2 up).
 func ice_hall(s:float)->float:
@@ -257,6 +256,7 @@ func road():
 	var shader=Shader.new()
 	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
 	road_material.shader=shader
+	road_material.set_shader_parameter("guide_light", Vector3(1.,.24,.055))
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
 	var tex=NoiseTexture2D.new()
@@ -352,8 +352,8 @@ func structures():
 			place("Viaduct",track.frame(s+6.))
 			if (s-int(breach))%48==4:
 				var top=upright(s)
-				var len=top.origin.y-2.4-_lake_y+6.
-				place("ViaductPier",Transform3D(top.basis.scaled(Vector3(1,len/10.,1)),Vector3(top.origin.x,_lake_y-6.,top.origin.z)))
+				var pier_length=top.origin.y-2.4-_lake_y+6.
+				place("ViaductPier",Transform3D(top.basis.scaled(Vector3(1,pier_length/10.,1)),Vector3(top.origin.x,_lake_y-6.,top.origin.z)))
 		if (s-int(breach))%24==4 and e>.5:
 			for side in [-1,1]: place("Conduit",track.frame(s)*Transform3D(Basis.IDENTITY,Vector3(side*31.,-3.2,0)))
 	var k:=0
@@ -451,7 +451,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	node.visibility_range_end=range_end
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
 		node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		node.visibility_range_end_margin=minf(40.,range_end*.2)
+		node.visibility_range_end_margin=minf(100.,range_end*.25)
 	add_child(node)
 	return node
 
@@ -580,11 +580,11 @@ func terrain():
 		rows.append(row)
 	_skin(rows,_rock,true,false)
 
-func _lava(world:bool,scale:float,speed:float,crusted:float)->ShaderMaterial:
+func _lava(world:bool,uv_scale:float,speed:float,crusted:float)->ShaderMaterial:
 	var m=ShaderMaterial.new()
 	m.shader=load("res://hekla_lava.gdshader")
 	m.set_shader_parameter("world",world)
-	m.set_shader_parameter("scale",scale)
+	m.set_shader_parameter("scale",uv_scale)
 	m.set_shader_parameter("speed",speed)
 	m.set_shader_parameter("crusted",crusted)
 	return m
@@ -769,7 +769,7 @@ func vapour():
 	var fwd:Vector3=-track.frame(track.GAP_START).basis.z
 	var rgt:Vector3=track.frame(track.GAP_START).basis.x
 	for i in 9:
-		var p=mouth+fwd*(40.+i*34.)-rgt*(40.+(i%3)*85.)*(1 if i%2==0 else -1.6)
+		var p=mouth+fwd*(40.+i*34.)-rgt*(40.+(i%3)*85.)*(1. if i%2==0 else -1.6)
 		p.y=mouth.y-70.
 		col.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.5),rng.randf_range(.8,1.3),1.)),p),Color(.09,.07,.07,1.)])
 	_sheets(col,Vector2(150,420),1800.,{"billboard":true,"rise":.2,"scale":2.2,"core":Color(.9,.2,.03)})
@@ -901,14 +901,14 @@ func effects():
 		b.mesh=sm
 		b.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		for r in 2:
-			var tr=MeshInstance3D.new()
-			tr.mesh=QuadMesh.new()
-			tr.mesh.size=Vector2(sm.radius*1.8,rng.randf_range(16,34))
-			tr.mesh.center_offset=Vector3(0,tr.mesh.size.y*.5,0)
-			tr.mesh.material=tm
-			tr.rotation=Vector3(PI*.5,0,r*PI*.5)
-			tr.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			b.add_child(tr)
+			var trail=MeshInstance3D.new()
+			trail.mesh=QuadMesh.new()
+			trail.mesh.size=Vector2(sm.radius*1.8,rng.randf_range(16,34))
+			trail.mesh.center_offset=Vector3(0,trail.mesh.size.y*.5,0)
+			trail.mesh.material=tm
+			trail.rotation=Vector3(PI*.5,0,r*PI*.5)
+			trail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			b.add_child(trail)
 		b.visible=false
 		add_child(b)
 		var side=1 if i%2==0 else -1
@@ -1040,6 +1040,7 @@ func build(route_node):
 	_noise.frequency=.012
 	_noise.fractal_octaves=4
 	if DisplayServer.get_name()=="headless":
+		set_process(false)
 		road()
 		return
 	load_assets()
@@ -1077,6 +1078,7 @@ func mist(_t,_size,_density):
 
 # ---- atmosphere: every transition is a function of s ---------------------------
 func atmosphere(game,s:float):
+	if not _sky: return
 	var env:Environment=game.env
 	var breach:float=track.HEKLA_BREACH
 	var gap:float=track.GAP_START
@@ -1124,8 +1126,8 @@ func atmosphere(game,s:float):
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var cold:=Color(.035,.075,.1).lerp(Color(.012,.07,.13),cave)
 	var warm:=Color(.2,.05,.012).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)
-	var clear:=Color(.03,.06,.085)
-	env.fog_light_color=cold.lerp(Color(.5,.2,.06),near*.7).lerp(warm,hot).lerp(clear,out)
+	var sky_color:=Color(.03,.06,.085)
+	env.fog_light_color=cold.lerp(Color(.5,.2,.06),near*.7).lerp(warm,hot).lerp(sky_color,out)
 	var dens:=lerpf(.0034,.0075,cave)
 	dens=lerpf(dens,lerpf(lerpf(.0013,.006,tube),.0055,vent),hot)
 	env.fog_density=lerpf(dens,.00045,out)

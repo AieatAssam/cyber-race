@@ -48,7 +48,15 @@ rm -rf /tmp/strata-hekla && mkdir -p /tmp/strata-hekla
 native --fixed-fps 30 -- --stage=hekla --demo --balanced --capture --verify --shots=/tmp/strata-hekla
 grep -q '^FINISH' "$log"
 python3 tools/captures.py --hekla /tmp/strata-hekla --since "$start"
+orbit=$(mktemp -d /tmp/strata-orbit.XXXXXX)
+native --fixed-fps 30 -- --stage=orbit --demo --balanced --capture --verify --shots="$orbit"
+grep -q '^FINISH .*position 1' "$log"
+grep -q '^Relay links [1-7] barriers 0' "$log"
+python3 tools/captures.py --orbit "$orbit" --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"
 native --fixed-fps 10 -- --demo --balanced --playback-test
+for stage in city preserve moon; do
+    native --fixed-fps 30 -- --stage="$stage" --demo --balanced --gallery-pad
+done
 python3 tools/captures.py --check --since "$start"

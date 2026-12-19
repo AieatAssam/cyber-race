@@ -46,6 +46,7 @@ var _prev_boost_ready := false
 var _prev_boost_segs := 0
 var braking := false
 var impact := 0.
+var relay_hits := 0
 var hop_height := 0.
 var hop_time := 0.
 var bonnet := false
@@ -63,7 +64,10 @@ var health := 1.0
 var damage_zones := Vector4.ZERO
 var damage_flash := 0.0
 var wreck_timer := 0.0
-var damage_hint := ""
+const REBUILD_SECONDS := 2.4
+var wreck_zones := Vector4.ZERO
+var repair_progress: float:
+	get: return 1. - wreck_timer / REBUILD_SECONDS
 var _vo_online_done := false
 var _vo_wall_in_done := false
 var _vo_wall_out_done := false
@@ -119,6 +123,10 @@ func _ready():
 	_load_profile()
 	_make_camera()
 	_calibrate()
+	if Engine.has_meta("quick_trial"):
+		trial = Engine.get_meta("quick_trial")
+		Engine.remove_meta("quick_trial")
+		for car in opponents: car.visible = not trial
 	_reset_race()
 	if FileAccess.file_exists("res://audio.gd"):
 		sound = load("res://audio.gd").new()
@@ -170,11 +178,13 @@ func _physics_process(dt):
 		_update_camera(dt)
 		return
 	if countdown > 0.:
+		if sound and not calibrating: sound.update_intro()
 		if not throttle_pressed:
 			pressed_at = -2.
 		elif pressed_at == -2.:
 			pressed_at = -countdown
 		countdown = maxf(0., countdown-dt)
+		if countdown==0. and sound: sound.end_intro()
 		_update_camera(dt)
 		return
 	countdown = -1.
@@ -190,8 +200,11 @@ func _physics_process(dt):
 	if elapsed > 1.5: launch_hint = ""
 	impact = maxf(0.,impact-dt)
 	damage_flash = maxf(0.,damage_flash-dt)
-	wreck_timer = maxf(0.,wreck_timer-dt)
-	if wreck_timer <= 0. and damage_hint != "": damage_hint = ""
+	if wreck_timer > 0.:
+		wreck_timer = maxf(0.,wreck_timer-dt)
+		health = .55 * repair_progress
+		damage_zones = wreck_zones * (1. - health)
+		if wreck_timer == 0. and boost < BOOST_MIN and sound and not calibrating: sound.cue("tier",3)
 	boost_just_ready = maxf(0.,boost_just_ready-dt)
 	kick = maxf(0.,kick-dt)
 	stall = maxf(0.,stall-dt)
@@ -294,6 +307,7 @@ func _make_camera() -> void:
 func _reset_race() -> void:
 	if track == null:
 		return
+	if sound: sound.end_intro()
 	film.clear()
 	_ai_s.clear()
 	_ai_v.clear()
@@ -324,7 +338,7 @@ func _reset_race() -> void:
 	damage_zones = Vector4.ZERO
 	damage_flash = 0.0
 	wreck_timer = 0.0
-	damage_hint = ""
+	wreck_zones = Vector4.ZERO
 	_vo_online_done = false
 	_vo_wall_in_done = false
 	_vo_wall_out_done = false
@@ -337,6 +351,7 @@ func _reset_race() -> void:
 	countdown = 1.35 if retry else 3.
 	_reset_recording()
 	impact = 0.
+	relay_hits = 0
 	hop_height = 0.
 	hop_time = 0.
 	airtime = 0.
@@ -402,13 +417,20 @@ func _reset_race() -> void:
 
 
 func assist_level() -> int:
-	var level: int = controls.options.get("Steering Assist", 1)
+	var assist: int = controls.options.get("Steering Assist", 1)
 	# Touch steering is coarse: never below Light.
-	return maxi(level, 1) if controls.touch else level
+	return maxi(assist, 1) if controls.touch else assist
 
+
+# The extra grid time belongs only to a full spoken introduction.
+# Restarts keep their short countdown and demos retain their capture timing.
+func begin_countdown():
+	if not _demo and not retry and controls.options.get("Race intro",1):
+		countdown=sound.prepare_intro()
 
 func _set_paused(value: bool) -> void:
 	paused = value
+	if sound: sound.pause_intro(value)
 	get_tree().paused = value
 
 
@@ -492,7 +514,7 @@ func _drive_player(delta: float) -> void:
 
 	_steer = move_toward(_steer, steer_input, delta * 8.5)
 	var flying: bool = track.airborne(distance)
-	_drifting = not flying and drift_input and absf(_steer) > 0.12 and speed > 12.0
+	_drifting = not flying and (track.stage != "orbit" or hop_height < .2) and drift_input and absf(_steer) > 0.12 and speed > 12.0
 	if _drifting:
 		if drift_charge == 0.: _skill("Drift")
 		drift_charge += delta * (1.3 if bend*_steer < 0. else 1.)
@@ -505,16 +527,26 @@ func _drive_player(delta: float) -> void:
 		drift_charge = 0.
 		drift_tier = 0
 	var hop = not _demo and controls.held("Hop")
-	if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
-		hop_time = 1.8 if track.stage == "moon" else .75
-		# Hekla foundry: the updraft off the magma lake carries a hop further.
-		if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000.: hop_time = 1.15
-		_skill("Air")
-	last_hop = hop
-	hop_time = maxf(0.,hop_time-delta)
-	hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
-	if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000. and hop_time > 0.: hop_height = sin(clampf(hop_time, 0., 1.15)*PI/1.15)*2.0
-	if hop_height > 0. and not flying: _gain(delta*.1)
+	if track.stage == "orbit" and distance >= 3200.:
+		# Vertical thrust replaces hopping after launch. Holding altitude
+		# avoids contacts but gives up induction pads and drift charging.
+		var climb:bool = hop
+		if _demo:
+			for relay in track.RELAYS:
+				if distance >= relay[0]-180. and distance < relay[0]+8.: climb = true
+		hop_height = move_toward(hop_height,6. if climb else 0.,delta*9.)
+		hop_time = 0.
+	else:
+		if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
+			hop_time = 1.8 if track.stage == "moon" else .75
+			# Hekla foundry: the updraft off the magma lake carries a hop further.
+			if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000.: hop_time = 1.15
+			_skill("Air")
+		last_hop = hop
+		hop_time = maxf(0.,hop_time-delta)
+		hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
+		if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000. and hop_time > 0.: hop_height = sin(clampf(hop_time, 0., 1.15)*PI/1.15)*2.0
+		if hop_height > 0. and not flying: _gain(delta*.1)
 	pad_flash = maxf(0., pad_flash - delta * 1.6)
 	track.pad_flash(last_strip, pad_flash)
 	for p_idx in track.PADS.size():
@@ -524,16 +556,23 @@ func _drive_player(delta: float) -> void:
 			_pads_hit.append(p_idx)
 			pad_flash = 1.
 			_gain(.35)
-			health = minf(1.0, health + 0.04)
-			damage_zones = damage_zones.lerp(Vector4.ZERO, 0.08)
+			if wreck_timer <= 0. and health < 1.:
+				var lost := 1. - health
+				health = minf(1.,health+.04)
+				damage_zones *= (1. - health) / lost
 			turbo = maxf(turbo,.65)
 			_skill("Induction")
-	# Ocean launch shaft: the magnetic catapult fires the car up the water column.
+	if track.stage == "orbit" and distance >= 1850. and distance < 3800.:
+		turbo = maxf(turbo, .45)
 	if track.stage == "ocean" and distance > 9600. and distance < track.GAP_START: turbo = maxf(turbo, .3)
 	# Hekla launch rail: the stators fire the car up the vent.
 	if track.stage == "hekla" and distance > 9900. and distance < track.GAP_START: turbo = maxf(turbo, .3)
+	# Keep collected charge, but no timed thrust can carry out of a rebuild.
+	if wreck_timer > 0.:
+		turbo = 0.
+		sling = 0.
 	var can_ignite := boost >= BOOST_MIN or (_manual_boosting and boost > 0.001)
-	var manual := not flying and boost_input and throttle > .05 and can_ignite and stall <= 0.
+	var manual := wreck_timer <= 0. and not flying and boost_input and throttle > .05 and can_ignite and stall <= 0.
 	_manual_boosting = manual
 	if manual:
 		var drain = minf(boost, delta * (0.33 / float(body.boost_mult)))
@@ -549,7 +588,7 @@ func _drive_player(delta: float) -> void:
 		chain_risk = 0.
 		boost_chain = 1
 		boost = minf(segments,boost+delta*.009)
-	boost_ready = boost >= BOOST_MIN
+	boost_ready = wreck_timer <= 0. and boost >= BOOST_MIN
 	var cur_segs := floori(boost)
 	if (boost_ready and not _prev_boost_ready) or (cur_segs > _prev_boost_segs and boost_ready):
 		boost_just_ready = 1.1
@@ -572,7 +611,7 @@ func _drive_player(delta: float) -> void:
 			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
 		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
 			_vo_jump_done = true
-			sound.speak("vo_jump", ("TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else ("ERUPTION LAUNCH" if track.stage == "hekla" else "WATERFALL GORGE")))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
+			sound.speak("vo_jump", ("RELAY GAP" if track.stage == "orbit" else "TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else ("ERUPTION LAUNCH" if track.stage == "hekla" else "WATERFALL GORGE")))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
 		elif not _vo_final_done and distance >= 12000.0:
 			_vo_final_done = true
 			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
@@ -670,20 +709,28 @@ func _drive_player(delta: float) -> void:
 	_player_s += forward_s * delta
 	var previous := distance
 	distance = _player_s
+	if track.stage == "orbit" and hop_height > 4.:
+		for relay in track.RELAYS:
+			if previous < relay[0] and distance >= relay[0] and absf(_lateral-relay[1]) < 3.5:
+				relay_hits += 1
+				_gain(.45)
+				if wreck_timer <= 0.: turbo = maxf(turbo,.85)
+				_skill("Relay link")
+				if sound and not calibrating: sound.cue("tier",mini(3,relay_hits))
 	# A magnetic launch keeps even a coasting car clear of the far rim. The
 	# same path is used for AI and ghosts. Award only time actually in flight.
-	for gap in track.gaps():
-		if previous < gap[0] and distance >= gap[0]:
+	for jump in track.gaps():
+		if previous < jump[0] and distance >= jump[0]:
 			speed = maxf(speed,135.)
 			_gap_air = 0.
 			_skill("Air")
-		if distance >= gap[0] and previous < gap[1]:
-			var dt_air: float = (minf(distance,gap[1])-maxf(previous,gap[0]))/maxf(1.,forward_s)
+		if distance >= jump[0] and previous < jump[1]:
+			var dt_air: float = (minf(distance,jump[1])-maxf(previous,jump[0]))/maxf(1.,forward_s)
 			airtime += dt_air
 			_gap_air += dt_air
 			_gain(dt_air*.1)
-			if distance >= gap[1]:
-				_skill("Touchdown")
+			if distance >= jump[1]:
+				_skill("Reconnection" if track.stage == "orbit" else "Touchdown")
 				air_bonus = roundi(_gap_air*500.)*multiplier
 				combo_score += air_bonus
 				landing_timer = 2.
@@ -727,6 +774,7 @@ func _drive_player(delta: float) -> void:
 		_rumble(.19,.12)
 
 func _apply_damage(raw_amount: float, side: int, front_bias: float = 0.0) -> void:
+	if wreck_timer > 0.: return
 	var body := active_body_data()
 	var dmg := raw_amount / maxf(0.5, float(body.armor_mult))
 	health = maxf(0.0, health - dmg)
@@ -740,11 +788,16 @@ func _apply_damage(raw_amount: float, side: int, front_bias: float = 0.0) -> voi
 	else:
 		damage_zones.w = minf(1.0, damage_zones.w + dmg * (1.2 - front_bias))
 	if health <= 0.0:
-		wreck_timer = 1.4
-		speed *= 0.48
-		health = 0.55
-		damage_zones *= 0.65
-		damage_hint = "HULL CRITICAL  /  RECONSTRUCTING"
+		wreck_zones = damage_zones
+		wreck_timer = REBUILD_SECONDS
+		speed *= .48
+		turbo = 0.
+		sling = 0.
+		boosting = false
+		_manual_boosting = false
+		boost_ready = false
+		boost_just_ready = 0.
+		if sound and not calibrating: sound.cue("surge",-3)
 
 func _gain(amount):
 	chain_risk += minf(segments-boost,amount)
@@ -859,7 +912,7 @@ func _resolve_contacts(dt):
 	if drafting:
 		_gain(.12*dt)
 		draft_time += dt
-		if draft_time >= 1. and draft_time-dt < 1.:
+		if wreck_timer <= 0. and draft_time >= 1. and draft_time-dt < 1.:
 			sling = 1.5
 			_skill("Slipstream")
 	else: draft_time = 0.
@@ -887,8 +940,15 @@ func _update_camera(dt):
 		offset.x += -signf(grav_lat) * 0.95 * wall_t * (1.0 - 0.6 * reduced)
 		offset.y += 0.38 * wall_t
 		offset.z += 1.05 * wall_t
+	if track.stage == "orbit":
+		offset += Vector3(0.,.82,2.55)*smoothstep(960.,1430.,_player_s)
+		if _player_s>=3200.: offset.y+=hop_height*.58
+		# Clear the muzzle, then swing out to reveal the curving horizon.
+		var reveal:=smoothstep(3210.,3600.,_player_s)*(1.-smoothstep(3830.,4370.,_player_s))
+		offset+=Vector3(4.8,3.6,5.2)*reveal*(1.-reduced)
 	offset += Vector3(-5.,6.,8.)*intro
 	var target: Vector3 = track.frame(_player_s+16.) * Vector3(_lateral*.88,1.+height*.77+hop_height*.25,0)
+	if track.stage=="orbit" and _player_s>=3200.: target+=road.basis.y*(hop_height*.75+.75)
 	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))*float(track.GLASS_START<track.length_m)
 	offset.y+=glass*2.7
 	offset.z+=glass*1.12
@@ -896,6 +956,10 @@ func _update_camera(dt):
 	if bonnet:
 		offset = Vector3(_lateral,1.15+height+hop_height,-1.32)
 		target = track.frame(_player_s+21.) * Vector3(_lateral,1.15+height+hop_height+track.air_pitch(_player_s)*14.,0)
+		if track.stage=="orbit":
+			var lift := .84*smoothstep(3170.,3700.,_player_s)
+			offset.y+=lift
+			target+=road.basis.y*lift
 	if finished:
 		var travel = (1.-exp(-result_time*2.))*speed*.065
 		road = track.frame(_player_s+travel)
@@ -934,7 +998,12 @@ func _update_camera(dt):
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)
-	return road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
+	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
+	if track.stage == "orbit" and s > 3170.:
+		var lift := smoothstep(3170.,3700.,s)
+		pose = pose.translated_local(Vector3.UP*lift*(.84+.17*sin(s*.022+lane)))
+		pose = pose.rotated_local(Vector3.BACK,clampf(yaw*1.6,-.42,.42)*lift)
+	return pose
 
 
 func _update_place() -> void:

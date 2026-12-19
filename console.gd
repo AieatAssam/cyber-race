@@ -4,6 +4,9 @@ var hud
 var r
 var pad
 var page=""
+var selected_stage: String
+var loading := false
+var advance_in := 0.
 var garage_view=[]
 var parent_page="Title"
 var index=0
@@ -13,12 +16,12 @@ var opt={}
 var choices={}
 var binding=""
 var pages={
-	"Title":["Race","Location","Time Trial","Daily","Career","Garage","Settings","Photo"],
+	"Title":["Race","Location","Campaign","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
-	"Audio":["Announcer","Copilot","Master","Music","Engine","SFX","Back"],
+	"Audio":["Race intro","Announcer","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Buy / equip","Back"],
 	"Career":["Location","Start stage","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
@@ -38,6 +41,7 @@ func _ready():
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	mouse_filter=MOUSE_FILTER_IGNORE
 	r=game.race
+	selected_stage=game.stage
 	pad=r.controls
 	pad.options=opt
 	pages.Keys=pad.keys.keys()+["Back"]
@@ -48,8 +52,14 @@ func start():
 	Engine.remove_meta("quick_start")
 	if testing: open("Title")
 	apply()
+	if page=="": r.begin_countdown()
 var garage_angle := 0.0
 func open(next):
+	if next=="Title":
+		game.tour_index=-1
+		advance_in=0.
+	if next=="Results" and page=="" and has_next_leg():
+		advance_in=10.
 	page=next
 	scroll=0.
 	limit=0.
@@ -91,17 +101,25 @@ func back():
 	elif page in ["Pause",""]: open("Pause" if page=="" else "")
 	elif page in ["Settings","Garage","Career"]: open(parent_page)
 	elif page not in ["Title","Results"]: open("Settings")
+func has_next_leg() -> bool:
+	return game.tour_index>=0 and game.tour_index+1<game.TOUR.size()
+
 func rows():
+	if page=="Results" and game.tour_index>=0:
+		var actions=["Next race"] if has_next_leg() else []
+		return actions+["Retry","Bank","Garage","Replay","Title"]+(["Raise"] if r.offer else [])
 	if page=="Results":
 		return ["Retry","Bank","Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
 func save():
 	config.set_value("touch","layout",pad.custom)
-	config.set_value("game","stage",game.stage)
+	config.set_value("game","stage",selected_stage)
 	for key in opt: config.set_value("options",key,opt[key])
 	for key in pad.keys: config.set_value("keys",key,pad.keys[key])
 	if not testing and not r._demo: config.save(SAVE)
 func activate(a,d=1):
+	if loading: return
+	if page=="Results": advance_in=0.
 	if a in choices:
 		opt[a]=posmod(opt[a]+d,choices[a].size())
 		game.auto_quality=false
@@ -121,26 +139,42 @@ func activate(a,d=1):
 			"Reset layout": pad.custom.clear()
 			"Smaller","Larger": pad.adjust(selected,Vector2.ZERO,.1 if a=="Larger" else -.1)
 			"Resume": open("")
+			"Campaign":
+				game.tour_index=0
+				game.tour_time=0.
+				game.tour_points=0
+				selected_stage=game.TOUR[0]
+				if game.track.stage!=selected_stage or game.seed_value!=2062:
+					game.seed_value=2062
+					await launch(false)
+				else:
+					activate("Race")
+			"Next race":
+				if not has_next_leg() or not r.finished: return
+				game.tour_time+=r.elapsed
+				game.tour_points+=r.score
+				game.tour_index+=1
+				selected_stage=game.TOUR[game.tour_index]
+				await launch(false)
 			"Race","Time Trial","Retry","Restart","Daily","New course","Start stage":
 				if a in ["Daily","New course","Start stage"]:
 					game.seed_value=Time.get_date_string_from_system().hash() if a=="Daily" else (randi()%100000 if a=="New course" else stages[stage()])
-					Engine.set_meta("quick_start",true)
-					await r.sound.shutdown()
-					get_tree().reload_current_scene()
+					await launch(false)
+					return
+				if a in ["Race","Time Trial"] and selected_stage!=game.track.stage:
+					await launch(a=="Time Trial")
 					return
 				if a in ["Race","Time Trial"]: r.trial=a=="Time Trial"
 				r.retry=a in ["Retry","Restart"]
 				r._reset_race()
+				r.begin_countdown()
 				for car in r.opponents: car.visible=not r.trial
 				open("")
 			"Camera": r.bonnet=not r.bonnet
 			"Location":
-				var next=game.STAGES[posmod(game.STAGES.find(game.stage)+d,game.STAGES.size())]
-				await r.sound.shutdown()
-				game.stage=next
+				selected_stage=game.STAGES[posmod(game.STAGES.find(selected_stage)+d,game.STAGES.size())]
 				save()
-				get_tree().reload_current_scene()
-				return
+				queue_redraw()
 			"Chassis": r.cycle_body(d)
 			"Livery": r.cycle_livery(d)
 			"Previous": r._shop(KEY_LEFT); preview()
@@ -157,10 +191,19 @@ func activate(a,d=1):
 			"F−","F+": cam.fov=clampf(cam.fov+(-5 if a=="F−" else 5),25,110)
 			"EV−","EV+": exposure=clampf(exposure+(-.15 if a=="EV−" else .15),.25,3.)
 			"DoF": focus=fposmod(focus+.15,.6)
+func launch(time_trial: bool):
+	loading=true
+	queue_redraw()
+	await r.sound.shutdown()
+	game.stage=selected_stage
+	Engine.set_meta("quick_start",true)
+	Engine.set_meta("quick_trial",time_trial)
+	get_tree().reload_current_scene()
+
 const stages=[2062,101,1551,819,247]
 func stage():
 	for i in stages.size():
-		if r.profile.runs.get(r._stage_key("13km")%stages[i],{}).get("stars",0)<2: return i
+		if r.profile.runs.get(r._stage_key("13km",selected_stage)%stages[i],{}).get("stars",0)<2: return i
 	return stages.size()-1
 var art=preload("res://touch_art.gd").new()
 var area=Rect2(0,0,1600,900)
@@ -225,7 +268,9 @@ func menu_input(id,pos,down,up):
 		last=p
 
 func _input(e):
-	if game.warming: return
+	if game.warming or loading: return
+	if page=="Results" and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+		advance_in=0.
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		pad.touch=true
 		if e is InputEventScreenTouch and e.canceled:
@@ -311,7 +356,9 @@ func _input(e):
 			index=posmod(index+(1 if key==KEY_DOWN else -1),rows().size())
 			scroll=clampf(index*91.-273.,0,limit)
 			velocity=0.
-		elif key in [KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_SPACE]: activate(rows()[index],-1 if key==KEY_LEFT else 1)
+		elif key in [KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_SPACE]:
+			if rows()[index]!="Quit" or key in [KEY_ENTER,KEY_SPACE]:
+				activate(rows()[index],-1 if key==KEY_LEFT else 1)
 		elif page=="Results" and key in [KEY_R,KEY_N,KEY_F]: return
 	get_viewport().set_input_as_handled()
 var k=1.
@@ -340,7 +387,7 @@ func symbol(a,p,c):
 	match a:
 		"Race","Resume","Start stage":
 			draw_colored_polygon([p+Vector2(-9,-15),p+Vector2(15,0),p+Vector2(-9,15)],c)
-		"Daily":
+		"Daily","Campaign":
 			draw_circle(p,9,c,false,3,true)
 			for i in 8:
 				var v=Vector2.UP.rotated(i*PI/4)
@@ -390,6 +437,10 @@ func _draw():
 		area=Rect2(Vector2(safe.position)*size/k/screen,Vector2(safe.size)*size/k/screen)
 	inset=30.+maxf(area.position.x,w-area.end.x)
 	draw_set_transform(Vector2.ZERO,0,Vector2.ONE*k)
+	if loading:
+		draw_rect(area,INK)
+		draw_string(hud.body,Vector2(0,area.get_center().y),"LOADING COURSE",HORIZONTAL_ALIGNMENT_CENTER,w,32,CYAN)
+		return
 	if page in ["","Customise layout"] and (pad.touch or page or not pad.layout):
 		var dpi=DisplayServer.screen_get_dpi()*5./screen.y if mobile else 1.
 		pad.arrange(area,dpi)
@@ -421,18 +472,19 @@ func _draw():
 	var y0=area.get_center().y-416
 	var b=636 if page in ["Title","Garage","Pause","Career"] else 780
 	var compact_menu: bool = page in ["Title","Pause"]
-	var step=80. if compact_menu else 91.
-	var row_h=70. if compact_menu else 80.
 	var list=rows()
+	# Keep the entire title menu, including desktop Quit, visible without scrolling.
+	var step=minf(80.,648./list.size()) if compact_menu else 91.
+	var row_h=step-8. if compact_menu else 80.
 	limit=maxf(0,list.size()*step-(648. if compact_menu else 637.))
 	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
-	var place_name: String={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRANQUILLITATIS","ocean":"THE DROWNED COAST","hekla":"HEKLA DEEP"}[game.track.stage]
-	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if game.track.stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
+	var place_name: String=game.LOCATIONS[selected_stage]
+	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if selected_stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
-		tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
+		if page!="Title": tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
 		card(self,Rect2(x+b+10,y0+177+scroll/limit*478,4,124),CYAN,2)
 	for i in list.size():
 		var a=list[i]
@@ -444,13 +496,16 @@ func _draw():
 		if active: card(self,rect,CYAN,29)
 		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
 		symbol(a,Vector2(x+43,y+row_h*.5),INK if active else CYAN)
-		var caption=a
+		var caption={"Announcer":"City landmarks","Race intro":"Race announcer","Campaign":"Campaign   /   6 races"}.get(a,a)
 		if a=="Buy / equip":
 			var kind_lbl: String = "Chassis" if r.garage_mode == 0 else "Livery"
 			caption = (kind_lbl+" Equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
 		draw_string(hud.body,Vector2(x+84,y+row_h*.5+10),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
 		if a in ["Camera","Location"]:
 			draw_string(hud.body,Vector2(x+b-39-260,y+row_h*.5+9),"‹  %s  ›"%place_name if a=="Location" else ("‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›"),HORIZONTAL_ALIGNMENT_RIGHT,260,24,c)
+			if a=="Location":
+				var arrow_x=x+b-39-hud.body.get_string_size("‹  %s  ›"%place_name,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x-16
+				hits.append([Rect2(arrow_x*k,y*k,60*k,row_h*k),a,-1])
 			hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 			continue
 		if a in ["Chassis","Livery"]:
@@ -465,15 +520,15 @@ func _draw():
 			var value_width=386 if a=="Preset" else 176
 			draw_string(hud.body,Vector2(x+b-39-value_width,y+row_h*.5+9),value,HORIZONTAL_ALIGNMENT_RIGHT,value_width,25,c)
 			if a in SLIDERS:
-				var start=Vector2(x+327,y+row_h*.5)
-				draw_line(start,start+Vector2(270,0),Color(c,.33),6,true)
-				var end=start+Vector2(270.*opt[a]/(choices[a].size()-1),0)
-				draw_line(start,end,c,6,true)
+				var slider_origin=Vector2(x+327,y+row_h*.5)
+				draw_line(slider_origin,slider_origin+Vector2(270,0),Color(c,.33),6,true)
+				var end=slider_origin+Vector2(270.*opt[a]/(choices[a].size()-1),0)
+				draw_line(slider_origin,end,c,6,true)
 				draw_circle(end,13,c,true,-1,true)
-				hits.append([Rect2(start.x*k,y*k,270*k,row_h*k),a,1])
+				hits.append([Rect2(slider_origin.x*k,y*k,270*k,row_h*k),a,1])
 				continue
 			hits.append([Rect2(x*k,y*k,b*.5*k,row_h*k),a,-1])
-		elif a not in ["Back","Previous"]:
+		elif a not in ["Back","Previous","Quit"]:
 			draw_polyline([Vector2(x+b-49,y+row_h*.5-10),Vector2(x+b-39,y+row_h*.5),Vector2(x+b-49,y+row_h*.5+10)],Color(c,.6),3,true)
 		hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 	if page=="Pause" and not mobile and w >= 1180.0:
@@ -527,6 +582,7 @@ func setup():
 			opt[a]=0
 	for a in ["Master","Music","Engine","SFX"]: opt[a]=10
 	opt.Copilot=1
+	opt["Race intro"]=1
 	opt["Steering Assist"]=1
 	opt.Size=5
 	opt.Opacity=12
@@ -680,7 +736,7 @@ func apply():
 	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage=="city" else 1.)
 	city.road_material.set_shader_parameter("detail",float(opt.Detail))
 	for key in ["glass","stone","carbon","dark","alloy","glass_lod","stone_lod","carbon_lod","dark_lod","alloy_lod"]:
-		if city.mats.has(key): city.mats[key].set_shader_parameter("relief",float(opt.Detail))
+		if city.mats.get(key) is ShaderMaterial: city.mats[key].set_shader_parameter("relief",float(opt.Detail))
 func enter_camera(a):
 	bookmark=[cam.transform,cam.fov,r.distance,r.player.transform,r.bonnet]
 	r.bonnet=false
@@ -724,8 +780,13 @@ func _process(dt):
 			velocity=0.
 			scroll=move_toward(scroll,roundf(scroll/91.)*91.,dt*450.)
 	frame_ms=lerpf(frame_ms,dt*1000.,.08)
-	if game.warming: return
+	if game.warming or loading: return
 	if page=="Results" and not r.finished: open("")
+	if page=="Results" and advance_in>0.:
+		advance_in=maxf(0.,advance_in-dt)
+		if advance_in==0.:
+			activate("Next race")
+			return
 	queue_redraw()
 	if page=="" and r.finished and r.result_time>.65: open("Results")
 	if page=="Garage":
@@ -803,11 +864,11 @@ func drag(p,id):
 	Input.parse_input_event(e)
 func test_ui():
 	frame+=1
-	var start=Vector2(240,677)
+	var press_position=Vector2(240,677)
 	match frame:
 		30:
 			if forward: game.snapshot("res://captures/title.png")
-		32: click(Vector2(300,716),0)
+		32: click(Vector2(300,740 if mobile else 684),0)
 		36: click(Vector2(300,335),0)
 		42:
 			assert(page=="Display")
@@ -816,18 +877,18 @@ func test_ui():
 		44:
 			if forward: game.snapshot("res://captures/aa-settings.png")
 		45: open("Title"); activate("Race"); pad.touch=true
-		50: tap(start,1); tap(pad.center("Gas"),2)
+		50: tap(press_position,1); tap(pad.center("Gas"),2)
 		51:
 			if forward: game.snapshot("res://captures/mobile.png")
-		52: drag(start+Vector2(5,0),1)
+		52: drag(press_position+Vector2(5,0),1)
 		54:
 			assert(is_zero_approx(pad.steer()))
-			drag(start-Vector2(72,0),1)
+			drag(press_position-Vector2(72,0),1)
 		62:
 			assert(pad.steer()<-.4 and pad.steer()>-.7 and pad.gas()>.9)
 			game.snapshot("res://captures/touch.png" if forward else "/tmp/strata-mobile.png")
 			drag(pad.center("Brake"),2)
-			drag(start-Vector2(170,0),1)
+			drag(press_position-Vector2(170,0),1)
 		64:
 			assert(pad.brake() and not pad.gas() and pad.steer()==-1.)
 			drag(Vector2(w*.5,500),2)

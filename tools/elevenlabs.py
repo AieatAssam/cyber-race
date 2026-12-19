@@ -14,7 +14,7 @@ import argparse, hashlib, io, json, os, re, subprocess, sys, tempfile, uuid, wav
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 import numpy as np
-from copilot_voice import decode_to_mono32k, sci_fi_polish, write_wav as write_mono
+from copilot_voice import sci_fi_polish, write_wav as write_mono
 
 R = 32000
 TOOLS = Path(__file__).resolve().parent
@@ -306,12 +306,12 @@ def local_music(a, cat):
 
 # ---------- ElevenLabs generation ----------
 def el_voice(a, cat):
-    v = cat["voice"]; body = {"text": a["text"], "model_id": v["model_id"], "voice_settings": v["settings"]}
+    v = cat[a.get("speaker", "voice")]; body = {"text": a["text"], "model_id": v["model_id"], "voice_settings": v["settings"]}
     if "seed" in a: body["seed"] = a["seed"]
     usage["tts_chars"] += len(a["text"])
-    raw = request("POST", f"/v1/text-to-speech/{ava_voice_id(cat)}", {"output_format": "mp3_44100_128"}, body)
-    with tempfile.NamedTemporaryFile(suffix=".mp3") as t:
-        t.write(raw); t.flush(); return decode_to_mono32k(Path(t.name))
+    voice_id = v.get("voice_id") or ava_voice_id(cat)
+    raw = request("POST", f"/v1/text-to-speech/{voice_id}", {"output_format": "mp3_44100_128"}, body)
+    return decode(raw, 1)
 
 
 def el_sfx(a):
@@ -416,7 +416,11 @@ def main():
                 print("   skipped: no placeholder voices; generate in the copilot voice via the ElevenLabs MCP")
                 continue
             raw = el_voice(a, cat)
-            x = sci_fi_polish(raw)
+            # The commentator uses a clean broadcast mix, without radio effects.
+            if a.get("speaker") == "announcer":
+                x = loudness(fade_ends(trim(raw)), -16., peak_db=-2.)
+            else:
+                x = sci_fi_polish(raw)
             write_mono(OUT / f"{a['id']}.wav", x)
             outs = {a["id"]: x}
         elif a["kind"] == "sfx":

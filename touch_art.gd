@@ -93,8 +93,8 @@ func paint(ui,editing):
 				var angle=pad.steer()*.93
 				for j in range(-5,6):
 					var v=Vector2.UP.rotated(j*.186)
-					var len=74 if j==0 else 80
-					stroke([v.x*len,v.y*len,v.x*94,v.y*94],Color.WHITE if j==0 else Color(ICE,.62),3 if j==0 else 2)
+					var radius_inner=74 if j==0 else 80
+					stroke([v.x*radius_inner,v.y*radius_inner,v.x*94,v.y*94],Color.WHITE if j==0 else Color(ICE,.62),3 if j==0 else 2)
 				arc(87,-2.5,-.64,Color(ICE,.28),7)
 				arc(87,-PI/2,-PI/2+angle,LIME,7)
 				disc(Vector2.UP.rotated(angle)*87,8,LIME)

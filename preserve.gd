@@ -8,12 +8,13 @@ extends Node3D
 const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7690,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10440,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
-const NEAR_TREES=150.
-const MID_TREES=300.
+const NEAR_TREES=184.
+const MID_TREES=368.
 const FADE=30.
+const TREE_BLEND=84.
 # The camera stays on the road, so only trees this close to the centreline are ever drawn in full.
 # The render-to-card impostors beyond read soft inside about 150 m, hence the wide band.
-const HERO_BAND=110.
+const HERO_BAND=126.
 const TUNNEL=[9600.,9850.]
 const ECO=7250.
 # Far rocket launches light at these distances; audio.gd plays the rumble RUMBLE m later.
@@ -343,8 +344,8 @@ func _placeholder(id:String)->Mesh:
 	var m=ArrayMesh.new()
 	match spec[1]:
 		"conifer":
-			var tr:float=spec[2] if base==id or not models.has(base) else v.x*.1
-			_part(m,_cyl(tr*.5,tr,v.y*.8),Vector3(0,v.y*.4,0),"4d3323")
+			var trunk_radius:float=spec[2] if base==id or not models.has(base) else v.x*.1
+			_part(m,_cyl(trunk_radius*.5,trunk_radius,v.y*.8),Vector3(0,v.y*.4,0),"4d3323")
 			for i in 3: _part(m,_cyl(v.x*.1 if i<2 else 0.,v.x*(.5-.09*i),v.y*.27),Vector3(0,v.y*(.5+.19*i),0),["1d3a22","234527","2b5230"][i])
 		"broadleaf":
 			_part(m,_cyl(v.x*.025,v.x*.045,v.y*.5),Vector3(0,v.y*.25,0),"5b4a3a")
@@ -394,7 +395,7 @@ func _placeholder(id:String)->Mesh:
 		"animal":
 			_part(m,_box(Vector3(v.x,v.y*.42,v.z*.72)),Vector3(0,v.y*.68,0),spec[2])
 			_part(m,_box(Vector3(v.x*.55,v.y*.3,v.z*.3)),Vector3(0,v.y*.92,-v.z*.44),spec[2])
-			for i in 4: _part(m,_box(Vector3(v.x*.22,v.y*.5,v.x*.22)),Vector3((i%2-.5)*v.x*.7,v.y*.25,(i/2-.5)*v.z*.55),spec[2])
+			for i in 4: _part(m,_box(Vector3(v.x*.22,v.y*.5,v.x*.22)),Vector3((i%2-.5)*v.x*.7,v.y*.25,((i>>1)-.5)*v.z*.55),spec[2])
 		_: _part(m,_box(v),Vector3(0,v.y*.5,0),spec[2])
 	return m
 
@@ -402,15 +403,18 @@ func _placeholder(id:String)->Mesh:
 # above the road while the trunk and low limbs stay out of the corridor.
 const BANDS=[12.,30.,60.]
 func _measure(id:String):
+	if _radius.has(id): return
 	var m=mesh(id)
 	var box=m.get_aabb()
 	var full=maxf(maxf(absf(box.position.x),absf(box.end.x)),maxf(absf(box.position.z),absf(box.end.z)))
 	var reach=[0.,0.,0.,full]
 	if box.end.y>BANDS[0]:
-		for v in m.get_faces():
-			var r:float=v.x*v.x+v.z*v.z
-			for b in 3:
-				if v.y<BANDS[b] and r>reach[b]: reach[b]=r
+		for surface in m.get_surface_count():
+			var vertices:PackedVector3Array=m.surface_get_arrays(surface)[Mesh.ARRAY_VERTEX]
+			for v in vertices:
+				var r:float=v.x*v.x+v.z*v.z
+				for b in 3:
+					if v.y<BANDS[b] and r>reach[b]: reach[b]=r
 		for b in 3: reach[b]=sqrt(reach[b])
 	else: reach=[full,full,full,full]
 	_radius[id]=reach
@@ -578,7 +582,7 @@ func _plan_chunks():
 func _chunk(index:int):
 	var c=_chunks[index]
 	var step:int=c[2]
-	var n:int=int(CELL)/step
+	var n:int=int(float(int(CELL))/step)
 	var m:=n+3
 	var x0:float=c[0]*CELL-step
 	var z0:float=c[1]*CELL-step
@@ -607,7 +611,7 @@ func _chunk(index:int):
 	verts.resize(m*m)
 	normals.resize(m*m)
 	colors.resize(m*m)
-	var level:float=_level[int(fis[(m*m)/2])]
+	var level:float=_level[int(fis[(m*m)>>1])]
 	for iz in m:
 		for ix in m:
 			var k:=iz*m+ix
@@ -638,11 +642,11 @@ func _chunk(index:int):
 	var out={"verts":verts,"normals":normals,"colors":colors,"uvs":uvs,"indices":indices,"scatter":{}}
 	if low<level:
 		# Flat sheet with baked depth, kept only where the bed is below it.
-		var w:=maxi(1,8/step)
+		var w:=maxi(1,int(8./step))
 		var wv:=PackedVector3Array()
 		var wc:=PackedColorArray()
 		var wi:=PackedInt32Array()
-		var wm:=n/w+1
+		var wm:=int(float(n)/w)+1
 		for iz in wm:
 			for ix in wm:
 				var k:=(iz*w+1)*m+ix*w+1
@@ -658,13 +662,14 @@ func _chunk(index:int):
 				if wc[a].r+wc[a+1].r+wc[a+wm].r+wc[a+wm+1].r<=0.: continue
 				wi.append_array(PackedInt32Array([a,a+1,a+wm,a+1,a+wm+1,a+wm]))
 		if wi.size(): out.water=[wv,wc,wi]
-	if c[3]<1300.: _scatter(c,m,step,x0,z0,hs,fis,ds,level,out.scatter)
+	if c[3]<1300.: out.rejects=_scatter(c,m,step,x0,z0,hs,fis,ds,level,out.scatter)
 	_results[index]=out
 
-func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,level:float,out:Dictionary):
+func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,level:float,out:Dictionary)->int:
+	var rejected:=0
 	var rng=RandomNumberGenerator.new()
 	rng.seed=hash([c[0],c[1],track.course_seed])
-	var centre:=int(fis[(m*m)/2])
+	var centre:=int(fis[(m*m)>>1])
 	var wide:=int(170./4.)
 	for rule in _rules:
 		if c[3]>rule[3]+140. or c[3]<rule[2]-140.: continue
@@ -736,11 +741,11 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 				if kind=="flower" and _patch.get_noise_2d(px*3.,pz*3.)<.1: continue
 				# Nothing reaches into the driving corridor. Low growth may sit under the deck.
 				if y+_height[id]*sc>_deck[j]-2.5 and ad<(20. if kind=="cliff" else 13.)+_reach(id,sc,_deck[j]+6.-y):
-					corridor_rejects+=1
+					rejected+=1
 					continue
-				var basis:=Basis(Vector3.UP,rng.randf()*TAU)
+				var orientation:=Basis(Vector3.UP,rng.randf()*TAU)
 				if kind=="rock":
-					basis=Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU)
+					orientation=Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU)
 					y-=_height[id]*sc*.18
 				elif kind=="cliff":
 					# Local +Z faces out of the slope.
@@ -748,15 +753,15 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 					# so that only its scanned relief breaks the surface: an outcrop, never a block.
 					var face:=(Vector3(-slope.x,1.,-slope.y).normalized()+Vector3(-slope.x,0.,-slope.y).normalized()*.3).normalized()
 					var across:=Vector3.UP.cross(face).normalized()
-					basis=Basis(across,face.cross(across),face).rotated(face,rng.randf_range(-.2,.2))
-					var sink:Vector3=basis.y*-_height[id]*sc*.5-face*2.4*sc
+					orientation=Basis(across,face.cross(across),face).rotated(face,rng.randf_range(-.2,.2))
+					var sink:Vector3=orientation.y*-_height[id]*sc*.5-face*2.4*sc
 					px+=sink.x
 					y+=sink.y
 					pz+=sink.z
 				elif tree: y-=.4
 				elif id.begins_with("Log"):
 					# Lie along the ground, not propped on it: tilt to the slope and sink a third.
-					basis=Basis(Quaternion(Vector3.UP,Vector3(-slope.x,1.,-slope.y).normalized()))*basis
+					orientation=Basis(Quaternion(Vector3.UP,Vector3(-slope.x,1.,-slope.y).normalized()))*orientation
 					y-=_height[id]*sc*.35
 				var tag:=kind
 				var grid:=cell
@@ -764,10 +769,12 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 					if ad<HERO_BAND: grid=48.
 					else:
 						tag="mid"
-						grid=CELL
+						grid=96.
 				var key:=id+"|"+tag+"|"+str(floori(px/grid))+"|"+str(floori(pz/grid))
 				if not out.has(key): out[key]=[]
-				out[key].append(Transform3D(basis.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
+				out[key].append(Transform3D(orientation.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
+
+	return rejected
 
 # ---- assembly ---------------------------------------------------------------
 func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->MultiMeshInstance3D:
@@ -788,6 +795,18 @@ func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->M
 		node.visibility_range_end_margin=minf(24.,range_end*.2)
 		node.visibility_range_begin_margin=FADE if range_begin>0. else 0.
 	add_child(node)
+	return node
+
+# Engine culling uses the batch centre. Pad that bound so each crown has
+# finished its own fade before the entire MultiMesh leaves the render list.
+func _tree_batch(id:String,items:Array,enter:float,leave:float)->MultiMeshInstance3D:
+	var node:=_node(id,items,leave,false)
+	var radius:=node.multimesh.get_aabb().size.length()*.5
+	node.visibility_range_begin=maxf(0.,enter-TREE_BLEND-radius)
+	node.visibility_range_end=leave+radius
+	node.visibility_range_begin_margin=0.
+	node.visibility_range_end_margin=0.
+	node.set_instance_shader_parameter("tree_ranges",Vector4(enter-TREE_BLEND,enter,leave-TREE_BLEND,leave))
 	return node
 
 func _assemble():
@@ -827,6 +846,7 @@ func _assemble():
 	var instances=0
 	for i in _chunks.size():
 		var r=_results[i]
+		corridor_rejects+=r.get("rejects",0)
 		var arrays=[]
 		arrays.resize(Mesh.ARRAY_MAX)
 		arrays[Mesh.ARRAY_VERTEX]=r.verts
@@ -866,22 +886,17 @@ func _assemble():
 			var kind:String=key.get_slice("|",1)
 			var items:Array=r.scatter[key]
 			instances+=items.size()
-			# Cards take over from full trees (or the mid mesh, when flora.glb has one) over an
-			# overlapping band, so the dithered fades cross instead of popping.
-			var mid:=models.has(id+"_mid")
-			if kind in ["tree","copse","shoretree"]:
-				# Close trees draw in full but leave their shadow to the card version.
-				# Held at full detail: auto LODs would decimate thin trunks and leaf cards.
-				# A range end fades out over [end, end+margin] and a begin fades in over
-				# [begin-margin, begin]: matching bands make a true cross-fade.
-				var full:=_node(id,items,NEAR_TREES-FADE,false)
-				full.lod_bias=64.
-				full.visibility_range_end_margin=FADE
-				if mid: _node(id+"_mid",_mid_fit(id,items),MID_TREES-FADE,false,NEAR_TREES).visibility_range_end_margin=FADE
-				_shade(_node(id+"_far",items,1600.,false,MID_TREES if mid else NEAR_TREES))
-			elif kind=="mid":
-				if mid: _node(id+"_mid",_mid_fit(id,items),MID_TREES-FADE,false).visibility_range_end_margin=FADE
-				_shade(_node(id+"_far",items,1600.,false,MID_TREES if mid else 0.))
+			if kind in ["tree","copse","shoretree","mid"]:
+				var mid:=models.has(id+"_mid")
+				var start:=0.
+				if kind!="mid":
+					var full:=_tree_batch(id,items,0.,NEAR_TREES)
+					full.lod_bias=64.
+					start=NEAR_TREES
+				if mid:
+					_tree_batch(id+"_mid",_mid_fit(id,items),start,MID_TREES)
+					start=MID_TREES
+				_shade(_tree_batch(id+"_far",items,start,1600.))
 			else:
 				_node(id,items,RANGE[kind][0],RANGE[kind][1])
 	_results.clear()
@@ -898,7 +913,7 @@ func _assemble():
 	print("Preserve chunks ",_chunks.size()," instances ",instances," corridor rejects ",corridor_rejects)
 
 # flora.glb's _mid crowns are 25-30 % wider than the hero tree: squeeze them to the hero's footprint
-# at placement (keeps the imported LODs), so the hand-over at 120-150 m does not swell the crown.
+# at placement (keeps the imported LODs), so the hand-over over the near blend does not swell the crown.
 func _mid_fit(id:String,items:Array)->Array:
 	var a:=mesh(id).get_aabb().size
 	var b:=mesh(id+"_mid").get_aabb().size
@@ -912,7 +927,9 @@ func _shade(cards:MultiMeshInstance3D):
 	shade.multimesh=cards.multimesh
 	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	shade.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-	shade.visibility_range_end=135.
+	shade.visibility_range_end=170.
+	shade.visibility_range_end_margin=40.
+	shade.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(shade)
 
 func place(id:String,t:Transform3D):
@@ -977,8 +994,8 @@ func road():
 		place("Subdeck",mid.translated_local(Vector3(0,-.06,0)))
 		place("Baffle",mid.translated_local(Vector3(edge,0,0)))
 		place("Baffle",mid.translated_local(Vector3(-edge,0,0)).rotated_local(Vector3.UP,PI))
-		var tunnel=s>=TUNNEL[0]-8 and s<=TUNNEL[1]+8
-		if s%48==0 and not tunnel and (s<track.GAP_START-24 or s>track.GAP_END+24):
+		var in_tunnel=s>=TUNNEL[0]-8 and s<=TUNNEL[1]+8
+		if s%48==0 and not in_tunnel and (s<track.GAP_START-24 or s>track.GAP_END+24):
 			var top=upright(s)
 			place("PylonCap",top)
 			var foot=height(top.origin.x,top.origin.z)
@@ -987,8 +1004,8 @@ func road():
 				var sy=(length+1.)/shaft.size.y
 				place("PylonShaft",Transform3D(top.basis.scaled(Vector3(1,sy,1)),Vector3(top.origin.x,foot-shaft.position.y*sy,top.origin.z)))
 				place("PylonFoot",Transform3D(top.basis,Vector3(top.origin.x,foot,top.origin.z)))
-		if s%240==120 and not tunnel and not in_gap(s):
-			var side=1 if (s/240)%2==0 else -1
+		if s%240==120 and not in_tunnel and not in_gap(s):
+			var side=1 if (int(s/240.))%2==0 else -1
 			place("SensorMast",mid.translated_local(Vector3(side*11.75,0,0)).rotated_local(Vector3.UP,0. if side>0 else PI))
 	st.generate_tangents()
 	var n=MeshInstance3D.new()
@@ -999,6 +1016,7 @@ func road():
 	var shader=Shader.new()
 	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
 	road_material.shader=shader
+	road_material.set_shader_parameter("guide_light", Vector3(.16,.84,.46))
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
 	var tex=NoiseTexture2D.new()
@@ -1364,7 +1382,7 @@ func structures():
 	stand("Scrubber",12780,170)
 	stand("Scrubber",13140,-74)
 	stand("Scrubber",13260,86)
-	for i in 8: stand("GlacierArray",12700+(i/2)*70,(i%2*2-1)*(34+i%3*8),rng.randf_range(-.3,.3),1.25)
+	for i in 8: stand("GlacierArray",12700+(i>>1)*70,(i%2*2-1)*(34+i%3*8),rng.randf_range(-.3,.3),1.25)
 	place("EcoBridge",upright(ECO))
 	# Drystone walls run along the contours.
 	for chain in 9:
@@ -1398,7 +1416,7 @@ func structures():
 		place("Tether",Transform3D(Basis(x,up,x.cross(up.normalized())),foot))
 	for item in [[4700,5000,-1],[6000,6350,-1],[9000,9300,1],[10600,10850,1]]:
 		var spot=perch(item[0],item[1],item[2],26,60)
-		for i in 6: stand("SolarPetal",spot.x+(i/2)*10-10,spot.y+(i%2)*9*item[2],i*1.1)
+		for i in 6: stand("SolarPetal",spot.x+(i>>1)*10-10,spot.y+(i%2)*9*item[2],i*1.1)
 	for herd in _herds:
 		var spot:Vector2=herd[0]
 		if herd[2]=="Bison_A": continue
@@ -1412,7 +1430,7 @@ func structures():
 	flocks()
 	# Glacier monitoring arrays: a line beside the road and a field on the ice.
 	for i in 12: stand("GlacierArray",12040+i*78,[30,-34,46,-40,36][i%5],rng.randf_range(-.4,.4),1.25)
-	for i in 15: stand("GlacierArray",12300+(i/3)*44,62+(i%3)*30,.2,1.25)
+	for i in 15: stand("GlacierArray",12300+(int(i/3.))*44,62+(i%3)*30,.2,1.25)
 	# The gorge under the jump. Rock faces line the far wall and the headwall;
 	# nothing stands higher than the rim, and less beneath the flight line.
 	var gorge=upright(11300)
@@ -1480,7 +1498,7 @@ func structures():
 	for s in range(200,2800,330):
 		mist(upright(s,Vector3(0,-12,0)),Vector3(460,22,330),.016)
 		mist(upright(s+165,Vector3(0,14,0)),Vector3(520,30,300),.005)
-	for s in range(2900,4100,400): mist(upright(s,Vector3([-130,150,-160][(s-2900)/400],-4.5,0)),Vector3(420,4,400),.012)
+	for s in range(2900,4100,400): mist(upright(s,Vector3([-130,150,-160][int((s-2900)/400.)],-4.5,0)),Vector3(420,4,400),.012)
 
 # Aircraft-warning beacons: unshaded HDR so the glow carries through the haze, each on its own beat.
 const BLINK_SHADER="""shader_type spatial;
@@ -1570,13 +1588,13 @@ func tech():
 		var a3=Vector3(v[0].x,v[2],v[0].y)
 		var b3=Vector3(v[1].x,v[3],v[1].y)
 		var run=b3-a3
-		var basis=Basis.looking_at(run.normalized()).scaled(Vector3.ONE*1.4)
+		var orientation=Basis.looking_at(run.normalized()).scaled(Vector3.ONE*1.4)
 		var spans=ceili(run.length()/140.)
 		for i in spans:
 			var c=a3+run*(i+.5)/spans
-			place("ViaductDeck",Transform3D(basis,c))
+			place("ViaductDeck",Transform3D(orientation,c))
 			# Piers only where the deck is off the ground.
-			if height(c.x,c.z)<c.y-12.: place("ViaductPier",Transform3D(basis,c+Vector3(0,-9.8,0)))
+			if height(c.x,c.z)<c.y-12.: place("ViaductPier",Transform3D(orientation,c+Vector3(0,-9.8,0)))
 		var train=MeshInstance3D.new()
 		train.mesh=mesh("PodTrain")
 		train.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1611,11 +1629,11 @@ func _animate_tech(game):
 		var base:Transform3D=_rocket[2]
 		if t>=0.:
 			# Rides the painted plume's head (sky_day.gdshader launch arc), so the two stay one rocket.
-			var b:Vector3=base.origin-eye
-			var reach:=b.length()
-			var head=func(u:float)->Vector3:
-				var az:=atan2(b.x,-b.z)+.42*u*u
-				var el:=atan2(b.y,Vector2(b.x,b.z).length())+.5*u
+			var launch_vector:Vector3=base.origin-eye
+			var reach:=launch_vector.length()
+			var head=func(progress:float)->Vector3:
+				var az:=atan2(launch_vector.x,-launch_vector.z)+.42*progress*progress
+				var el:=atan2(launch_vector.y,Vector2(launch_vector.x,launch_vector.z).length())+.5*progress
 				return eye+Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el))*reach
 			var u:=pow(clampf(t/40.,0.,1.),.8)
 			var at:Vector3=head.call(u)
@@ -1642,13 +1660,13 @@ func _animate_tech(game):
 		for h in f[3]:
 			h[0].albedo_color=h[1]*(1.-haze)
 			h[0].emission=fog_c
-	for tr in _trains:
-		var f=fmod(now*.012+tr[3],1.)
+	for train in _trains:
+		var f=fmod(now*.012+train[3],1.)
 		# Grow out of and shrink into the deck ends instead of popping.
 		var grow:=smoothstep(0.,.05,f)*smoothstep(1.,.95,f)
-		tr[0].visible=grow>.01
-		var pos:Vector3=tr[1].lerp(tr[2],f)
-		tr[0].global_transform=Transform3D(Basis.looking_at((tr[2]-tr[1]).normalized()).scaled(Vector3(1.4,1.4,1.4*grow)),pos+Vector3(0,.4,0))
+		train[0].visible=grow>.01
+		var pos:Vector3=train[1].lerp(train[2],f)
+		train[0].global_transform=Transform3D(Basis.looking_at((train[2]-train[1]).normalized()).scaled(Vector3(1.4,1.4,1.4*grow)),pos+Vector3(0,.4,0))
 	var sky:ShaderMaterial=game.env.sky.sky_material
 	sky.set_shader_parameter("port3d",true)
 	var e:Vector3=_far[0][1].origin-eye
@@ -1862,6 +1880,33 @@ func mist(t,size,density):
 	fog.shape=RenderingServer.FOG_VOLUME_SHAPE_ELLIPSOID
 	add_child(fog)
 
+# Cache only the standard course. Seeded events never grow the cache or
+# reuse another layout. Bump the version when changing terrain generation.
+const TERRAIN_CACHE := "user://preserve-grid-v1.bin"
+
+func _terrain_key() -> int:
+	return hash([Engine.get_version_info().hex,track.course_seed,_chunks,_rules,_spots,_radius,_height,HERO_BAND])
+
+func _restore_terrain(key:int) -> bool:
+	if not FileAccess.file_exists(TERRAIN_CACHE): return false
+	var file:=FileAccess.open(TERRAIN_CACHE,FileAccess.READ)
+	if not file or file.get_length()<12 or file.get_64()!=key: return false
+	if file.get_32()!=file.get_length()-12: return false
+	var cached=file.get_var(false)
+	if not cached is Array or cached.size()!=_chunks.size(): return false
+	_results=cached
+	return true
+
+func _save_terrain(key:int):
+	var file:=FileAccess.open(TERRAIN_CACHE,FileAccess.WRITE)
+	if not file: return
+	file.store_64(key)
+	file.store_32(0)
+	file.store_var(_results,false)
+	var length:=file.get_position()-12
+	file.seek(8)
+	file.store_32(length)
+
 func build(route_node):
 	track=route_node
 	set_process(false)
@@ -1896,9 +1941,17 @@ func build(route_node):
 	_plan_herds()
 	_plan_chunks()
 	var started=Time.get_ticks_msec()
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_chunk,_chunks.size()))
+	var cacheable:bool=track.course_seed==2062 and not OS.has_feature("web")
+	var key:=_terrain_key()
+	var cached:=cacheable and _restore_terrain(key)
+	var terrain_job:=-1
+	if not cached: terrain_job=WorkerThreadPool.add_group_task(_chunk,_chunks.size())
 	road()
 	tunnel()
+	if not cached:
+		WorkerThreadPool.wait_for_group_task_completion(terrain_job)
+		if cacheable: _save_terrain(key)
+	elif "--profile-load" in OS.get_cmdline_user_args(): print("Preserve terrain cache hit")
 	structures()
 	_assemble()
 	river()
@@ -1971,6 +2024,7 @@ func atmosphere(game,s:float):
 	_animate_tech(game)
 	if mats.has("terrain"): mats.terrain.set_shader_parameter("sun_dir",-game.sun.global_basis.z)
 	# Copilot callout when the dominant biome changes (alpine has no line).
+	if game.race and game.race.countdown>0.: _vo_biome=-2
 	if game.race and game.race.countdown<=0. and game.race.get("sound"):
 		var dom=-1
 		var best=.6
@@ -1987,14 +2041,8 @@ func atmosphere(game,s:float):
 		# Landmark callouts a few seconds before the eco-bridge and the seed-vault portal.
 		if _vo_spots.is_empty(): _vo_spots=[[ECO-260.,"vo_pr_overpass","WILDLIFE OVERPASS AHEAD"],[TUNNEL[0]-260.,"vo_pr_seed_vault","SEED VAULT PORTAL"],[7470.,"vo_pr_falls_drop","WATERFALL DROP AHEAD  //  HOLD IT STRAIGHT"],[10200.,"vo_pr_headwall","HEADWALL MAG-RAIL  //  ADHESION ENGAGED"]]
 		for v in _vo_spots:
-			if v[0]>-1e8 and s>=v[0] and s<v[0]+200.:
-				var snd=game.race.sound
-				if snd.voice_clips.has(v[1]): snd.speak(v[1],v[2],1,30.)
-				elif not game.race._demo:
-					# Not recorded yet: subtitle only, never a placeholder voice.
-					snd.copilot_line=v[2]
-					snd.copilot_timer=3.
-				v[0]=-1e9
+			if s>=v[0] and s<v[0]+200.:
+				game.race.sound.speak(v[1],v[2],2,120.)
 	# Mean fps per biome for --verify runs.
 	if game.verify and game.race and game.race.countdown<=0. and _fps[0]<6:
 		var here=_fps[0]
@@ -2040,7 +2088,7 @@ func _process(_dt):
 	_look_wait+=1
 	if _look_wait==50:
 		var v:PackedFloat64Array=_look.pop_front()
-		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],v[2] if v.size()>2 else 3]])
+		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],int(v[2]) if v.size()>2 else 3]])
 		_look_wait=0
 
 # Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck.

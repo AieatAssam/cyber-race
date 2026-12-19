@@ -58,6 +58,14 @@ hekla_shots = {
     "magma-tube": 8700, "launch-rail": 9950, "vent-climb": 10300, "eruption-leap": 10800, "caldera-rim": 12000,
 }
 
+orbit_shots = {
+    "launch-site": 300, "docking": 1160, "accelerator": 2220, "release": 3260,
+    "clouds": 2700, "horizon": 3740,
+    "earthrise": 4300, "relay": 4440, "sputnik": 4950, "booster": 5650,
+    "sail": 6880, "night": 10410,
+    "hubble": 7370, "station": 8900, "aurora": 11350, "terminal": 12840,
+}
+
 root = Path(__file__).resolve().parents[1]
 folder = root / "captures"
 
@@ -80,6 +88,7 @@ def check_gallery(since=0):
     screens.update("preserve-" + key for key in preserve_shots)
     screens.update("moon-" + key for key in moon_shots)
     screens.update("ocean-" + key for key in ocean_shots)
+    screens.update("orbit-" + key for key in orbit_shots)
     screens.update("hekla-" + key for key in hekla_shots)
     files = set(folder.glob("*.png")) | {folder / f"{name}.png" for name in screens.union(shots)}
     seen = {}
@@ -152,8 +161,14 @@ if __name__ == "__main__":
     parser.add_argument("--ocean", metavar="DIR", help="Collect ocean frames from a --shots directory")
     parser.add_argument("--hekla", metavar="DIR", help="Collect hekla frames from a --shots directory")
     parser.add_argument("--moon", metavar="DIR", help="Collect moon frames from a --shots directory")
+    parser.add_argument("--orbit", metavar="DIR", help="Collect orbital frames from a --shots directory")
     args = parser.parse_args()
-    if args.ocean:
+    if args.orbit:
+        for name, metres in orbit_shots.items():
+            source = Path(args.orbit) / f"s{metres}.png"
+            check_png(source, args.since)
+            copyfile(source, folder / f"orbit-{name}.png")
+    elif args.ocean:
         collect_ocean(args.ocean, args.since)
     elif args.hekla:
         collect_hekla(args.hekla, args.since)

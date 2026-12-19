@@ -22,6 +22,15 @@ var toast := 0.0
 var assist_toast := 0.0
 var daily := false
 
+const SECTOR_NAMES = {
+	"city":["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"],
+	"moon":["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"],
+	"ocean":["01   /   STORM WALL","02   /   THE DEEP","03   /   ABYSS + ASCENT"],
+	"hekla":["01   /   AURORA + ICE","02   /   THE FOUNDRY","03   /   VENT + SUMMIT"],
+	"preserve":["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"],
+	"orbit":["01   /   SKYHOOK","02   /   RELIC BELT","03   /   HIGH ORBIT"]
+}
+
 func _ready():
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -81,6 +90,13 @@ func _draw():
 		if race.bonnet: windscreen(k)
 		elif not race.controls.touch: radar()
 		if not race.bonnet: power()
+		if race.wreck_timer > 0.:
+			var cx := width*.5
+			var cy := height*.245
+			draw_rect(Rect2(cx-213,cy-27,426,54),Color("031124ea"))
+			label("REBUILDING    /    TURBO LOCKED    %.1f s" % race.wreck_timer,cx,cy+3,19,ICE,CENTER,true)
+			slash(cx-192,cy+14,384,5,LINE)
+			if race.repair_progress>0.: slash(cx-192,cy+14,384*race.repair_progress,5,ICE)
 		if not race.controls.touch:
 			draw_keycap_pill(self, Vector2(48, height - 214), "V / C", "COCKPIT" if not race.bonnet else "CHASE")
 		if race.sound != null and race.sound.copilot_timer > 0.0:
@@ -136,8 +152,19 @@ func telemetry():
 		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],48,245,18,RED)
 	var x := width-48
 	var tier := 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
-	label((["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"] if race.track.stage == "city" else (["01   /   TRANQUILITY","02   /   DUNE SEA","03   /   HIGHLANDS"] if race.track.stage == "moon" else (["01   /   STORM WALL","02   /   THE DEEP","03   /   ABYSS + ASCENT"] if race.track.stage == "ocean" else (["01   /   AURORA + ICE","02   /   THE FOUNDRY","03   /   VENT + SUMMIT"] if race.track.stage == "hekla" else ["01   /   OLD GROWTH","02   /   REWILD","03   /   ALPINE"]))))[tier],x,57,20,VOLT,RIGHT,true)
-	label("%.2f KM   /   %04d M ALT" % [(race.track.length_m-race.distance)/1000.,race.player.global_position.y],x,85,16,WHITE,RIGHT)
+	label(SECTOR_NAMES[race.track.stage][tier],x,57,20,VOLT,RIGHT,true)
+	if race.track.stage == "orbit":
+		var altitude := 100.*smoothstep(1820.,3650.,race.distance)+310.*smoothstep(3650.,4520.,race.distance)
+		if race.distance>=3200.:
+			var hint := "RELAY LINKS   %d / %d" % [race.relay_hits,race.track.RELAYS.size()]
+			if race.distance<4470.:
+				var key := "HOP" if race.controls.touch else ("X" if Input.get_connected_joypads().size() else OS.get_keycode_string(race.controls.keys.Hop))
+				hint = "HOLD %s TO CLIMB   /   RELEASE TO DIVE" % key
+			label(hint,width*.5,120,17,VOLT,CENTER,true)
+		label("%.2f KM   /   %03d KM ALT" % [(race.track.length_m-race.distance)/1000.,altitude],x,85,16,WHITE,RIGHT)
+		label(race.get_parent().get_node("City").zone(race.distance),x,108,16,ICE,RIGHT,true)
+	else:
+		label("%.2f KM   /   %04d M ALT" % [(race.track.length_m-race.distance)/1000.,race.player.global_position.y],x,85,16,WHITE,RIGHT)
 	if race.track.stage == "moon":
 		var city = race.get_parent().get_node_or_null("City")
 		var zone: String = city.zone(race.distance) if city and city.has_method("zone") else ""
@@ -185,7 +212,7 @@ func progress():
 		var tint := (MINT if race.split<=0 else RED) if race.pb > 0 else WHITE
 		label("CP %02d    /    %s" % [race.checkpoint,delta_text],cx,99,26,tint,CENTER,true)
 	elif race.countdown>0:
-		label(("DAILY" if daily else "SPRINT")+"    /    "+race.objective.to_upper(),cx,88,17,WHITE,CENTER)
+		label(("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY" if daily else "SPRINT")+"    /    "+race.objective.to_upper(),cx,88,17,WHITE,CENTER)
 
 # Plot actual route samples in the driver's heading frame. Fit on tight bends.
 func radar():
@@ -241,7 +268,9 @@ func power():
 	if race.boost_just_ready > 0.0 and not race.boosting:
 		var flash_a := clampf(race.boost_just_ready, 0.0, 1.0) * 0.32
 		slash(x-242, y-94, 242, 26, Color(ICE, flash_a))
-	if race.boosting:
+	if race.wreck_timer>0.:
+		label("TURBO OFFLINE",x-237,y-74,15,ICE)
+	elif race.boosting:
 		label("OVERBOOST  //  4.5 MW", x-237, y-74, 15, ICE, HORIZONTAL_ALIGNMENT_LEFT, true)
 	elif race.boost_ready:
 		var b_lbl: String = ("FULL BOOST  [%s]" if race.boost >= 0.99 else "BOOST READY  [%s]") % boost_key
@@ -274,6 +303,7 @@ func power():
 
 	var hull_col: Color = MINT if race.health >= 0.70 else (Color("ffa143") if race.health >= 0.35 else (RED if sin(race.elapsed * 18.0) > 0.0 else Color(RED, 0.45)))
 	if race.damage_flash > 0.0: hull_col = RED
+	if race.wreck_timer > 0.: hull_col = ICE
 	label("HULL  %03d%%" % roundi(race.health * 100.0), x-237, y+8, 13, hull_col)
 	for i in 5:
 		var sx := x - 130.0 + i * 26.0
@@ -281,8 +311,6 @@ func power():
 		var seg_h := clampf(race.health * 5.0 - float(i), 0.0, 1.0)
 		if seg_h > 0.0: slash(sx, y, 22.0 * seg_h, 6.0, hull_col)
 
-	if race.damage_hint != "":
-		label(race.damage_hint, width * 0.5, height * 0.24, 24, RED, CENTER, true)
 
 	if race.track.airborne(race.distance):
 		label("AIR   /   %.2f S" % race.airtime,width*.5,y-22,22,ICE,CENTER,true)
@@ -301,7 +329,7 @@ func power():
 		var up_n := Vector2(-sin(roll_ang), cos(roll_ang))
 		draw_line(gc, gc - up_n * 11.0, Color(VOLT, 0.8), 2.0, true)
 		draw_polyline(PackedVector2Array([gc + Vector2(-13, 0), gc + Vector2(-5, 0), gc + Vector2(0, 4), gc + Vector2(5, 0), gc + Vector2(13, 0)]), WHITE, 2.0, true)
-		label("ELECTRO-ADHESION  //  %02d° WALL  //  MAG-CLAMP LOCK" % roundi(race.wall_angle_deg), width * 0.5, y - 16, 17, ICE, CENTER, true)
+		label(("MASS DRIVER  //  %02d° ASCENT  //  MAG-CLAMP LOCK" if race.track.stage=="orbit" else "ELECTRO-ADHESION  //  %02d° WALL  //  MAG-CLAMP LOCK") % roundi(race.wall_angle_deg), width * 0.5, y - 16, 17, ICE, CENTER, true)
 	elif race.drift_charge>0:
 		var c:Color = TURBO[race.drift_tier]
 		label("DRIFT   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
@@ -411,8 +439,19 @@ func grid():
 	var cx := width*.5
 	var y := height*.33
 	var go:bool = race.countdown <= 0
-	label("GO" if go else str(ceili(race.countdown)),cx,y,94,VOLT,CENTER,true)
+	if race.countdown>3.:
+		label(race.get_parent().LOCATIONS[race.track.stage],cx,y,41,WHITE,CENTER,true)
+	else:
+		label("GO" if go else str(ceili(race.countdown)),cx,y,94,VOLT,CENTER,true)
 	if not go:
+		var game=race.get_parent()
+		if race.sound and not race.sound.intro_line.is_empty():
+			var caption:String=race.sound.intro_line
+			var extent:=body.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
+			draw_rect(Rect2(cx-extent*.5-20,y+60,extent+40,48),Color("031124df"))
+			label(caption,cx,y+92,22,WHITE,CENTER)
+		if game.tour_index>=0:
+			label("CAMPAIGN   /   %02d OF %02d" % [game.tour_index+1,game.TOUR.size()],cx,y-95,19,ICE,CENTER,true)
 		label("THROTTLE AT GO",cx,y+36,16,WHITE,CENTER)
 		if race.controls.touch: return
 		draw_controls_strip(self, cx, height - 48.0)
@@ -424,6 +463,15 @@ func results():
 	race.get_parent().console.card(self,Rect2(x-40,y-44,1080,747),Color(BLACK,.86),34)
 	logo(x,y)
 	var course := "DAILY" if daily else "SPRINT"
+	var game=race.get_parent()
+	if game.tour_index>=0:
+		var last:bool=game.tour_index==game.TOUR.size()-1
+		course="CAMPAIGN COMPLETE" if last else "CAMPAIGN   %02d / %02d"%[game.tour_index+1,game.TOUR.size()]
+		var summary: String="%s    /    %d PTS"%[clock(game.tour_time+race.elapsed),game.tour_points+race.score]
+		if not last:
+			summary+="      NEXT   /   "+game.LOCATIONS[game.TOUR[game.tour_index+1]]
+			if game.console.advance_in>0.: summary+="   %ds"%ceili(game.console.advance_in)
+		label(summary,width*.5,y-68,21,ICE,CENTER,true)
 	label("%s    /    %d      ·      RIVALS   %02d" % [course,race.track.course_seed,race.level],x+1000,y,18,SOFT,RIGHT)
 	draw_line(Vector2(x,y+26),Vector2(x+1000,y+26),LINE,2)
 	label("P%02d    /    FINISH" % race.place,x,y+84,24,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)

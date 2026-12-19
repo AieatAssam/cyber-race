@@ -109,12 +109,17 @@ func _run_key() -> String:
 	return _stage_key("trial" if trial else "13km") % track.course_seed
 
 # City keys stay as they were. Other stages get their own namespace.
-func _stage_key(kind: String) -> String:
-	if track.stage == "city": return kind + "/%s"
-	return track.stage + ("-trial" if kind == "trial" else "") + "/%s"
+func _stage_key(kind: String, location: String = "") -> String:
+	if location.is_empty(): location = track.stage
+	if location == "city": return kind + "/%s"
+	return location + ("-trial" if kind == "trial" else "") + "/%s"
 
 func _reset_recording():
 	old_run = profile.runs.get(_run_key(),{})
+	# Ghosts store world coordinates. Keep earned stars, but start a new
+	# time and ghost on courses whose centreline changed.
+	if track.stage != "city" and old_run.get("layout", 1) < 2:
+		old_run = {"stars":old_run.get("stars", 0)}
 	pb = old_run.get("time",0.0)
 	samples = []
 	splits = []
@@ -127,7 +132,7 @@ func _reset_recording():
 	earned = 0
 
 func _record(t: float, car: Transform3D):
-	if samples.size() <= roundi(t*60.) / 6:
+	if samples.size() <= int(roundi(t*60.) / 6.):
 		var q = car.basis.get_rotation_quaternion()
 		samples.append([car.origin.x,car.origin.y,car.origin.z,q.x,q.y,q.z,q.w])
 	var pose: Transform3D
@@ -161,7 +166,7 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	stars = maxi(0,4-rank) + int(clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.)
 	new_pb = pb == 0. or time < pb
 	if new_pb:
-		profile.runs[_run_key()] = {"time":time,"ghost":samples,"splits":splits,"medal":medal}
+		profile.runs[_run_key()] = {"layout":2,"time":time,"ghost":samples,"splits":splits,"medal":medal}
 		profile.runs[_run_key()].stars = maxi(stars,old_run.get("stars",0))
 	else:
 		old_run.stars = maxi(stars,old_run.stars)

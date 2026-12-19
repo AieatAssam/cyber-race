@@ -18,7 +18,7 @@ The city files (`pad/pulse/lead/dawn`, engine loops, and the 10 Ava `vo_*` lines
 | **Ambience** (new) | stage beds (`sfx_pr_*` loops, `sfx_mn_tunnel_hum`, `sfx_mn_regolith`) | muted |
 | Music | stage stems | `pad/pulse/lead` fade out; `moon_dawn` plays alone |
 
-`voice_player` currently uses the `SFX` bus. It has to move to `Voice`, or muting SFX in vacuum will also silence the copilot.
+`voice_player` uses the `Voice` bus so the radio remains audible when vacuum mutes exterior effects.
 
 **Music routing:** `audio.gd:92` sends only `["pad","pulse","lead","dawn"]` to the Music bus. Load the stage set instead, so `<stage>_pad` and the others go to Music. Otherwise they land on the Engine bus.
 
@@ -49,9 +49,15 @@ If stem separation fails, the full mix goes in pad and pulse/lead are silent.
 
 **City:** its score is procedural (`tools/audio.py`, no downloaded assets), so replacing it is allowed. I propose an ElevenLabs "Afterimage" render through the same path, compared against the current score by ear before adopting it. It is not in the catalogue yet; add a `music_city` entry when wanted.
 
+## Grid announcer
+
+Daniel (ElevenLabs v3) introduces each course. Only the active course’s `intro_<stage>.wav` is loaded. Its duration sets the grid timer, with 450 ms of clearance before GO. These recordings use the Voice bus and a clean mono mix at approximately −16 LUFS. Ava’s radio effect is reserved for the copilot. The course histories are fictional. Keep the caption strings in `audio.gd` aligned with `tools/audio_catalogue.json`.
+
 ## Copilot voice
 
-Every line uses the same voice (ElevenLabs "Ava"; its id is pinned into the catalogue on the first keyed run) and the same `copilot_voice.sci_fi_polish` chime and shimmer. The shared lines `vo_turn_left/right`, `vo_boost_pad`, `vo_boost_ready`, `vo_hull_warn` and `vo_final_km` are stage-neutral and serve all stages. Call `speak(id, subtitle, priority, cooldown)` with the arguments below. `speak()` currently drops `vo_wall_*` and remaps `vo_jump` off the city. Replace that with a per-stage id table.
+Every line uses the same voice (ElevenLabs "Ava"; its id is pinned into the catalogue on the first keyed run) and the same `copilot_voice.sci_fi_polish` chime and shimmer. The shared lines `vo_turn_left/right`, `vo_boost_pad`, `vo_boost_ready`, `vo_hull_warn` and `vo_final_km` are stage-neutral and serve all stages. Call `speak(id, subtitle, priority, cooldown)` with the arguments below. `speak()` selects stage recordings for introductions and jumps. City wall calls are city-only. Orbital Relay uses the shared introduction, the recorded mass driver call and a subtitle for the relay gap.
+
+Run `godot --headless -s tools/copilot_check.gd -- --demo --stage=orbit` to check the Voice bus, queued playback, expired directions, pause, restart and mute. Substitute another stage name to test its introduction. The test disables driving and enables radio calls after loading the demo profile. Use real time because WAV playback follows the audio clock.
 
 | Stage | id | Trigger (distance s in m, or event) | pri | cooldown |
 |---|---|---|---|---|

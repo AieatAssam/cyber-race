@@ -5,6 +5,9 @@ uniform float damage;
 uniform float impact_flash = 0.0;
 uniform vec4 zone_damage = vec4(0.0); // x=left, y=right, z=front, w=rear
 uniform float hull_damage = 0.0;
+instance uniform vec3 panel_origin = vec3(0.);
+uniform float rebuild = -1.;
+uniform bool quiet_fx = false;
 varying vec3 local;
 varying float local_scar;
 
@@ -19,17 +22,21 @@ float zone_weight(vec3 p){
  float right_w=smoothstep(.40,1.05,-p.x)*zone_damage.y;
  float front_w=smoothstep(1.00,2.30,p.z)*zone_damage.z;
  float rear_w=smoothstep(1.10,2.35,-p.z)*zone_damage.w;
- float shield=(1.-smoothstep(.26,.44,p.y))*smoothstep(-.54,-.36,p.y);
+ float shield=1.-smoothstep(1.,1.32,p.y);
  return clamp(max(max(left_w,right_w),max(front_w,rear_w)),0.,1.)*shield;
 }
 void vertex(){
- local=VERTEX;
- float zw=zone_weight(VERTEX);
+ local=VERTEX+panel_origin;
+ float zw=zone_weight(local);
+ if(rebuild>=0.){
+  float scan=local.z+mix(-3.,3.,rebuild);
+  zw*=1.-.55*smoothstep(-.24,.24,scan);
+ }
  local_scar=zw;
  if(zw>.005){
   float crease=abs(sin(VERTEX.z*9.5+VERTEX.x*7.2)*cos(VERTEX.y*12.0));
-  float dent=(.028+.052*crease)*zw;
-  vec3 inward=normalize(vec3(-VERTEX.x*.85,-.22,-VERTEX.z*.35));
+  float dent=(.046+.105*crease)*zw;
+  vec3 inward=normalize(vec3(-local.x*.85,-.22,-local.z*.35));
   VERTEX+=inward*dent;
   NORMAL=normalize(NORMAL+vec3(sin(VERTEX.z*19.)*zw*.32,cos(VERTEX.x*17.)*zw*.22,0.));
  }
@@ -47,19 +54,48 @@ void fragment(){
  }
  float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
  float streak=sin(local.z*26.+local.y*19.)*cos(local.x*11.+local.z*7.);
+ float wear=clamp(local_scar*1.4+hull_damage*.48,0.,1.);
+ float grooves=sin(local.z*9.+local.y*85.+abs(local.x)*29.+streak*1.7);
  float scrape=smoothstep(.42,.82,streak*.5+.5+local_scar*.62)*smoothstep(.08,.45,local_scar+hull_damage*.28);
+ scrape=max(scrape,smoothstep(.28,.81,grooves)*smoothstep(.07,.52,wear));
  float chip=smoothstep(.58,.88,hash13(floor(local*24.)))*smoothstep(.15,.65,local_scar);
- float scorch=smoothstep(.18,.88,local_scar)*(.55+.45*sin(local.z*14.));
+ float scorch=smoothstep(.12,.84,wear)*(.75+.25*sin(local.z*14.));
  vec3 base_col=mix(tint.rgb,vec3(.09,.42,1.),rim*.65)*(1.-.12*flake);
  vec3 bare_metal=mix(vec3(.07,.08,.10),vec3(.44,.48,.52),chip);
  base_col=mix(base_col,bare_metal,clamp(scrape*.78+chip*.55,0.,1.));
- base_col*=1.-.38*scorch;
- ALBEDO=base_col;
+ base_col*=1.-.84*scorch;
+ // A pair of fine coachlines follows the shell, worn through by scrapes.
+ float rail=abs(local.x);
+ float aa=max(fwidth(local.x),.0005);
+ float line=min(abs(rail-.36)-.018,abs(rail-.406)-.005);
+ float stripe=(1.-smoothstep(-aa,aa,line))*(1.-smoothstep(.024,.085,aa));
+ stripe*=smoothstep(.0,.15,local.y)*(1.-scrape);
+ ALBEDO=mix(base_col,vec3(.48,.59,.68),stripe*.74);
  CLEARCOAT=clamp(1.-scrape*1.2-chip,0.,1.);
  CLEARCOAT_ROUGHNESS=.022+scrape*.24;
  METALLIC=mix(.8,.45,scrape);
  ROUGHNESS=clamp(.115+flake*.056+scrape*.48+scorch*.20,0.08,0.88);
  float flash=max(damage,impact_flash)*(0.45+0.95*local_scar);
  vec3 scar_ember=vec3(1.15,.18,.02)*flash+vec3(.75,.14,.02)*impact_flash*scorch;
- EMISSION=vec3(.36,.02,.88)*rim*velocity*.16*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape);
+ if(quiet_fx) scar_ember*=.22;
+ vec3 repair_light=vec3(0.);
+ if(rebuild>=0.){
+  float scan=local.z+mix(-3.,3.,rebuild);
+  vec2 tile=vec2(local.x+local.y*.5,local.z)*6.;
+  tile.x+=floor(tile.y)*.5;
+  vec2 seam=abs(fract(tile)-.5);
+  float lattice=smoothstep(.40,.48,max(seam.x,seam.y));
+  float envelope=smoothstep(0.,.09,rebuild)*(1.-smoothstep(.89,1.,rebuild));
+  repair_light=vec3(.04,1.8,3.7)*envelope*(exp(-abs(scan)*9.)*2.+lattice*(.16+.9*exp(-abs(scan)*1.6)));
+  if(quiet_fx) repair_light*=.32;
+ }
+ // Short, broken discharge paths follow the distressed panels.
+ if(!quiet_fx && (wear>.32 || rebuild>=0.)){
+  float tick=floor(TIME*14.);
+  float path=local.x+.45*local.y+.038*sin(local.z*44.+tick)+.073*sin(local.z*17.-tick);
+  float arc=abs(fract(path*1.8+hash13(vec3(tick)))-.5);
+  float gate=step(.68,hash13(vec3(floor(path*1.8+hash13(vec3(tick))),floor(local.z*1.25),tick)));
+  repair_light+=vec3(.32,2.3,5.)*(1.-smoothstep(.005,.065,arc))*gate*smoothstep(.32,.68,wear);
+ }
+ EMISSION=repair_light+vec3(.14,.39,.66)*rim*(.17+.16*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape);
 }

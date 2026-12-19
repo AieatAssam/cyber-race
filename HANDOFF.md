@@ -3,9 +3,38 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
-## Resume here (state at 16 Dec 2026)
+## Resume here · 18 Dec 2026 · Claude or Antigravity
 
-Written for whichever agent picks this up next (Gemini, Codex or other). Read this section first; later sections are the history of each pass, newest last.
+Work is in the **uncommitted working tree on main**, including new files. Use this same checkout. Check `git status --short` before editing. Preserve existing work and untracked assets. Older notes below are historical wherever they conflict with this section.
+
+### First task · finish verifying ElevenLabs playback
+
+The user connected ElevenLabs and wants realistic course introductions in a voice distinct from the copilot. **All six takes already exist. Do not regenerate or spend credits for testing.** Daniel (eleven_v3) announces each course. Ava remains the copilot. The scripts use fictional history to avoid incorrect claims about real sites. See `tools/audio_catalogue.json`, `tools/elevenlabs.py`, `tools/audio_assets/manifest.json` and `tools/audio_assets/intro_*.wav` with their Godot import sidecars. Keep credentials outside the repo.
+
+- Listened to the six raw takes (5.25–7.17 seconds). Godot headless import completed without errors or warnings and `git diff --check` passed. **In-game playback of the final WAV implementation is still unverified.** Previous native tests used an earlier speech implementation.
+- Read `audio.gd` prepare_intro/update_intro/pause_intro/end_intro, `race.gd` begin_countdown and the HUD subtitle logic. The Voice bus should start Daniel once on the grid, allow 0.45 s of headroom, show the last three beats, and clear speech and captions by GO. Check Settings → Audio → Race announcer, pause/resume, Retry, return to title and the next campaign leg. Demo and short retries intentionally skip introductions. City landmarks is a separate optional setting.
+- Run `godot --path .` and start Campaign from the menu with the window focused. Focus loss can pause the game. Check the longest take on Orbit too. Listen for Ava after launch and verify music/engine levels recover. Inspect logs for script warnings, import errors or missing audio. Check disabled intros still get a normal three-second start.
+- Extend `tools/copilot_check.gd` to exercise introductions before the existing Ava queue, mute and restart tests. Once the mixer is ready, call race.begin_countdown(), check duration against the stream, call sound.update_intro() if physics is disabled, sample Voice bus peaks over several frames, check stream_paused on pause/resume and step physics across GO. Verify the player stops and intro_line clears. The existing copilot tests passed before the final audio change. Rerun Godot editor diagnostics after edits.
+
+```sh
+godot --headless --import --log-file /tmp/strata-import.log
+for stage in city preserve ocean hekla moon orbit; do
+  godot --headless --log-file "/tmp/strata-$stage.log" -s tools/copilot_check.gd -- --demo --stage="$stage" || break
+done
+godot --resolution 960x540 --log-file /tmp/strata-tour.log -s tools/campaign_check.gd -- --stage=city --demo --balanced
+python3 tools/captures.py --check
+git diff --check
+```
+
+### Implemented and tested before the final voice change
+
+- Campaign in `main.gd` and `console.gd` runs City → Preserve → Ocean → Hekla → Moon → Orbit at seed 2062. Results advance after 10 seconds or manually. Retry replaces the leg result. Returning to title ends the session. No persistent campaign save. Native campaign test passed all six scene reloads with synthetic finishes, including manual and timed advance. A full human playthrough remains useful.
+- Damage accumulates by panel. At zero hull a 2.4 s reconstruction scan restores 55% hull and blocks turbo and slingshot. Dents, exposed metal, electric arcs and sparks remain tied to damage. See `race.gd`, `car.gd`, `paint.gdshader`, HUD and cockpit. Forced damage and boost tests passed and native screenshots were inspected.
+- Preserve caches standard-seed terrain in user://preserve-grid-v1.bin. Measured terrain build dropped from about 4.3 s to 0.6 s on a cache hit. Cold Metal startup can still be slow. Use --profile-load to measure. Threaded resource prefetch caused intermittent Invalid Task ID errors and was removed. Keep testing cold starts and stage switching. Tree LOD now blends per instance over 84 m through `tree_lod.gdshaderinc`, flora and rock shaders. Forest frames inspected.
+- Orbital Relay is the sixth stage. The longer ascent spans 1830–4480 m with cloud decks, a camera pullback, wing deployment and changing wind. See `orbit.gd`, orbit sky/cloud shaders and race camera. README and captures include the new title, orbit-clouds and orbit-horizon. Capture validation previously passed 173 images.
+- Earlier root menu, Quit, stage selection, orbital models and Earth work are already in this checkout. Review current files before applying older advice. Temporary test scripts and logs under /tmp may be absent on another machine.
+
+## Earlier workflow and project history · 16 Dec onward
 
 **Workflow**
 - BRIEF10.md is complete. Earlier BRIEF*.md files are kept for context only.

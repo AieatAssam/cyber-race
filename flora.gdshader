@@ -11,7 +11,9 @@ uniform float cut=.42;
 uniform bool card=false; // tree impostor: trunk baked in, UV.y runs root to tip
 uniform float ground_fade=0.; // meadow patches: blend to the terrain's lawn colour with distance
 uniform vec3 ground:source_color=vec3(.24,.33,.12);
+#include "res://tree_lod.gdshaderinc"
 void vertex(){
+ tree_coverage=tree_band(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
  vec3 root=MODEL_MATRIX[3].xyz;
  float h=clamp(VERTEX.y/tall,0.,1.);
  float gust=sin(TIME*1.3+root.x*.11+root.z*.07)+.5*sin(TIME*2.9+root.x*.31+VERTEX.y*.4);
@@ -24,6 +26,7 @@ void vertex(){
  VERTEX.xz+=((vec3(push.x,0.,push.y)*m)/dot(m[0],m[0])).xz;
 }
 void fragment(){
+ if(tree_ranges.w>0. && hidden_tree_pixel(FRAGCOORD.xy)) discard;
  vec4 c=texture(albedo_tex,UV)*tint;
  c.rgb*=COLOR.rgb;
  c.rgb=mix(c.rgb,ground,ground_fade*smoothstep(25.,75.,length(VERTEX)));

@@ -4,9 +4,12 @@ uniform vec4 tint:source_color;
 uniform float power;
 void fragment(){
  float v=UV.y;
- float width=abs(UV.x-.5)*2.;
- float turbo=.78+.22*sin(TIME*57.+v*22.);
- float plume=(1.-smoothstep(.0,.8,width))*pow(1.-v,2.);
- ALBEDO=tint.rgb*3.+vec3(.32,.13,.44);
- ALPHA=plume*power*turbo;
+ float width=1.-abs(dot(NORMAL,VIEW));
+ float wave=sin(v*31.-TIME*43.);
+ float radius=.95+.09*wave;
+ float core=1.-smoothstep(.0,radius*.55,width);
+ float sheath=1.-smoothstep(.0,radius+.22,width);
+ float fade=(1.-v)*(1.-v);
+ ALBEDO=tint.rgb*(2.6+.4*wave)+vec3(.70,.88,1.)*core*fade*2.;
+ ALPHA=sheath*fade*power*(.64+.09*sin(TIME*47.+v*15.));
 }

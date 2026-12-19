@@ -204,7 +204,8 @@ class HoloCanvas extends Control:
 		var b_ratio := clampf(race.boost / maxf(1.0, float(race.segments)), 0.0, 1.0)
 		var b_col := ICE if race.boosting else (VOLT if race.boost_ready else SOFT)
 		var b_mode := "OVERBOOST" if race.boosting else ("SLINGSHOT" if race.sling > 0.0 else ("BOOST READY" if race.boost_ready else "CHARGING"))
-		if race.boost_chain > 1:
+		if race.wreck_timer > 0.: b_mode = "TURBO LOCKED"
+		elif race.boost_chain > 1:
 			b_mode += "  ×%d" % race.boost_chain
 		_txt(b_mode, Vector2(r.position.x + 32, 236), 15, b_col, HORIZONTAL_ALIGNMENT_LEFT, true)
 		_txt("%03d%%" % roundi(b_ratio * 100.0), Vector2(r.end.x - 32, 236), 15, WHITE, HORIZONTAL_ALIGNMENT_RIGHT, true)

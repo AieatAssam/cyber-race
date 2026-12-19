@@ -1,4 +1,70 @@
 {
+ "intro_city": {
+  "channels": 1,
+  "hash": "55ce86bbc6e8",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.1,
+  "seconds": 5.249,
+  "source": "elevenlabs",
+  "stage": "city",
+  "true_peak_db": -2.0
+ },
+ "intro_hekla": {
+  "channels": 1,
+  "hash": "b15b7d5b5068",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.2,
+  "seconds": 6.476,
+  "source": "elevenlabs",
+  "stage": "hekla",
+  "true_peak_db": -1.9
+ },
+ "intro_moon": {
+  "channels": 1,
+  "hash": "dcc09acccd44",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.1,
+  "seconds": 6.166,
+  "source": "elevenlabs",
+  "stage": "moon",
+  "true_peak_db": -2.0
+ },
+ "intro_ocean": {
+  "channels": 1,
+  "hash": "8f305adc19fa",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.1,
+  "seconds": 6.294,
+  "source": "elevenlabs",
+  "stage": "ocean",
+  "true_peak_db": -2.0
+ },
+ "intro_orbit": {
+  "channels": 1,
+  "hash": "26dc275ba790",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.0,
+  "seconds": 7.174,
+  "source": "elevenlabs",
+  "stage": "orbit",
+  "true_peak_db": -2.0
+ },
+ "intro_preserve": {
+  "channels": 1,
+  "hash": "4935fa1c1589",
+  "kind": "voice",
+  "loop": false,
+  "lufs": -16.1,
+  "seconds": 5.399,
+  "source": "elevenlabs",
+  "stage": "preserve",
+  "true_peak_db": -2.0
+ },
  "moon_dawn": {
   "channels": 2,
   "hash": "2437bf358802",

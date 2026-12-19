@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2D grain : repeat_enable,filter_linear_mipmap_anisotropic;
 
+uniform vec3 guide_light = vec3(.06,.48,.78);
 uniform float line_hint;
 uniform float weather;
 uniform float detail=1.;
@@ -40,7 +41,7 @@ float puddle_fbm(vec2 p){
  v+=.16*perlin(p);
  return v;
 }
-vec3 rain_ring(vec2 p,float t){
+vec3 rain_ring(vec2 p,float t,float footprint){
  vec2 cid=floor(p),cuv=fract(p);
  vec3 h=hash3(cid);
  float phase=t+h.z*7.13;
@@ -52,7 +53,7 @@ vec3 rain_ring(vec2 p,float t){
  vec2 dir=center/max(radius,.001);
  float wave=radius-.175*age;
  float env=age*(1.-age)*(1.-smoothstep(.14,.18,radius));
- float aa=1.-smoothstep(.03,.16,length(fwidth(p)));
+ float aa=1.-smoothstep(.03,.16,footprint);
  float amp=sin(wave*135.)*exp(-abs(wave)*42.)*env*aa;
  return vec3(dir,amp);
 }
@@ -66,7 +67,8 @@ void fragment(){
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
  vec2 ground=UV*vec2(.46,.34);
  float wetness=(weather>.5 && weather<1.5)?0.:(weather>1.5?1.:1.-smoothstep(4200.,4750.,s));
- float basin=max(0.,puddle_fbm(ground)+.105*rut+.075*x/10.-.065)*wetness;
+ float basin=0.;
+ if(wetness>0.) basin=max(0.,puddle_fbm(ground)+.105*rut+.075*x/10.-.065)*wetness;
  float fw=clamp(fwidth(basin)*1.6,.025,.14);
  float damp=smoothstep(.14,.50,basin);
  float film=smoothstep(.42-fw,.60+fw,basin);
@@ -77,9 +79,14 @@ void fragment(){
  float sheen=texture(grain,UV*vec2(.36,.018),.8).r;
  mat2 rrot=mat2(vec2(.8,.6),vec2(-.6,.8));
  mat2 rrot_inv=mat2(vec2(.8,-.6),vec2(.6,.8));
- vec3 r1=rain_ring(UV*1.6,TIME*1.45);
- vec3 r2=rain_ring(rrot*(UV*2.45)+vec2(11.3,5.7),TIME*1.92);
- vec2 ripple_vec=(r1.xy*r1.z+(rrot_inv*r2.xy)*r2.z)*pool*focus;
+ vec2 ripple_vec=vec2(0.);
+ vec2 uv1=UV*1.6,uv2=rrot*(UV*2.45)+vec2(11.3,5.7);
+ float fw1=length(fwidth(uv1)),fw2=length(fwidth(uv2));
+ if(pool*focus>0.){
+  vec3 r1=rain_ring(uv1,TIME*1.45,fw1);
+  vec3 r2=rain_ring(uv2,TIME*1.92,fw2);
+  ripple_vec=(r1.xy*r1.z+(rrot_inv*r2.xy)*r2.z)*pool*focus;
+ }
  float oil=smoothstep(.68,.77,texture(grain,UV*.062).r);
  float skid=edge_aa(abs(abs(UV.x-2.*sin(s*.05))-.85),.105)*smoothstep(.45,.63,n);
  float line=(edge_aa(3.37,x)-edge_aa(3.53,x))*band(-s/12.,7./12.);
@@ -118,7 +125,11 @@ void fragment(){
  EMISSION+=vec3(.59,.71,.89)*wear*line*beam;
  // Micro-LED futuristic lane traces
  float lane_trace=(edge_aa(3.41,x)-edge_aa(3.49,x))*band(-s*.22,.35);
- EMISSION+=vec3(.06,.48,.78)*lane_trace*(.25+.35*focus);
+ EMISSION+=guide_light*lane_trace*(.38+.45*focus);
+ // Paired inset reflectors pick out the outer edges through dark bends.
+ float stud=edge_aa(9.12,x)*edge_aa(x,9.38);
+ float pair=band(s/24.,.048)+band((s-2.)/24.,.025);
+ EMISSION+=guide_light*stud*pair*(1.6+.8*film);
  // Electroadhesion wall (7500..8450m): pulsing magnetic clamp rails & flux chevrons
  float wall_zone=edge_aa(7490.,s)*edge_aa(s,8460.);
  if(wall_zone>.01){

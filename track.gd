@@ -17,6 +17,8 @@ var stage := "city"
 var VACUUM := []
 # Moon: pressurised colony domes the route crosses, [centre s, radius]. Empty elsewhere.
 var HABITATS := []
+# Elevated energy pickups on the orbital course, [distance, lateral offset].
+const RELAYS = [[4470.,0.],[5810.,-4.],[7080.,3.],[8580.,0.],[9490.,-3.],[10590.,4.],[12140.,0.]]
 const MOON_GRAVITY = 1.62
 # Low-g arc over the Copernicus crater: apex for a 1.2 m ramp at ~140 m/s.
 const MOON_APEX = 9.7
@@ -42,28 +44,49 @@ var length_m := 13000.0
 var frames: Array[Transform3D] = []
 var course_seed := 2062
 
-# Keep the route monotone along world -Z. Easing the oscillator's phase velocity
-# to zero gives a straight approach to each rigid landmark for every seed.
-func _turn_rate(s: float) -> float:
-	if stage == "moon":
-		# Straight through every vacuum stretch and the jump: no air, little grip.
-		return (smoothstep(30.,185.,s) - smoothstep(1830.,2000.,s) + smoothstep(2650.,2820.,s)
-			- smoothstep(6730.,6900.,s) + smoothstep(7500.,7670.,s)
-			- smoothstep(10780.,10950.,s) + smoothstep(12450.,12620.,s) - smoothstep(12730.,12900.,s))
-	if stage == "ocean":
-		# Straight through the pressure curtain, the launch shaft and the breach jump.
-		return (smoothstep(30.,185.,s) - smoothstep(3330.,3480.,s) + smoothstep(3950.,4100.,s)
-			- smoothstep(9450.,9600.,s) + smoothstep(10950.,11100.,s) - smoothstep(12730.,12900.,s))
-	if stage == "hekla":
-		# Straight through the crevasse drop, the breakthrough, the broken viaduct, the
-		# launch rail and the eruption jump.
-		return (smoothstep(30.,185.,s) - smoothstep(2130.,2280.,s) + smoothstep(2560.,2710.,s)
-			- smoothstep(4930.,5080.,s) + smoothstep(5420.,5570.,s)
-			- smoothstep(6190.,6340.,s) + smoothstep(6540.,6690.,s)
-			- smoothstep(9700.,9850.,s) + smoothstep(11150.,11300.,s) - smoothstep(12730.,12900.,s))
-	if stage != "city":
-		return (smoothstep(30.,185.,s) - smoothstep(10830.,11000.,s)
-			+ smoothstep(11600.,11760.,s) - smoothstep(12730.,12900.,s))
+# Heading keys [course metre, degrees]. Repeated headings hold a straight.
+# Positive angles turn left. Keep the centreline moving down -Z so terrain
+# lookup remains unambiguous. City retains its original seeded street grid.
+const HEADINGS = {
+	"orbit": [
+		[90,0],[510,-24],[1020,23],[1530,0],[4200,0],
+		[4890,-34],[5520,20],[6280,-29],[7090,39],[7900,-27],
+		[8500,14],[9400,-42],[10200,31],[10950,-9],[11650,-9],
+		[12200,28],[12870,0]],
+	# Short forest slalom, long lake crossing, then climbing switchbacks.
+	"preserve": [
+		[100,0],[390,32],[720,-33],[1040,27],[1370,-41],[1750,36],
+		[2110,-24],[2520,38],[2950,-15],[3360,-15],[4070,45],
+		[4770,-38],[5370,20],[5840,-28],[6520,48],[7020,-40],
+		[7530,24],[7840,24],[8260,-37],[8670,42],[9110,-46],
+		[9560,44],[10070,-38],[10320,-12],[10580,-12],[11000,23],
+		[11600,23],[12050,-36],[12490,32],[12880,0]],
+	# Crater-rim arcs with long sightlines into the low-gravity crossings.
+	"moon": [
+		[120,0],[940,-48],[1810,37],[2720,37],[3190,-18],
+		[3710,-54],[4010,-54],[5020,51],[5660,22],[6670,-51],
+		[7590,-51],[8510,44],[9010,44],[9600,-25],[10100,-52],
+		[10760,10],[12500,10],[12880,0]],
+	# Sea-wall sweep, level axis through the roll, then tightening turns
+	# amongst the submerged towers before the straight-up launch.
+	"ocean": [
+		[90,0],[620,46],[1300,-47],[1890,8],[2180,8],[2670,-41],
+		[3320,36],[3940,36],[4340,-8],[4820,-8],[5360,-52],
+		[6020,40],[6480,-30],[6870,38],[7210,-24],[7520,29],
+		[7900,-37],[8360,35],[9030,-48],[9510,4],[11000,4],
+		[11860,54],[12600,-24],[12900,0]],
+	# Fast plateau, angular ice chicanes, sustained foundry turn, then
+	# a left-right sequence that opens into the vent and caldera rim.
+	"hekla": [
+		[120,0],[650,-24],[1020,39],[1420,-34],[1920,12],
+		[2610,12],[2910,-38],[3190,15],[3460,-35],[3810,29],
+		[4100,-25],[4450,37],[4930,-16],[5460,-16],[6170,53],
+		[6630,53],[7340,-45],[7740,23],[8090,-41],[8530,37],
+		[8900,-28],[9300,41],[9740,-9],[11170,-9],[11950,-54],
+		[12520,32],[12850,0]]
+}
+
+func _city_turn_rate(s: float) -> float:
 	return (smoothstep(30.,185.,s)
 		- smoothstep(2780.,2980.,s) + smoothstep(4020.,4230.,s)
 		- smoothstep(WALL_START-170.,WALL_START,s) + smoothstep(WALL_END,WALL_END+170.,s)
@@ -72,6 +95,15 @@ func _turn_rate(s: float) -> float:
 
 # A fixed vertical profile keeps the weather transition and cloud layer aligned.
 func _altitude(s: float) -> float:
+	if stage == "orbit":
+		# Accelerate up a continuously curved rail, crest above the planet,
+		# then dive through the debris fields on a magnetic flight path.
+		return (26. + 18.*smoothstep(540.,1240.,s)
+			+ .945*(_ramp(1820.,2530.,s)-_ramp(3400.,4250.,s))
+			- 116.*smoothstep(4290.,5100.,s) + 88.*smoothstep(5420.,6130.,s)
+			- 140.*smoothstep(6450.,7520.,s) + 105.*smoothstep(8010.,8830.,s)
+			- 125.*smoothstep(9230.,10120.,s) + 65.*smoothstep(10200.,10900.,s)
+			- 92.*smoothstep(11600.,12400.,s))
 	if stage == "moon":
 		return (40. + 6.*sin((s-950.)*TAU/480.)*smoothstep(950.,1150.,s)*(1.-smoothstep(1650.,1880.,s))
 			+ 55.*smoothstep(2750.,3150.,s) - 120.*smoothstep(3200.,3550.,s) + 117.*smoothstep(3780.,3960.,s)
@@ -137,6 +169,11 @@ func adhesion(s: float) -> float:
 func build(seed_value, stage_name := "city"):
 	course_seed = seed_value
 	stage = stage_name
+	if stage == "orbit":
+		CLIMBS = [[2270.,3100.]]
+		GAP_START = 11100
+		GAP_END = 11600
+		STRIPS = [410,980,1640,3950,4690,5380,6200,6830,7520,8220,9030,9730,10300,10800,11850,12450]
 	if stage == "moon":
 		VACUUM = [[2000.,2650.],[6900.,7500.],[10950.,12450.]]
 		HABITATS = [[600.,250.],[8700.,270.]]
@@ -172,7 +209,7 @@ func build(seed_value, stage_name := "city"):
 		WALL_END = 1000000
 		GLASS_START = 2000000
 		GLASS_END = 2000000
-		RINGS = [9600]
+		RINGS = [1740,2650,3140] if stage == "orbit" else [9600]
 	frames.clear()
 	_frames(seed_value)
 	_pads(seed_value)
@@ -185,10 +222,25 @@ func _frames(seed_value):
 	var p = Vector3(0,_altitude(-START*STEP),0)
 	var u = 0.
 	var prev := 0.
+	var keys: Array = HEADINGS.get(stage, [])
+	var segment := 0
+	# Seed variation changes the depth of each turn without shifting its
+	# entry or exit into a jump. Both ends of a straight share one angle.
+	var angles := PackedFloat32Array()
+	for key in keys:
+		var angle := deg_to_rad(float(key[1]))
+		angles.append(angle * (.94 + .10*sin(angle*5. + phase) + .055*cos(angle*9. + sweep)))
 	for i in range(-START,ceili((length_m+680.)/STEP)):
 		var s = i*STEP
-		u += STEP*_turn_rate(s)
-		var heading = .47*sin(u/159.+phase)+.33*sin(u/306.+sweep)+.193*sin(u/45.+2.*phase)
+		var heading: float
+		if stage == "city":
+			u += STEP*_city_turn_rate(s)
+			heading = .47*sin(u/159.+phase)+.33*sin(u/306.+sweep)+.193*sin(u/45.+2.*phase)
+		else:
+			while segment < keys.size()-2 and s > keys[segment+1][0]:
+				segment += 1
+			var t := smoothstep(keys[segment][0], keys[segment+1][0], s)
+			heading = lerpf(angles[segment], angles[segment+1], t)
 		var curve = (heading-prev)/STEP if i > -START else 0.
 		prev = heading
 		var pitch = asin((_altitude(s+STEP)-_altitude(s))/STEP)
@@ -330,7 +382,7 @@ func _pad_mesh():
 	for c in get_children(): c.queue_free()
 	pad_material = ShaderMaterial.new()
 	pad_material.shader = preload("res://pad.gdshader")
-	var pal := {"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)], "ocean":[Color(.1,1.,.85), Color(.95,.3,1.)], "hekla":[Color(.3,1.,.75), Color(1.,.55,.1)]}
+	var pal := {"orbit":[Color(.2,1.,.7),Color(.05,.74,1.)],"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)], "ocean":[Color(.1,1.,.85), Color(.95,.3,1.)], "hekla":[Color(.3,1.,.75), Color(1.,.55,.1)]}
 	var c: Array = pal.get(stage, pal.city)
 	pad_material.set_shader_parameter("col_a", c[0])
 	pad_material.set_shader_parameter("col_b", c[1])

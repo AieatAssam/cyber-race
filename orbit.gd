@@ -1,0 +1,725 @@
+extends Node3D
+## Orbital Relay. Distances are race metres, not a physical orbital simulation.
+const SHOTS = [300,870,1160,1460,1870,2220,2450,2700,2950,3090,3260,3380,3560,3740,3930,4110,4300,4390,4440,4650,4950,5210,5650,6050,6360,6750,6820,6860,6880,7260,7370,7690,8030,8530,8900,8960,9010,9370,9810,10410,10800,11350,11950,12400,12840]
+const PALETTE = {
+	"carbon":"172337", "metal":"76859b", "porcelain":"dce3ed", "foil":"dd912d",
+	"red":"e44721", "cell":"172562", "beam":"50eaff", "fire":"ff803f",
+	"white":"eaffff", "sea":"255675", "ridge":"40516b"
+}
+var track
+var road_material := ShaderMaterial.new()
+var glass_deck := ShaderMaterial.new()
+var mats := {}
+var models := {}
+var _sky := ShaderMaterial.new()
+var _lane := ShaderMaterial.new()
+var _batches := {}
+var _geometry := {}
+var _section := 0
+var _dawn := -1.
+var _rigs := []
+var _rotors: Array[Node3D] = []
+var _wings := {}
+var _wing_finish := ShaderMaterial.new()
+var _minor: Array[GeometryInstance3D] = []
+
+func zone(s:float) -> String:
+	if s<1000.: return "LAUNCH COMPLEX  /  06"
+	if s<1390.: return "FLIGHT RIG  /  CAPTURING"
+	if s<1850.: return "RIG LOCKED  /  COILS ARMED"
+	if s<2500.: return "MASS DRIVER  /  FULL POWER"
+	if s<3200.: return "CLOUD DECK  /  VERTICAL ASCENT"
+	if s<3650.: return "STRATOSPHERE  /  STAGE SEPARATION"
+	if s<3990.: return "KÁRMÁN LINE  /  ION IGNITION"
+	if s<4150.: return "ION DRIVE  /  WINGS DEPLOYED"
+	if s<5320.: return "1957  /  SPUTNIK REPLICA"
+	if s<6700.: return "1960s  /  SPENT UPPER STAGES"
+	if s<7020.: return "SOLAR SAIL  /  EXPERIMENTAL"
+	if s<8000.: return "1990  /  HUBBLE"
+	if s<9550.: return "ISS  /  SOLAR ARRAY FIELD"
+	if s<10850.: return "21ST CENTURY  /  RELAY WRECKS"
+	if s<11700.: return "FREE FLIGHT  /  RELAY GAP"
+	return "ORBITAL TERMINAL  /  06"
+
+func set_tier(level):
+	for node in _minor: node.visibility_range_end=650. if level==0 else 1500.
+
+func configure_bounce(_source:Environment):
+	pass
+
+func build(route):
+	track = route
+	road_material.shader = load("res://road.gdshader")
+	_lane.shader = load("res://orbit_lane.gdshader")
+	if DisplayServer.get_name()=="headless":
+		set_process(false)
+		return
+	var game = get_parent()
+	# Cool reflected light from the planet on the space hardware only.
+	var bounce:=DirectionalLight3D.new()
+	bounce.light_cull_mask=1<<6
+	bounce.light_color=Color("bddfff")
+	bounce.light_energy=1.55
+	add_child(bounce)
+	bounce.look_at(Vector3(-.48,.38,-.82))
+	_sky.shader = load("res://sky_orbit.gdshader")
+	_sky.set_shader_parameter("moon_rock",load("res://surfaces/moon/highland_albedo.png"))
+	_sky.set_shader_parameter("stars",load("res://surfaces/moon/stars.png"))
+	_sky.set_shader_parameter("earth",load("res://surfaces/orbit_earth.png"))
+	_sky.set_shader_parameter("layers",load("res://surfaces/orbit_weather.png"))
+	var noise := FastNoiseLite.new()
+	noise.frequency = .026
+	noise.fractal_octaves = 6
+	var tex := NoiseTexture2D.new()
+	tex.seamless = true
+	tex.noise = noise
+	_sky.set_shader_parameter("weather_map",tex)
+	game.env.sky.sky_material = _sky
+	game.env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	game.env.ambient_light_color = Color("b2d3ff")
+	game.sun.look_at(Vector3(.48,-.52,.78))
+	road_material.set_shader_parameter("grain",tex)
+	road_material.set_shader_parameter("micro",load("res://surfaces/asphalt.png"))
+	road_material.set_shader_parameter("weather",1.)
+	road_material.set_shader_parameter("guide_light",Vector3(.9,.35,.05))
+	_load_cockpit()
+	for key in PALETTE:
+		if key in ["metal","porcelain","carbon"]:
+			var shell := ShaderMaterial.new()
+			shell.shader=load("res://orbit_hull.gdshader")
+			shell.set_shader_parameter("paint",Color(PALETTE[key]))
+			shell.set_shader_parameter("finish",load("res://surfaces/panel.png"))
+			mats[key]=shell
+			continue
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(PALETTE[key])
+		m.metallic = .58 if key in ["metal","foil","cell","carbon"] else .13
+		m.roughness = .22 if key in ["foil","cell","sea"] else .48
+		if key in ["beam","fire","white"]:
+			m.emission_enabled = true
+			m.emission = m.albedo_color
+			m.emission_energy_multiplier = 3.8 if key!="white" else 2.2
+		mats[key]=m
+	mats.cell=ShaderMaterial.new()
+	mats.cell.shader=preload("res://orbit_solar.gdshader")
+	_strip(-240,3200,road_material)
+	_strip(3152,13600,_lane)
+	for marker in [[990,"06    /    FLIGHT RIG"],[1660,"MAGNETIC LAUNCH"],[12980,"ORBITAL RELAY    /    06"]]:
+		var label:=Label3D.new()
+		label.text=marker[1]
+		label.font_size=84
+		label.pixel_size=.015
+		label.outline_size=14
+		label.transform=route.frame(marker[0]).translated_local(Vector3.UP*9.)
+		label.visibility_range_end=320.
+		add_child(label)
+	# Horizontal cloud decks pass below the camera as the track turns vertical.
+	for i in 4:
+		var bank:=MeshInstance3D.new()
+		var plane:=PlaneMesh.new()
+		plane.size=Vector2(4100,4100)
+		bank.mesh=plane
+		bank.position=route.frame([2480.,2600.,2810.,3020.][i]).origin
+		var vapor:=ShaderMaterial.new()
+		vapor.shader=preload("res://orbit_clouds.gdshader")
+		vapor.set_shader_parameter("field",tex)
+		vapor.set_shader_parameter("layer",float(i))
+		bank.material_override=vapor
+		bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		bank.visibility_range_end=1980.
+		add_child(bank)
+	_spaceport()
+	_corridor()
+	_relics()
+	_flush(self)
+	_terminal()
+	process_priority = 95
+
+func _load_cockpit():
+	var trim := {}
+	for spec in [["carbon","262d39","carbon"],["alloy","8798a8","panel"],["dark","283344","cladding"]]:
+		var panel := ShaderMaterial.new()
+		panel.shader = preload("res://cladding_solid.gdshader")
+		panel.set_shader_parameter("metal_color",Color(spec[1]))
+		panel.set_shader_parameter("micro",load("res://surfaces/"+spec[2]+".png"))
+		panel.set_shader_parameter("carbon",spec[0]=="carbon")
+		trim[spec[0]]=panel
+	trim.ice=ShaderMaterial.new()
+	trim.ice.shader=preload("res://inset.gdshader")
+	trim.ice.set_shader_parameter("tint",Color("46e3ff"))
+	trim.ice.set_shader_parameter("power",2.76)
+	var kit = load("res://kits.glb").instantiate()
+	for id in ["Cabin","Yoke"]:
+		var mesh:Mesh = kit.get_node(id).mesh.duplicate()
+		for i in mesh.get_surface_count():
+			mesh.surface_set_material(i,trim.get(mesh.surface_get_material(i).resource_name,trim.dark))
+		models[id]=mesh
+	kit.free()
+
+func _strip(start:int,finish:int,material:Material):
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for s in range(start,finish,4):
+		if track.airborne(s): continue
+		for j in [0,2,1,2,3,1]:
+			var at := s + (0 if j<2 else 4)
+			var f:Transform3D = track.frame(at)
+			var x := -11.4 if j%2==0 else 11.4
+			st.set_uv(Vector2(x,at))
+			st.set_normal(f.basis.y)
+			st.add_vertex(f*Vector3(x,0,0))
+	st.generate_tangents()
+	var deck := MeshInstance3D.new()
+	deck.mesh = st.commit()
+	deck.material_override = material
+	deck.layers = 4
+	deck.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(deck)
+	if material==road_material:
+		deck.create_trimesh_collision()
+
+# Batch a few hundred metres at a time so distant details can be culled.
+func _put(f:Transform3D,p:Vector3,size:Vector3,key:String,shape:="box",rot:=Vector3.ZERO):
+	var id := "%s/%s/%d" % [shape,key,_section]
+	if not _batches.has(id): _batches[id]=[]
+	_batches[id].append(f*Transform3D(Basis.from_euler(rot).scaled_local(size),p))
+
+func _mesh(shape:String) -> Mesh:
+	if _geometry.has(shape): return _geometry[shape]
+	var m:Mesh
+	match shape:
+		"baffle":
+			m=_turned([Vector2(.48,-.5),Vector2(.5,-.48),Vector2(.5,.48),Vector2(.48,.5),Vector2(.43,.5),Vector2(.43,-.5),Vector2(.48,-.5)])
+		"capsule":
+			m=_turned([Vector2(0,-.5),Vector2(.28,-.5),Vector2(.43,-.46),Vector2(.49,-.4),Vector2(.5,-.36),Vector2(.5,.36),Vector2(.49,.4),Vector2(.43,.46),Vector2(.28,.5),Vector2(0,.5)])
+		"nozzle":
+			m=_turned([Vector2(.46,-.5),Vector2(.5,-.5),Vector2(.46,-.38),Vector2(.28,-.1),Vector2(.18,.2),Vector2(.2,.5),Vector2(.14,.5),Vector2(.14,.19),Vector2(.24,-.12),Vector2(.42,-.38),Vector2(.46,-.5)])
+		"dish":
+			m=_turned([Vector2(0,-.5),Vector2(.2,-.38),Vector2(.35,-.1),Vector2(.5,.4),Vector2(.5,.5),Vector2(.35,0),Vector2(.2,-.28),Vector2(0,-.4)])
+		"ball":
+			var sphere := SphereMesh.new()
+			sphere.radial_segments=24
+			sphere.rings=12
+			m=sphere
+		"tube","cone","bell":
+			var tube := CylinderMesh.new()
+			tube.height=1.
+			tube.top_radius={"tube":.5,"cone":.02,"bell":.28}[shape]
+			tube.bottom_radius=.5
+			tube.radial_segments=24
+			tube.rings=0
+			m=tube
+		_: m=BoxMesh.new()
+	_geometry[shape]=m
+	return m
+
+func _flush(parent:Node3D):
+	for id in _batches:
+		var parts = id.split("/")
+		var batch := MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.mesh=_mesh(parts[0])
+		var items:Array = _batches[id]
+		batch.instance_count=items.size()
+		for i in items.size(): batch.set_instance_transform(i,items[i])
+		var node := MultiMeshInstance3D.new()
+		node.multimesh=batch
+		node.material_override=mats[parts[1]]
+		if int(parts[2])>=9: node.layers=1<<6
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if parent==self and parts[1] not in ["sea","ridge"]:
+			node.visibility_range_end=1500.
+			_minor.append(node)
+		parent.add_child(node)
+	_batches.clear()
+
+func _ring(f:Transform3D,r:float,depth:float,width:float,key:String,count:=32,fill:=1.):
+	for i in count:
+		var theta := TAU*i/count
+		var g := f.rotated_local(Vector3.BACK,theta)
+		_put(g,Vector3.UP*r,Vector3(2.*r*tan(PI/count)*fill,width,depth),key)
+
+func _spaceport():
+	var rng := RandomNumberGenerator.new()
+	rng.seed=62
+	_put(Transform3D.IDENTITY,Vector3(0,-3,-500),Vector3(5000,4,5500),"sea")
+	# Layered ridgeline behind the launch platforms.
+	var terrain := SurfaceTool.new()
+	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var noise := FastNoiseLite.new()
+	noise.seed=1961
+	noise.frequency=.0042
+	for side in [-1,1]:
+		for z in range(-2600,1200,32):
+			for x in range(320,1550,32):
+				for corner in [0,1,2,1,3,2]:
+					var dx:float=x+32*(corner%2)
+					var dz:float=z+32*(corner/2)
+					var h:=smoothstep(320.,1060.,dx)*(258.+noise.get_noise_2d(dx*side,dz)*335.)
+					terrain.add_vertex(Vector3(dx*side,h-16.,dz))
+	terrain.generate_normals()
+	var range_mesh:=MeshInstance3D.new()
+	range_mesh.mesh=terrain.commit()
+	mats.ridge.cull_mode=BaseMaterial3D.CULL_DISABLED
+	range_mesh.material_override=mats.ridge
+	add_child(range_mesh)
+	for s in range(-120,1850,80):
+		_section = floori(s/500.)
+		var f:Transform3D = track.frame(s)
+		_put(f,Vector3(0,-31,0),Vector3(9,60,6),"metal")
+		for side in [-1,1]:
+			var base := f.translated_local(Vector3(side*rng.randf_range(60,155),-f.origin.y,0))
+			_put(base,Vector3.ZERO,Vector3(84,12,74),"carbon")
+			var h := rng.randf_range(22,64)
+			if (s+side*80)%400==120:
+				# A low operations block between the tank farms.
+				_put(base,Vector3.UP*16,Vector3(70,22,53),"metal")
+				for j in 4:
+					_put(base,Vector3.UP*(10+4*j),Vector3(71,2,54),"carbon")
+					_put(base,Vector3.UP*(11+4*j),Vector3(71.2,.28,54.2),"white")
+				continue
+			for j in 3:
+				var tank:=base.translated_local(Vector3(-21+j*21,6,0))
+				_put(tank,Vector3.UP*h*.5,Vector3(17,h,17),"porcelain","tube")
+				_put(tank,Vector3.UP*h,Vector3(17,10,17),"metal","ball")
+				for k in [1.,4.,h-5.]: _put(tank,Vector3.UP*k,Vector3(17.3,1.4,17.3),"red","tube")
+				for rung in range(7,int(h)-1,4):
+					_put(tank,Vector3(0,rung,8.5),Vector3(2,.25,.65),"metal")
+				for x in [-.96,.96]: _put(tank,Vector3(x,h*.5,8.5),Vector3(.21,h,.28),"metal")
+			if s%240==120:
+				var tower:=base.translated_local(Vector3(0,0,-23))
+				for x in [-4,4]:
+					for z in [-4,4]:
+						_put(tower,Vector3(x,51,z),Vector3(1.4,102,1.4),"red")
+					for j in 10:
+						_put(tower,Vector3(x,6+10*j,0),Vector3(.62,13,.62),"red","box",Vector3(.68 if j%2 else -.68,0,0))
+				_put(tower,Vector3(-side*6,76,0),Vector3(13,3,3),"foil")
+				for k in 9: _put(tower,Vector3.UP*(k*10+18),Vector3(14,2,15),"porcelain")
+				_put(tower,Vector3.UP*105,Vector3(2,3,2),"fire")
+				var rocket := tower.translated_local(Vector3(-side*18,0,0))
+				_put(rocket,Vector3.UP*50,Vector3(12,82,12),"porcelain","tube")
+				_put(rocket,Vector3.UP*101,Vector3(12,20,12),"porcelain","cone")
+				for z in [-7,7]:
+					_put(rocket,Vector3(0,33,z),Vector3(5,46,5),"metal","tube")
+					_put(rocket,Vector3(0,60,z),Vector3(5,8,5),"porcelain","cone")
+				for h2 in [14,55,86]: _put(rocket,Vector3.UP*h2,Vector3(12.2,5,12.2),"carbon","tube")
+	for s in range(-160,3200,8):
+		_section = floori(s/500.)
+		var f:Transform3D = track.frame(s+4)
+		for side in [-1,1]:
+			_put(f,Vector3(11.7*side,.15,0),Vector3(.86,1.42,8.3),"carbon")
+			_put(f,Vector3(11.7*side,.94,0),Vector3(.6,.11,7.6),"fire" if s<1700 else "beam")
+			if s<1700 and s%48==0:
+				var post:=f.translated_local(Vector3(side*12,4,0))
+				_put(post,Vector3.ZERO,Vector3(.32,8,.38),"metal")
+				_put(post,Vector3(-side*1.3,4,0),Vector3(3,.19,.44),"white")
+		if s>=1700 and s%24==0 and (s<2450 or s%72==0):
+			var barrel:=f.translated_local(Vector3.UP*6.)
+			_ring(barrel,16.,5.,2.3,"metal",24)
+			_ring(barrel,14.75,1.,.36,"beam" if s<2800 else "fire",24,.92)
+			_ring(barrel,18.,9.,2.,"carbon",12,.67)
+			for j in 8:
+				var rail:=barrel.rotated_local(Vector3.BACK,TAU*j/8.)
+				_put(rail,Vector3.UP*17.,Vector3(2.5,1.9,25),"porcelain")
+				_put(rail,Vector3.UP*15.95,Vector3(.45,.2,24),"white")
+		elif s in [1000,1136,1360,1600]:
+			_ring(f.translated_local(Vector3.UP*5.),15.,3.,1.8,"carbon")
+			_ring(f.translated_local(Vector3.UP*5.),14.,.8,.35,"fire")
+
+func _corridor():
+	for relay in track.RELAYS:
+		_section=floori(relay[0]/500.)
+		var hoop:Transform3D=track.frame(relay[0]).translated_local(Vector3(relay[1],7.45,0))
+		_ring(hoop,4.15,.32,.20,"fire",24,.9)
+		_ring(hoop,4.55,.24,.12,"white",12,.48)
+	for s in range(3200,13400,40):
+		if track.airborne(s): continue
+		_section=floori(s/500.)
+		var f:Transform3D=track.frame(s)
+		for side in [-1,1]:
+			var p:=f.translated_local(Vector3(side*12,-.6,0))
+			_put(p,Vector3.ZERO,Vector3(.8,.9,5),"carbon")
+			_put(p,Vector3.UP*.55,Vector3(.45,.18,4.7),"beam")
+			_put(p,Vector3.UP,Vector3(.18,1.6,.25),"fire")
+		if s%320==0 and s>=4160:
+			var gate:=f.translated_local(Vector3.UP*3.)
+			_ring(gate,15.5,.65,.55,"metal",32)
+			_ring(gate,15.12,.4,.16,"beam" if s<13000 else "fire",32,.84)
+			for j in 4:
+				var lock:=gate.rotated_local(Vector3.BACK,(j+.5)*PI*.5)
+				_put(lock,Vector3.UP*16,Vector3(5,2.6,2.5),"porcelain")
+				_put(lock,Vector3(0,16,1.3),Vector3(3,.35,.1),"fire")
+	for s in [3200,11600,13000]:
+		_section=floori(s/500.)
+		var gate:Transform3D=track.frame(s).translated_local(Vector3.UP*4)
+		_ring(gate,21.,8.,4.,"carbon",48)
+		_ring(gate,19.,2.,.6,"white",48,.95)
+		_ring(gate,25.,10.,5.,"porcelain",24,.8)
+		_ring(gate,29.,3.,1.,"fire",48)
+# The outer habitation drum and inner freight ring turn in opposite
+# directions. All fixtures in a ring share one local frame and one batch
+# per material. The docking corridor itself stays fixed.
+func _terminal():
+	_section=26
+	for index in 2:
+		var rotor:=Node3D.new()
+		add_child(rotor)
+		_rotors.append(rotor)
+		rotor.transform=track.frame(13000).translated_local(Vector3(0,4,-index*43))
+		var f:=Transform3D.IDENTITY
+		var radius:=68. if index==0 else 133.
+		var bays:=24 if index==0 else 40
+		var pitch:=TAU*radius/bays
+		_ring(f,radius,14.,6.,"carbon",96)
+		_ring(f,radius+4.,19.,2.,"metal",96)
+		_ring(f,radius-3.2,2.,.65,"beam" if index==0 else "fire",96,.86)
+		_ring(f,radius+16.,6.,2.,"metal",96)
+		for j in bays:
+			var spoke:=f.rotated_local(Vector3.BACK,TAU*j/bays)
+			var bay:=spoke.translated_local(Vector3.UP*radius)
+			_put(bay,Vector3(0,5,3),Vector3(pitch*.82,10,23),"porcelain","capsule",Vector3(PI*.5,0,0))
+			_put(bay,Vector3(0,5,13),Vector3(pitch*.56,5.,3.6),"carbon")
+			_put(bay,Vector3(0,5,15),Vector3(pitch*.52,1.4,.55),"metal")
+			for k in range(-2,3):
+				_put(bay,Vector3(k*pitch*.09,5,15.35),Vector3(pitch*.055,.62,.22),"white" if (k+j)%3 else "fire")
+			for side in [-1,1]:
+				_strut(bay,Vector3(side*pitch*.36,8,7),Vector3(0,16,0),.9,"foil")
+			if j%4==0:
+				var start:=30. if index==0 else 74.
+				for z in [-4,4]:
+					_strut(spoke,Vector3(0,start,z),Vector3(0,radius,z),2.3,"metal")
+				for k in 6:
+					var p:=lerpf(start,radius,k/6.)
+					var q:=lerpf(start,radius,(k+1)/6.)
+					var z:=4 if k%2 else -4
+					_strut(spoke,Vector3(0,p,z),Vector3(0,q,-z),1.1,"porcelain")
+				_put(bay,Vector3(0,16,3),Vector3(3,12,4),"foil")
+				_put(bay,Vector3(0,22,3),Vector3(1.4,1.3,1.4),"fire")
+				if index==1:
+					_panel(bay.translated_local(Vector3(0,36,0)),17.,27.)
+		_flush(rotor)
+
+# Radial profiles run from the lower lip up the axis. Diameters are
+# normalised so _put can scale both the housings and smaller service ports.
+func _turned(profile:Array) -> ArrayMesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for row in profile.size()-1:
+		var a:Vector2=profile[row]
+		var b:Vector2=profile[row+1]
+		var tangent:Vector2=(b-a).normalized()
+		for i in 40:
+			for corner in [0,2,1,2,3,1]:
+				var u:float=(i+(corner%2))*.025
+				var p:=a if corner<2 else b
+				var radial:=Vector3(sin(TAU*u),0,cos(TAU*u))
+				st.set_normal(radial*tangent.y-Vector3.UP*tangent.x)
+				st.set_uv(Vector2(u,p.y+.5))
+				st.add_vertex(radial*p.x+Vector3.UP*p.y)
+	st.index()
+	st.generate_tangents()
+	return st.commit()
+
+func _strut(f:Transform3D,a:Vector3,b:Vector3,r:float,key:="porcelain"):
+	var axis:=b-a
+	var up:=Vector3.UP if absf(axis.normalized().y)<.98 else Vector3.RIGHT
+	var orientation:=Basis.looking_at(axis,up)
+	_put(f*Transform3D(orientation,(a+b)*.5),Vector3.ZERO,Vector3(r,r,axis.length()),key)
+
+func _panel(f:Transform3D,w:float,h:float):
+	_put(f,Vector3.ZERO,Vector3(w,h,.27),"cell")
+	for side in [-1,1]:
+		_put(f,Vector3(side*w*.5,0,0),Vector3(.24,h+.34,.45),"foil")
+		_put(f,Vector3(0,side*h*.5,0),Vector3(w,.22,.46),"foil")
+	_put(f,Vector3.ZERO,Vector3(.29,h,.56),"metal")
+
+func _dish(f:Transform3D,d:float):
+	_put(f,Vector3.ZERO,Vector3(d,d*.25,d),"porcelain","dish")
+	for j in 3:
+		var arm:=f.rotated_local(Vector3.UP,j*TAU/3.)
+		_strut(arm,Vector3(.43,.11,0)*d,Vector3.UP*.42*d,.017*d,"metal")
+	_put(f,Vector3.UP*.42*d,Vector3(.13,.14,.13)*d,"foil","tube")
+
+func _lab(f:Transform3D,d:float,h:float):
+	_put(f,Vector3.ZERO,Vector3(d,h,d),"porcelain","capsule")
+	for side in [-1,1]:
+		for t in [.21,.36]:
+			_put(f,Vector3.UP*(side*h*t),Vector3(1.025*d,h*.034,1.025*d),"metal","tube")
+		_put(f,Vector3.UP*(side*h*.49),Vector3(.68*d,.09*h,.68*d),"foil","tube")
+		_put(f,Vector3.UP*(side*h*.54),Vector3(.51*d,.035*h,.51*d),"carbon","tube")
+	for j in 6:
+		var bay:=f.rotated_local(Vector3.UP,TAU*j/6.)
+		_put(bay,Vector3.BACK*d*.494,Vector3(d*.23,h*.34,d*.04),"metal")
+		_put(bay,Vector3.BACK*d*.519,Vector3(d*.18,h*.29,d*.025),"porcelain")
+
+func _station():
+	_section=18
+	var f:Transform3D=track.frame(9160).translated_local(Vector3(0,59,0))
+	f=f.rotated_local(Vector3.BACK,.23).rotated_local(Vector3.UP,-.29).rotated_local(Vector3.RIGHT,.31)
+	# Open box truss. A clear gap between the chords reads at race distance.
+	for side in [-1,1]:
+		for z in [-3,3]:
+			_put(f,Vector3(0,side*3,z),Vector3(208,.52,.52),"porcelain")
+		for x in range(-104,104,8):
+			var y:=3 if x%16==0 else -3
+			_strut(f,Vector3(x,y,3*side),Vector3(x+8,-y,3*side),.45)
+			_strut(f,Vector3(x,3*side,3),Vector3(x+8,3*side,-3),.35,"metal")
+	_put(f,Vector3.ZERO,Vector3(204,1.2,1.2),"carbon")
+	# Central docking hub joins the laboratories across the truss.
+	_put(f,Vector3.ZERO,Vector3(7.4,13,7.4),"metal","capsule")
+	_put(f,Vector3.ZERO,Vector3(8,6,8),"foil","tube")
+	_put(f,Vector3.BACK*4.,Vector3(6,6,6),"porcelain","capsule",Vector3(PI*.5,0,0))
+	_put(f,Vector3.BACK*7.,Vector3(3.7,.65,3.7),"carbon","tube",Vector3(PI*.5,0,0))
+	# Intersecting pressurised nodes and a docked service craft.
+	for pos in [Vector3(0,14,0),Vector3(0,-14,0),Vector3(0,-32,0)]:
+		_lab(f.translated_local(pos),9.,18.)
+	for side in [-1,1]:
+		var pod:=f.translated_local(Vector3(12*side,-12,0)).rotated_local(Vector3.BACK,PI*.5)
+		_lab(pod,7.,17.)
+		_strut(f,Vector3(18*side,-12,0),Vector3(24*side,-3,0),.7)
+		_dish(f.translated_local(Vector3(side*13,6,0)).rotated_local(Vector3.RIGHT,1.03),9.)
+		for j in 7:
+			_put(f,Vector3(27*side,7+j*3,1),Vector3(10,2.6,.49),"porcelain")
+		_put(f,Vector3(27*side,14,1),Vector3(.55,28,.88),"metal")
+		# Articulated wings, one missing blanket and a twisted outboard spar.
+		for x in [43,61,83,101]:
+			var pivot:=f.translated_local(Vector3(side*x,0,0))
+			_put(pivot,Vector3.ZERO,Vector3(5,9,5),"metal","capsule")
+			var arm:=pivot.rotated_local(Vector3.UP,side*(.28 if x<80 else .66))
+			if side<0 and x==101: arm=arm.rotated_local(Vector3.BACK,-.37)
+			_put(arm,Vector3.ZERO,Vector3(.82,75,.82),"foil")
+			for y in [-21,21]:
+				if side<0 and x==83 and y<0: continue
+				_panel(arm.translated_local(Vector3.UP*y),14.8,32.)
+	var craft:=f.translated_local(Vector3(0,-14,12)).rotated_local(Vector3.RIGHT,PI*.5)
+	_lab(craft,6.,16.)
+	for side in [-1,1]:
+		_panel(craft.translated_local(Vector3(10*side,0,0)),15.,5.)
+	# Bent manipulator and inspection lights on the shaded side.
+	var joints:=[Vector3(-7,1,4),Vector3(-23,17,11),Vector3(-37,8,13),Vector3(-39,4,17)]
+	for j in joints.size()-1:
+		_strut(f,joints[j],joints[j+1],1.3)
+		_put(f,joints[j],Vector3.ONE*2.5,"foil","ball")
+	_put(f,joints.back(),Vector3.ONE*1.3,"white","ball")
+
+func _solar_sail():
+	_section=13
+	var f:Transform3D=track.frame(6950).translated_local(Vector3(49,19,0)).rotated_local(Vector3.BACK,.34).rotated_local(Vector3.UP,-.43)
+	var sheet:=SurfaceTool.new()
+	sheet.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Billowing triangular membranes tensioned between four radial booms.
+	for k in 4:
+		var arm:=f.rotated_local(Vector3.BACK,k*PI/2.)
+		_strut(arm,Vector3.ZERO,Vector3.RIGHT*32,.28,"porcelain")
+		_put(arm,Vector3.RIGHT*32,Vector3.ONE*.82,"white","ball")
+		for i in 16:
+			for j in 16:
+				var tint:=Color("ffb546").darkened(.06*(i%2)+.08*(j%2))
+				for corner in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+					var u:float=(i+corner.x)/16.
+					var v:float=(j+corner.y)/16.
+					var r:=2.+29.*u
+					var z:=sin(PI*v)*(4.*sin(PI*u)+.24*sin(16.*PI*v)*u)
+					sheet.set_color(tint)
+					sheet.add_vertex(arm.basis*Vector3(.36+r*v,.36+r*(1.-v),z))
+	sheet.generate_normals()
+	var gold:=StandardMaterial3D.new()
+	gold.vertex_color_use_as_albedo=true
+	gold.vertex_color_is_srgb=true
+	gold.metallic=.48
+	gold.roughness=.32
+	gold.cull_mode=BaseMaterial3D.CULL_DISABLED
+	var sail:=MeshInstance3D.new()
+	sail.mesh=sheet.commit()
+	sail.material_override=gold
+	sail.position=f.origin
+	sail.layers=1<<6
+	sail.visibility_range_end=1250
+	sail.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(sail)
+	_lab(f.rotated_local(Vector3.RIGHT,PI/2.),4.,5.)
+	_dish(f.translated_local(Vector3.BACK*3),5.)
+
+func _relics():
+	_solar_sail()
+	var rng := RandomNumberGenerator.new()
+	rng.seed=1969
+	# A museum-scale spherical beacon and four swept antennae.
+	_section=10
+	var f:Transform3D=track.frame(5050).translated_local(Vector3(28,14,0))
+	_put(f,Vector3.ZERO,Vector3.ONE*12,"metal","ball")
+	_put(f,Vector3.ZERO,Vector3(12.2,.42,12.2),"foil","tube")
+	for j in 24:
+		var band:=f.rotated_local(Vector3.UP,TAU*j/24.)
+		_put(band,Vector3.BACK*6.1,Vector3(.16,.25,.13),"carbon")
+	f=f.rotated_local(Vector3.BACK,.9)
+	for j in 4:
+		var stem:=f.rotated_local(Vector3.UP,j*PI*.5).rotated_local(Vector3.BACK,.36)
+		_put(stem,Vector3(3,-5,0),Vector3(1.1,2.6,1.1),"foil","capsule")
+		_put(stem,Vector3(3,-19,0),Vector3(.32,35,.32),"porcelain","tube")
+	# Jettisoned boosters, open engine bells and torn interstage rings.
+	for s in [5530,5820,6200,6510,10800,12100]:
+		_section=floori(s/500.)
+		f=track.frame(s).translated_local(Vector3(42 if s%3 else -44,rng.randf_range(-19,24),0))
+		f=f.rotated_local(Vector3.FORWARD,rng.randf_range(-.84,.84)).rotated_local(Vector3.RIGHT,-.57 if s in [5820,6200,10800] else .52)
+		_put(f,Vector3.ZERO,Vector3(13,42,13),"porcelain","capsule")
+		for y in [-19,9,18]: _put(f,Vector3.UP*y,Vector3(13.2,3,13.2),"carbon","tube")
+		for j in 24:
+			var rib:=f.rotated_local(Vector3.UP,TAU*j/24.)
+			_put(rib,Vector3(0,13.2,6.49),Vector3(.24,7.6,.26),"metal")
+			if j%6==0:
+				_put(rib,Vector3(0,-4,6.51),Vector3(.68,27,.3),"foil")
+		for y in [-17.,-15.,-12.,8.,10.]:
+			_put(f,Vector3.UP*y,Vector3(13.32,.46,13.32),"metal","tube")
+		_put(f,Vector3.DOWN*20.8,Vector3(12,1.6,12),"metal","tube")
+		for j in 5:
+			var bell:=f.rotated_local(Vector3.UP,TAU*j/5.)
+			_put(bell,Vector3(4,-24,0),Vector3(4.6,6,4.6),"metal","nozzle")
+			_put(bell,Vector3(4,-22,0),Vector3(1.6,.15,1.6),"carbon","tube")
+		var skirt:=f.translated_local(Vector3.UP*27).rotated_local(Vector3.RIGHT,.32)
+		_put(skirt,Vector3.ZERO,Vector3(13.5,3.,13.5),"metal","baffle")
+		for side in [-1,1]: _put(skirt,Vector3.UP*side*1.5,Vector3(14.,.34,14.),"foil","baffle")
+	# Foil-wrapped telescope with an open aperture door and twin arrays.
+	_section=15
+	f=track.frame(7460).translated_local(Vector3(-38,10,0)).rotated_local(Vector3.BACK,-.62).rotated_local(Vector3.RIGHT,.45)
+	for part in [[-8,15,16,"metal"],[4,11,10,"porcelain"],[-16,16,2,"foil"],[9.1,10,.25,"carbon"]]:
+		_put(f,Vector3.UP*part[0],Vector3(part[1],part[2],part[1]),part[3],"tube")
+	_put(f,Vector3.UP*11.1,Vector3(11,4.3,11),"porcelain","baffle")
+	_put(f,Vector3.UP*13.2,Vector3(11.6,.65,11.6),"metal","baffle")
+	_put(f,Vector3.UP*10.95,Vector3(10.6,4.,10.6),"carbon","baffle")
+	for j in 4:
+		_put(f,Vector3.UP*(9.8+j*.86),Vector3(9.7,.18,9.7),"metal","baffle")
+	var lid:=f.translated_local(Vector3(0,18.5,-6)).rotated_local(Vector3.RIGHT,1.42)
+	_put(lid,Vector3.ZERO,Vector3(11,.55,11),"metal","tube")
+	_put(lid,Vector3.UP*.33,Vector3(10.7,.32,10.7),"foil","baffle")
+	for j in 6:
+		_put(lid.rotated_local(Vector3.UP,TAU*j/6.),Vector3(0,.45,2.4),Vector3(.19,.24,4.7),"porcelain")
+	_put(f,Vector3(0,13.5,-5.35),Vector3(4.4,1.3,1.55),"foil")
+	for y in [-14.,-10.,-5.,-2.,3.,10.]:
+		var radius:=15.25 if y<0 else 11.3
+		_put(f,Vector3.UP*y,Vector3(radius,.44,radius),"foil" if y<0 else "metal","tube")
+	for j in 10:
+		var bay:=f.rotated_local(Vector3.UP,TAU*j/10.)
+		_put(bay,Vector3(0,-8,7.5),Vector3(3.4,5.8,.65),"porcelain")
+		_put(bay,Vector3(0,-8,7.9),Vector3(2.6,4.9,.18),"metal")
+	for side in [-1,1]:
+		_strut(f,Vector3(side*6,-9,0),Vector3(side*14,-11,1),.5,"metal")
+		_dish(f.translated_local(Vector3(side*14,-11,1)).rotated_local(Vector3.RIGHT,1.08),5.)
+		for y in [2,5,8]:
+			_put(f,Vector3(side*5.51,y,0),Vector3(.45,2.1,.65),"foil")
+	_put(f,Vector3.ZERO,Vector3(46,.6,.6),"foil")
+	for side in [-1,1]: _panel(f.translated_local(Vector3(side*19.,0,0)),20.,10.)
+	_station()
+	for s in range(4600,12800,80):
+		_section=floori(s/500.)
+		var side := -1 if rng.randi()%2 else 1
+		var relic:Transform3D=track.frame(s).translated_local(Vector3(side*rng.randf_range(32,128),rng.randf_range(-60,72),0))
+		relic=relic.rotated_local(Vector3.BACK,rng.randf_range(-PI,PI)).rotated_local(Vector3.UP,rng.randf_range(-1.,1.))
+		if s>=9600 and s<10700 and s%240==40:
+			_lab(relic,7.,8.)
+			for side_panel in [-1,1]:
+				_put(relic,Vector3(0,2*side_panel,0),Vector3(7.6,.7,7.6),"foil","tube")
+			_put(relic,Vector3.ZERO,Vector3(31,1,1),"metal")
+			for k in [-1,1]: _panel(relic.translated_local(Vector3(12*k,0,0)),14.,7.)
+			_dish(relic.translated_local(Vector3.UP*4.5).rotated_local(Vector3.RIGHT,.55),12.)
+		else:
+			for j in 8:
+				var p:=Vector3(rng.randf_range(-8,8),rng.randf_range(-9,9),rng.randf_range(-10,10))
+				var size:=Vector3(rng.randf_range(.5,4),.15,rng.randf_range(.4,3))
+				# Fragments of blankets, broken spars and hollow collars.
+				if j==0:
+					_put(relic,p,Vector3(2,.58,2),"metal","baffle",p)
+				elif j%3==1:
+					_put(relic,p,Vector3(.14,.16,size.x*1.7),"porcelain","box",p)
+				else:
+					_put(relic,p,size*.67,"metal" if j%2 else "foil","box",p)
+
+func atmosphere(game,s:float):
+	if DisplayServer.get_name()=="headless": return
+	var k:=smoothstep(1830.,4480.,s)
+	var env:Environment=game.env
+	env.fog_enabled=k<1.
+	env.fog_density=.0017*(1.-k)+.0035*exp(-pow((s-2690.)/210.,2.))
+	env.fog_light_color=Color("f4b298")
+	env.volumetric_fog_enabled=false
+	var release:=exp(-pow((s-3200.)/62.,2.)) if not game.race.controls.options.get("Reduced motion",0) else 0.
+	env.tonemap_exposure=.96+.64*release
+	env.ambient_light_energy=.72-k*.31
+	game.sun.light_energy=2.3
+	if _dawn!=k:
+		_dawn=k
+		_sky.set_shader_parameter("ascent",k)
+	_sky.set_shader_parameter("longitude",-.132+maxf(0.,s-3200.)*.000044+.097*smoothstep(5200.,8100.,s))
+	_sky.set_shader_parameter("tilt",.33*sin(s*.00124))
+	_sky.set_shader_parameter("eclipse",smoothstep(9100.,10700.,s)*(1.-smoothstep(11700.,12900.,s)))
+	_lane.set_shader_parameter("line_hint",float(game.race.controls.options.get("Racing line",0)))
+
+# Each half docks independently. The hinge rotates around the sill, keeping
+# the thruster axis parallel to the car throughout deployment.
+func _build_rig(car:Node3D):
+	var halves := []
+	for side in [-1,1]:
+		var hinge := Node3D.new()
+		car.add_child(hinge)
+		if not _wings.has(side):
+			_wings[side]=preload("res://orbit_wing.gd").new().build(side)
+			_wing_finish.shader=preload("res://orbit_foil.gdshader")
+		var wing:=MeshInstance3D.new()
+		wing.mesh=_wings[side]
+		wing.layers=1<<6
+		wing.material_override=_wing_finish
+		wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hinge.add_child(wing)
+		var flame:=MeshInstance3D.new()
+		var plume:=CylinderMesh.new()
+		plume.top_radius=.5
+		plume.bottom_radius=.02
+		plume.height=1.
+		plume.radial_segments=16
+		plume.rings=0
+		plume.cap_bottom=false
+		plume.cap_top=false
+		flame.mesh=plume
+		var ion:=ShaderMaterial.new()
+		ion.shader=preload("res://jet.gdshader")
+		ion.set_shader_parameter("tint",Color("54eaff"))
+		ion.set_shader_parameter("power",1.22)
+		flame.material_override=ion
+		flame.rotation.x=-PI*.5
+		flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		hinge.add_child(flame)
+		halves.append([hinge,flame,side])
+	_rigs.append(halves)
+
+func _process(_dt):
+	var race=get_parent().race
+	if not race or not is_instance_valid(race.player): return
+	# Drive from race distance so a restart or replay restores the same view.
+	for index in _rotors.size():
+		var rotor:=_rotors[index]
+		rotor.visible=race.distance>11000.
+		if rotor.visible:
+			var angle:float=(race.distance-13000.)*(.00064 if index==0 else -.00029)
+			rotor.basis=track.frame(13000).basis*Basis(Vector3.BACK,angle)
+	if _rigs.is_empty():
+		_build_rig(race.player)
+		for rival in race.opponents: _build_rig(rival)
+	for i in _rigs.size():
+		var s:float=race.distance if i==0 else race._ai_s[i-1]
+		if i>0 and get_parent().console and get_parent().console.page=="Replay": s=race.distance
+		var capture:=1.-smoothstep(1000.,1390.,s)
+		var unfold:=smoothstep(3160.,3860.,s)
+		for half in _rigs[i]:
+			var hinge:Node3D=half[0]
+			var flame:MeshInstance3D=half[1]
+			var side:float=half[2]
+			hinge.visible=s>=1000. and (i!=0 or not race.bonnet or race.finished)
+			if not hinge.visible: continue
+			hinge.position=Vector3(side*(1.06+capture*9.),.43+capture*3.6,.04-capture*15.)
+			hinge.rotation.z=side*(1.01-.99*unfold)
+			var power:=smoothstep(1800.,2010.,s)*(.7+.09*sin(s*.29))
+			if i==0 and race.boosting: power*=3.4
+			flame.visible=power>.01
+			if flame.visible:
+				flame.scale=Vector3(.56,power,.108)
+				flame.position=Vector3(side*1.49,.13,2.575+.5*power)

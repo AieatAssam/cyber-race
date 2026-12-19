@@ -177,7 +177,7 @@ func flush_batches():
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_custom_data=true
-		mm.mesh=models.get(key,tower_mesh if key=="glass" else cube)
+		mm.mesh=models.get(key,tower_mesh as Mesh if key=="glass" else cube)
 		mm.instance_count=batches[key].size()
 		for i in mm.instance_count:
 			var item=batches[key][i]
@@ -247,8 +247,8 @@ func flush_batches():
 			if level>0 or key.begins_with("Bay"): node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if RenderingServer.get_current_rendering_method()=="forward_plus" and key!="Shade":
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-			node.visibility_range_end_margin=0 if node.visibility_range_end<=378 else 42
-			node.visibility_range_begin_margin=0
+			node.visibility_range_end_margin=minf(65.,node.visibility_range_end*.16)
+			if node.visibility_range_begin>0.: node.visibility_range_begin_margin=24.
 			if key in ["RailFar","Barrier"]:
 				set_cell(node,mm.get_aabb().get_center(),4 if key=="Barrier" else 5)
 		add_child(node)
@@ -282,7 +282,7 @@ func tower(p,w,h,rot):
 		var sign_t=t.translated_local(Vector3(0,h*.71,20.5*k))
 		batch("marquee",sign_t.scaled_local(Vector3(13*k,26,.85)),Color(.18,1.08,1.68,kind) if kind%2 else Color(1.78,.16,.33,kind))
 	if h>128 and (tower_id%7==0 or h>810):
-		module("Icon"+str(5 if h>=1000 else (tower_id/7)%6),t.scaled_local(Vector3(k,h/200.,k)),color)
+		module("Icon"+str(5 if h>=1000 else (int(tower_id/7.))%6),t.scaled_local(Vector3(k,h/200.,k)),color)
 		return
 	# A closed, low-poly shadow hull per tower avoids shadowing thousands of individual fins.
 	batch("Shade",t.scaled_local(Vector3(k,h/32.,k)))
@@ -366,7 +366,7 @@ func district():
 					var arc_w=rng.randf_range(44,76)
 					var arc_base=Vector3(far_p.x,-40,far_p.z)
 					var arc_ang=rng.randf_range(-.4,.4)
-					if (i/312+side)%2==0:
+					if (int(i/312.)+side)%2==0:
 						batch("Arcology",Transform3D(Basis(Vector3.UP,arc_ang),arc_base).scaled_local(Vector3(arc_w/42.,arc_h/205.,arc_w/42.)),Color(arc_w,arc_h,rng.randf(),.35))
 					else:
 						tower_id+=1
@@ -408,7 +408,7 @@ func road():
 			box("alloy",Transform3D(Basis.IDENTITY,a.origin),Vector3(0,-a.origin.y*.5-4,0),Vector3(5,a.origin.y+2,5))
 			for d in [-1,1]:
 				beam("dark",a*Vector3(0,-14,0),a*Vector3(d*10,-1,0),2,2)
-				if s%210>18 and s%210<142: batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0))
+				if s%210>18 and s%210<142: batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0.))
 		if s%144==0 and not protected_span(s) and not (s>9000 and s<9400):
 			gantry(mid,s)
 		elif s%288==72 and s>200 and not protected_span(s) and not (s>8950 and s<9450) and (s<7400 or s>8550):
@@ -711,7 +711,7 @@ func landmarks():
 			var side=1 if s%420==0 and (s<4420 or s>5750) else -1
 			var sign_t=flat.translated_local(Vector3(24*side,16,0)).rotated_local(Vector3.UP,-side*.62)
 			var label=Label3D.new()
-			label.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][int(s/210)%4]
+			label.text=["N Ø V A\n//  09","O 2\nORBIT","V O L T\n+   +   +","A E R O\n2 0 6 2"][int(s/210.)%4]
 			label.font_size=96
 			label.pixel_size=.048
 			label.outline_size=0
@@ -745,7 +745,7 @@ func landmarks():
 		var t=track.frame(s)
 		for side in [-1,1]:
 			for h in range(-1,9):
-				var bay=t.translated_local(Vector3(14.4*side,h*5,0)).rotated_local(Vector3.UP,PI if side<0 else 0)
+				var bay=t.translated_local(Vector3(14.4*side,h*5,0)).rotated_local(Vector3.UP,PI if side<0 else 0.)
 				batch("Gallery",bay,Color(8,5,h*.07,.4))
 				if h%3==0: box("ice",bay,Vector3(.05,1.5,0),Vector3(.16,.13,7.5))
 			box("alloy",t,Vector3(13*side,20,0),Vector3(1,52,1))
@@ -850,8 +850,8 @@ func landmarks():
 		probe.blend_distance=16
 		add_child(probe)
 	for s in range(50,13000,80):
-		var lamp=AreaLight3D.new() if RenderingServer.get_current_rendering_method()=="forward_plus" and s in [50,930] else OmniLight3D.new()
-		var odd=((s-50)/80)%2==0
+		var lamp=AreaLight3D.new() as Light3D if RenderingServer.get_current_rendering_method()=="forward_plus" and s in [50,930] else OmniLight3D.new()
+		var odd=(int((s-50)/80.))%2==0
 		if lamp is AreaLight3D:
 			hero_lights.append(lamp)
 			lamp.visible=get_parent().tier==2

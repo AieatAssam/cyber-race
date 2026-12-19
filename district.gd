@@ -232,27 +232,27 @@ func _process(dt):
 	var reduced=opt.get("Reduced flash",0)
 	c.mats.storm.set_shader_parameter("reduced",bool(reduced))
 	for anchor in shows:
-		var show=shows[anchor]
+		var performance=shows[anchor]
 		var phase=(s-anchor)/95.
-		show.visible=phase> -4 and phase<1.3
-		if not show.visible: continue
+		performance.visible=phase> -4 and phase<1.3
+		if not performance.visible: continue
 		if absf(phase)<1.: active=SHOWS[anchor]
 		var base=track.frame(anchor+47)
 		match anchor:
 			485:
 				for j in 3:
-					show.get_child(j).position=Vector3(phase*29+(j-1)*12,8+abs(j-1)*3+sin(clock*5),-j*5)
-					show.get_child(j).rotation.z=sin(phase)*.48
+					performance.get_child(j).position=Vector3(phase*29+(j-1)*12,8+abs(j-1)*3+sin(clock*5),-j*5)
+					performance.get_child(j).rotation.z=sin(phase)*.48
 					beacons[j].visible=reduced or sin(clock*15+j)>.0
 			2050:
-				for dot in show.get_children():
+				for dot in performance.get_children():
 					dot.position=dot.get_meta("home")+Vector3(sin(dot.get_index()),cos(dot.get_index()),0)*28*smoothstep(.05,.55,phase)
 			3970:
-				show.visible=absf(phase)<.85 and (reduced or absf(phase)<.29 or cos(phase*18)>-.35)
-				if show.visible and not reduced: c.get_parent().sun.light_energy+=.86
-			6070: show.get_child(-1).position=Vector3(17*sin(phase*1.6),13+3*cos(phase),0)
+				performance.visible=absf(phase)<.85 and (reduced or absf(phase)<.29 or cos(phase*18)>-.35)
+				if performance.visible and not reduced: c.get_parent().sun.light_energy+=.86
+			6070: performance.get_child(-1).position=Vector3(17*sin(phase*1.6),13+3*cos(phase),0)
 			7210:
-				for bird in show.get_children():
+				for bird in performance.get_children():
 					var j=bird.get_index()
 					bird.position=Vector3(phase*42+sin(j*8.)*17,10+sin(j)*6+phase*9,-j*.64)
 					for wing in bird.get_children(): wing.rotation.z=signf(wing.position.x)*sin(clock*11+j)*.84
@@ -263,11 +263,11 @@ func _process(dt):
 				order.sort_custom(func(a,b):return a[0]>b[0])
 				tickers[0].text="01  %s     02  %s     03  %s"%[order[0][1],order[1][1],order[2][1]]
 			10185:
-				show.transform=base.translated_local(Vector3(phase*31,14,6)).rotated_local(Vector3.UP,.24)
+				performance.transform=base.translated_local(Vector3(phase*31,14,6)).rotated_local(Vector3.UP,.24)
 				tickers[1].text=["A U R O R A","FLY   /   62"][int(clock)%2]
-			11230: show.transform=base.translated_local(Vector3(phase*69,16+phase*4,13)).rotated_local(Vector3.BACK,-phase*.24)
+			11230: performance.transform=base.translated_local(Vector3(phase*69,16+phase*4,13)).rotated_local(Vector3.BACK,-phase*.24)
 			12890:
-				for burst in show.get_children():
+				for burst in performance.get_children():
 					var p=fposmod(phase*.87+burst.get_index()*.23+.5,1.)
 					burst.scale=Vector3.ONE*maxf(.01,p*1.74)
 					burst.visible=p<.98 and not reduced

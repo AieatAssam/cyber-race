@@ -16,7 +16,9 @@ uniform float airbrake = 0.0;
 void fragment(){
  vec2 v=SCREEN_UV-vec2(.5,.46);
  float mask=smoothstep(.255,.625,length(v*vec2(1.25,.88)));
- vec2 step_uv=v*amount*mask*.006;
+ // Ease into peripheral blur without a sharp boundary around the car.
+ float blur=smoothstep(.018,.20,amount*mask);
+ vec2 step_uv=v*amount*mask*.009;
  vec2 uv=SCREEN_UV;
  vec2 plume=(abs(v)-vec2(.055,.254))*vec2(31.,14.);
  uv.x+=heat*.0025*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
@@ -37,16 +39,20 @@ void fragment(){
   }
  }
  vec3 col=textureLod(screen_texture,uv,0.).rgb;
- if(amount*mask>.018) for(int i=1;i<=5;i++){
+ if(blur>0.){
+  vec3 original=col;
+  for(int i=1;i<=3;i++){
   col+=textureLod(screen_texture,uv-step_uv*float(i),0.).rgb;
+  }
+  col=mix(original,col*.25,blur);
  }
- col=col/(amount*mask>.018?6.:1.)+bead*vec3(.64,.84,1.);
+ col+=bead*vec3(.64,.84,1.);
  if(finish_edges || sharpening>0.){
   vec2 dx=vec2(SCREEN_PIXEL_SIZE.x,0.),dy=vec2(0.,SCREEN_PIXEL_SIZE.y);
   vec3 a=texture(screen_texture,uv-dx).rgb,b=texture(screen_texture,uv+dx).rgb;
   vec3 c=texture(screen_texture,uv-dy).rgb,d=texture(screen_texture,uv+dy).rgb;
   vec3 mean=(a+b+c+d)*.25;
-  if(finish_edges){
+  if(finish_edges && blur<.99){
    // Follow the local edge tangent. The small cross-edge contribution
    // softens single-pixel steps without sharpening the bloom halo.
    vec3 luma=vec3(.25,.62,.13);
@@ -60,7 +66,7 @@ void fragment(){
    col=mix(col,mean,.46*smoothstep(.013,.074,residual)*(1.-smoothstep(.04,.19,contrast)));
    col=mix(col,mix(along,mean,.49),.77*smoothstep(.025,.19,contrast));
   }
-  vec3 delta=col-mean;
+  vec3 delta=(col-mean)*(1.-blur);
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
  }
  if(boost*mask>.001){

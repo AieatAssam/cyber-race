@@ -44,6 +44,7 @@ var scales=[]
 var wheels=[]
 var trails=[]
 var _vortex_trails=[]
+var plumes: Array[MeshInstance3D] = []
 var jet=ShaderMaterial.new()
 var vapor=[]
 var _vent_plumes=[]
@@ -55,6 +56,7 @@ var _brake_mats:Array[ShaderMaterial]=[]
 var _brake_base_tint:=Color(2.1,.24,.29)
 var _heat_core_mat:ShaderMaterial
 var hero=false
+var _suspension_ray := PhysicsRayQueryParameters3D.new()
 var suspension:=0.0
 var _chassis_pitch:=0.0
 
@@ -85,12 +87,21 @@ func _ready() -> void:
 		_vent_mat.shader=preload("res://vent.gdshader")
 		for side in [-1,1]:
 			var plume=MeshInstance3D.new()
-			plume.mesh=PlaneMesh.new()
-			plume.mesh.size=Vector2(.71,3.1)
-			plume.position=Vector3(side*.68,.43,4.12)
+			var nozzle := CylinderMesh.new()
+			nozzle.top_radius = .275
+			nozzle.bottom_radius = .025
+			nozzle.height = 3.1
+			nozzle.radial_segments = 20
+			nozzle.rings = 0
+			nozzle.cap_top = false
+			nozzle.cap_bottom = false
+			plume.mesh = nozzle
+			plume.rotation.x = -PI*.5
+			plume.position = Vector3(side*.665,.422,4.12)
 			plume.material_override=jet
 			plume.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(plume)
+			plumes.append(plume)
 			var trail=Trail3D.new()
 			trail.position=Vector3(.94*side,.77,2.57)
 			trail.lifetime=.024
@@ -162,6 +173,8 @@ func _apply_paint(node: Node) -> void:
 			var source := mesh_instance.get_active_material(surface) as StandardMaterial3D
 			if source != null and (source.resource_name.contains("ceramic titanium") or source.resource_name.contains("continuous ceramic")):
 				mesh_instance.set_surface_override_material(surface,skin)
+				if hero:
+					mesh_instance.set_instance_shader_parameter("panel_origin",mesh_instance.position)
 			elif source and "smoked obsidian" in source.resource_name:
 				var canopy=source.duplicate()
 				canopy.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -486,11 +499,19 @@ func _physics_process(delta):
 		skin.set_shader_parameter("tint",paint)
 		skin.set_shader_parameter("damage",race.impact)
 		skin.set_shader_parameter("impact_flash",race.damage_flash)
-		skin.set_shader_parameter("zone_damage",race.damage_zones)
+		skin.set_shader_parameter("zone_damage",race.wreck_zones if race.wreck_timer>0. else race.damage_zones)
+		skin.set_shader_parameter("rebuild",race.repair_progress if race.wreck_timer>0. else -1.)
+		skin.set_shader_parameter("quiet_fx",bool(race.controls.options.get("Reduced flash",0)))
 		skin.set_shader_parameter("hull_damage",hull_dmg)
 		if race.drift_tier: color=[color,Color.CYAN,Color.ORANGE,Color.MAGENTA][race.drift_tier]
 		var jet_col := Color(0.28, 0.92, 1.0) if (race.boost_ready and not race.boosting) else color
 		var jet_pow := 1.0 if race.boosting else ((0.16 + 0.10 * sin(race.elapsed * 10.0)) if race.boost_ready else 0.0)
+		for plume in plumes:
+			plume.visible = show_ext and jet_pow > 0.0 and not race.finished
+			if plume.visible:
+				# Keep the nozzle end fixed as the exhaust extends.
+				plume.scale.y = (0.76 + 0.24 * v) if is_boosting else 0.24 + jet_pow
+				plume.position.z = 2.57 + 1.55 * plume.scale.y
 		jet.set_shader_parameter("tint", jet_col)
 		jet.set_shader_parameter("power", jet_pow)
 		for trail in trails:
@@ -510,13 +531,14 @@ func _physics_process(delta):
 
 		var parts_ok: bool = bool(race.controls.options.get("Particles", 1)) and show_ext and not race.finished
 		if _damage_smoke:
-			_damage_smoke.emitting = parts_ok and hull_dmg > 0.25
+			_damage_smoke.emitting = parts_ok and hull_dmg > 0.25 and race.wreck_timer<=0.
 			_damage_smoke.color = Color(0.14, 0.15, 0.18, clampf((hull_dmg - 0.25) * 0.85, 0.12, 0.65))
 		if _damage_sparks:
-			var spark_on: bool = parts_ok and (race.impact > 0.05 or (hull_dmg > 0.50 and sin(race.elapsed * 19.0) > 0.35))
+			var spark_on: bool = parts_ok and not race.controls.options.get("Reduced flash",0) and (race.wreck_timer>0. or race.impact > 0.05 or (hull_dmg > 0.50 and sin(race.elapsed * 19.0) > 0.35))
 			_damage_sparks.emitting = spark_on
 			_damage_sparks.position.x = -0.95 if race.damage_zones.x > race.damage_zones.y else (0.95 if race.damage_zones.y > 0.1 else 0.0)
-			_damage_sparks.color = Color(1.0, 0.62, 0.18, 0.95)
+			_damage_sparks.position.z = lerpf(-2.25,2.25,race.repair_progress) if race.wreck_timer>0. else 1.7
+			_damage_sparks.color = Color(.24,1.7,3.8,.96)
 		if _wall_sparks:
 			_wall_sparks.emitting = parts_ok and wall_t > 0.08 and speed > 25.0 and race.track.adhesion(race.distance) > 0.08  # not on mag-rail climbs
 			_wall_sparks.color = Color(0.28, 0.86, 1.0, 0.85 * wall_t)
@@ -546,7 +568,7 @@ func _physics_process(delta):
 		var camber := (-0.14 if wheel.name.contains("L") else 0.14) * wall_t
 		wheel.basis=Basis(Vector3.UP,w_steer)*Basis(Vector3.BACK,camber)*Basis(Vector3.RIGHT,roll)
 	for fan in fans: fan.rotate_object_local(Vector3.BACK,delta*(14.+v*96.))
-	contact.visible=race.track.air_height(s)==0 and (not hero or race.hop_height<.2)
+	contact.visible=not (race.track.stage=="orbit" and s>=3200.) and race.track.air_height(s)==0 and (not hero or race.hop_height<.2)
 	var dmg_flicker := 1.0
 	if hero and race.health < 0.55 and sin(race.elapsed * 37.0) > 0.72:
 		dmg_flicker = 0.25
@@ -560,14 +582,16 @@ func _physics_process(delta):
 		var hc_col := Color(0.28, 0.88, 1.0) if (purge_wave > 0.08 and not hard_decel) else Color(1.4, 0.18, 0.08)
 		_heat_core_mat.set_shader_parameter("tint", hc_col * (0.35 + 2.6 * maxf(thermal, venting)))
 	skin.set_shader_parameter("velocity",v)
+	var space := get_world_3d().direct_space_state
 	var up=global_basis.y
 	var sum=0.
 	var hits=0
 	for z in [-1.49,1.48]:
 		for x in [-.96,.96]:
 			var hub=global_transform*Vector3(x,0,z)
-			var ray=PhysicsRayQueryParameters3D.create(hub+up*.72,hub-up*.72)
-			var hit=get_world_3d().direct_space_state.intersect_ray(ray)
+			_suspension_ray.from = hub + up*.72
+			_suspension_ray.to = hub - up*.72
+			var hit = space.intersect_ray(_suspension_ray)
 			if hit:
 				sum+=(hit.position-hub).dot(up)
 				hits+=1

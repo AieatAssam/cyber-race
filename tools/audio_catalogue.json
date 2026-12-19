@@ -8,6 +8,10 @@
     "settings": {},
     "local_say": ["Samantha", "198"]
   },
+  "announcer": {
+    "name": "Daniel", "voice_id": "onwK4e9ZLuTAKqWW03F9", "model_id": "eleven_v3",
+    "settings": {"stability": 0.5}
+  },
   "music": {
     "bpm": 160, "bars": 16, "seconds": 24.0, "request_seconds": 30, "model_id": "music_v1",
     "roles": ["pad", "pulse", "lead", "dawn"],
@@ -16,6 +20,12 @@
     "lufs": -16.0
   },
   "assets": [
+    {"id": "intro_city", "stage": "city", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Welcome to Strata City. Those towers went up after the blackout of twenty forty-nine."},
+    {"id": "intro_preserve", "stage": "preserve", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "You're racing through the Preserve. Thirty years ago, this whole valley was ash."},
+    {"id": "intro_ocean", "stage": "ocean", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "The Drowned Coast. That road beneath the waves was still open in twenty fifty-two."},
+    {"id": "intro_hekla", "stage": "hekla", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Welcome to Hekla Deep. Last winter, this circuit was a working foundry."},
+    {"id": "intro_moon", "stage": "moon", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Mare Tranquillitatis. For one night, the lunar freight line belongs to the racers."},
+    {"id": "intro_orbit", "stage": "orbit", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Orbital Relay. Clear the launch tower, and your next stop is low Earth orbit."},
     {"id": "vo_online", "stage": "shared", "kind": "voice", "keep": true, "text": "Systems online. Copilot active."},
     {"id": "vo_turn_left", "stage": "shared", "kind": "voice", "keep": true, "text": "Sharp left ahead."},
     {"id": "vo_turn_right", "stage": "shared", "kind": "voice", "keep": true, "text": "Sharp right ahead."},
