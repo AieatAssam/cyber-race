@@ -445,16 +445,36 @@ func grid():
 		label("GO" if go else str(ceili(race.countdown)),cx,y,94,VOLT,CENTER,true)
 	if not go:
 		var game=race.get_parent()
-		if race.sound and not race.sound.intro_line.is_empty():
-			var caption:String=race.sound.intro_line
-			var extent:=body.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x
-			draw_rect(Rect2(cx-extent*.5-20,y+60,extent+40,48),Color("031124df"))
-			label(caption,cx,y+92,22,WHITE,CENTER)
+		if race.sound and not race.sound.intro_line.is_empty(): intro_caption(cx)
 		if game.tour_index>=0:
 			label("CAMPAIGN   /   %02d OF %02d" % [game.tour_index+1,game.TOUR.size()],cx,y-95,19,ICE,CENTER,true)
 		label("THROTTLE AT GO",cx,y+36,16,WHITE,CENTER)
 		if race.controls.touch: return
 		draw_controls_strip(self, cx, height - 48.0)
+
+# Lower-third subtitle between the radar and the speedometer, above the controls strip.
+func intro_caption(cx:float):
+	var caption:String=race.sound.intro_line
+	var px := 24
+	# Balance the lines instead of leaving a short widow under a full one.
+	var flat := body.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	var measure := minf(820.,flat/ceilf(flat/820.)+60.)
+	var box := body.get_multiline_string_size(caption,CENTER,measure,px)
+	var base := height-(64. if race.controls.touch else 104.)
+	var top := base-box.y
+	# Soft translucent band: solid behind the text, fading to nothing on every side.
+	var xs := [cx-box.x*.5-150.,cx-box.x*.5+40.,cx+box.x*.5-40.,cx+box.x*.5+150.]
+	var ys := [top-22.,top+6.,base+2.,base+26.]
+	for i in 3:
+		for j in 3:
+			var quad := PackedVector2Array([Vector2(xs[i],ys[j]),Vector2(xs[i+1],ys[j]),Vector2(xs[i+1],ys[j+1]),Vector2(xs[i],ys[j+1])])
+			var tint := PackedColorArray()
+			for corner in [[i,j],[i+1,j],[i+1,j+1],[i,j+1]]:
+				tint.append(Color(BLACK,.55 if corner[0] in [1,2] and corner[1] in [1,2] else 0.))
+			draw_polygon(quad,tint)
+	var first := top+body.get_ascent(px)
+	draw_multiline_string_outline(body,Vector2(cx-measure*.5,first),caption,CENTER,measure,px,-1,4,Color(BLACK,.8))
+	draw_multiline_string(body,Vector2(cx-measure*.5,first),caption,CENTER,measure,px,-1,WHITE)
 
 func results():
 	draw_rect(Rect2(0,0,width,height),Color(BLACK,.60))

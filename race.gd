@@ -446,6 +446,13 @@ func _drive_player(delta: float) -> void:
 		var flat := Vector3(1., 0., 1.)
 		bend = (road_now.basis.z*flat).signed_angle_to(road_next.basis.z*flat, Vector3.UP) / 8.0
 		bend_ahead = (road_next.basis.z*flat).signed_angle_to(road_ahead.basis.z*flat, Vector3.UP) / 12.0
+	# Orbit's ascent pitches and rolls the road: about world-up that reads as a steady
+	# turn and drags the car sideways. Measure the bend in the road's own plane.
+	if track.stage == "orbit":
+		var near: Vector3 = road_now.basis.inverse() * road_next.basis.z
+		var far: Vector3 = road_next.basis.inverse() * road_ahead.basis.z
+		bend = -atan2(near.x, near.z) / 8.0
+		bend_ahead = -atan2(far.x, far.z) / 12.0
 	var wall_t: float = track.adhesion(distance)
 	wall_adhesion = wall_t if track.CLIMBS.is_empty() else maxf(wall_t, track.climb(distance))
 	wall_angle_deg = rad_to_deg(acos(clampf(road_now.basis.y.y, -1.0, 1.0)))
@@ -503,9 +510,10 @@ func _drive_player(delta: float) -> void:
 		drift_input = not lane_pad and absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
 	else:
 		steer_input = controls.steer()
-		# 0 Off: pure input. 1 Light: gentle heading hint. 2 Full: heading alignment plus lane centring.
+		# 0 Off: pure input. 1 Light: half the bend plus a heading hint. 2 Full: heading alignment plus lane centring.
 		match assist_level():
-			1: steer_input = clampf(steer_input - _yaw * 0.14, -1.0, 1.0)
+			# Light follows half of each bend by itself and straightens the car; the driver does the rest.
+			1: steer_input = clampf(steer_input - bend * speed * 0.5 / maxf(0.55, turn_authority) - _yaw * 0.3, -1.0, 1.0)
 			2: steer_input = clampf(steer_input - (_lateral * 0.032 + _yaw * 0.45), -1.0, 1.0)
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral) > 7.4 and speed > 110.0)
@@ -1001,7 +1009,8 @@ func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
 	if track.stage == "orbit" and s > 3170.:
 		var lift := smoothstep(3170.,3700.,s)
-		pose = pose.translated_local(Vector3.UP*lift*(.84+.17*sin(s*.022+lane)))
+		# A slow, shallow float: anything faster or tied to the lane reads as a fake bob.
+		pose = pose.translated_local(Vector3.UP*lift*(.84+.035*sin(s*.006)))
 		pose = pose.rotated_local(Vector3.BACK,clampf(yaw*1.6,-.42,.42)*lift)
 	return pose
 

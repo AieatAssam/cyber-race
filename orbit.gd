@@ -113,27 +113,66 @@ func build(route):
 		label.transform=route.frame(marker[0]).translated_local(Vector3.UP*9.)
 		label.visibility_range_end=320.
 		add_child(label)
-	# Horizontal cloud decks pass below the camera as the track turns vertical.
-	for i in 4:
-		var bank:=MeshInstance3D.new()
-		var plane:=PlaneMesh.new()
-		plane.size=Vector2(4100,4100)
-		bank.mesh=plane
-		bank.position=route.frame([2480.,2600.,2810.,3020.][i]).origin
-		var vapor:=ShaderMaterial.new()
-		vapor.shader=preload("res://orbit_clouds.gdshader")
-		vapor.set_shader_parameter("field",tex)
-		vapor.set_shader_parameter("layer",float(i))
-		bank.material_override=vapor
-		bank.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		bank.visibility_range_end=1980.
-		add_child(bank)
+	_cloud_decks(route)
 	_spaceport()
 	_corridor()
 	_relics()
 	_flush(self)
 	_terminal()
 	process_priority = 95
+
+
+# Dawn cloud decks the climb punches through. Each deck is a stack of shells
+# sharing one vertical axis, so transparent sorting always follows height.
+# Fades are tied to world position, height and depth, never to camera range.
+var _clouds: Node3D
+
+func _cloud_decks(route):
+	var noise := FastNoiseLite.new()
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = .006
+	noise.fractal_octaves = 5
+	noise.domain_warp_enabled = true
+	noise.domain_warp_amplitude = 22.
+	var field := NoiseTexture2D.new()
+	field.width = 1024
+	field.height = 1024
+	field.seamless = true
+	field.generate_mipmaps = true
+	field.noise = noise
+	var centre:Vector3 = route.frame(2700.).origin
+	var span := Vector2(route.frame(1830.).origin.y, route.frame(4250.).origin.y)
+	_clouds = Node3D.new()
+	add_child(_clouds)
+	# Track distance of the deck base, thickness, shells, coverage, seed.
+	for deck in [[2530.,110.,5,.58,0.],[2860.,55.,3,.44,.31],[3110.,20.,2,.32,.67]]:
+		var base:float = route.frame(deck[0]).origin.y
+		var shells:int = deck[2]
+		for i in shells:
+			var h := float(i)/float(shells-1)
+			var bank := MeshInstance3D.new()
+			var plane := PlaneMesh.new()
+			plane.size = Vector2(18000,18000)
+			bank.mesh = plane
+			bank.position = Vector3(centre.x, base+h*deck[1], centre.z)
+			var vapor := ShaderMaterial.new()
+			vapor.shader = preload("res://orbit_clouds.gdshader")
+			vapor.set_shader_parameter("field",field)
+			vapor.set_shader_parameter("span",span)
+			vapor.set_shader_parameter("slab",Vector2(base,base+deck[1]))
+			vapor.set_shader_parameter("shell",h)
+			vapor.set_shader_parameter("coverage",deck[3])
+			vapor.set_shader_parameter("seed",deck[4])
+			vapor.set_shader_parameter("opacity",1.-pow(.05,1./shells))
+			bank.material_override = vapor
+			bank.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_clouds.add_child(bank)
+	get_tree().process_frame.connect(_cloud_tick)
+
+# The planet view in the sky shader takes over once the car is above the decks.
+func _cloud_tick():
+	var race = get_parent().race
+	if race: _clouds.visible = race.distance < 4400.
 
 func _load_cockpit():
 	var trim := {}

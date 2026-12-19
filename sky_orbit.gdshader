@@ -82,7 +82,8 @@ void sky(){
 	vec3 air=mix(vec3(1.3,.54,.29),vec3(.048,.21,.58),smoothstep(-.055,.29,d.y));
 	vec2 clouds_uv=d.xz*.15/max(d.y+.05,.04);
 	float haze=texture(weather_map,clouds_uv).r;
-	air+=vec3(1.,.64,.51)*smoothstep(.51,.83,haze)*smoothstep(.0,.12,d.y);
+	// Thin high cloud above the decks; it clears early in the climb.
+	air+=vec3(1.,.64,.51)*smoothstep(.5,.9,haze)*smoothstep(.0,.12,d.y)*(1.-smoothstep(.1,.45,ascent));
 	air+=vec3(1.,.51,.22)*pow(glare,13.)*1.3;
 	vec3 space=vec3(.0009,.002,.009)+texture(stars,globe_uv(d)).rgb*1.85;
 	space=moon(space,d,sun);

@@ -91,32 +91,43 @@ func _ready():
 		shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		shutter.color=Color("030610")
 		shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
+		# Fixed sizes in the 1600 x 900 reference canvas; the stretch mode scales them and the container keeps them centred at any aspect.
+		var stack:=VBoxContainer.new()
+		var centre:=CenterContainer.new()
+		shutter.add_child(centre)
+		centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		centre.add_child(stack)
+		stack.add_theme_constant_override("separation",0)
 		var brand:=TextureRect.new()
-		shutter.add_child(brand)
+		stack.add_child(brand)
 		brand.texture=preload("res://brand/strata.png")
 		brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
 		brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		brand.set_anchor_and_offset(SIDE_LEFT,.33,0)
-		brand.set_anchor_and_offset(SIDE_RIGHT,.67,0)
-		brand.set_anchor_and_offset(SIDE_TOP,.38,0)
-		brand.set_anchor_and_offset(SIDE_BOTTOM,.52,0)
+		brand.custom_minimum_size=Vector2(480,70)
+		var face:=SystemFont.new()
+		face.font_names=PackedStringArray(["Avenir Next","Helvetica Neue","Arial"])
+		face.font_weight=600
+		var tracked:=FontVariation.new()
+		tracked.base_font=face
+		tracked.spacing_glyph=3
 		var loading_label:=Label.new()
-		shutter.add_child(loading_label)
-		loading_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		stack.add_child(loading_label)
+		loading_label.custom_minimum_size.y=96
 		loading_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		loading_label.vertical_alignment=VERTICAL_ALIGNMENT_CENTER
-		loading_label.offset_top=get_viewport().size.y*.16
+		loading_label.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM
 		loading_label.text="LOADING COURSE"
-		loading_label.add_theme_font_size_override("font_size",roundi(get_viewport().size.y/42.))
-		loading_label.modulate=Color("4ff5fc")
+		loading_label.add_theme_font_override("font",tracked)
+		loading_label.add_theme_font_size_override("font_size",15)
+		loading_label.add_theme_color_override("font_color",Color("4ff5fc"))
 		_loading_label=loading_label
+		var gap:=Control.new()
+		stack.add_child(gap)
+		gap.custom_minimum_size.y=12
 		var rail:=ColorRect.new()
-		shutter.add_child(rail)
-		rail.color=Color("4ff5fc",.18)
-		rail.set_anchor_and_offset(SIDE_LEFT,.38,0)
-		rail.set_anchor_and_offset(SIDE_RIGHT,.62,0)
-		rail.set_anchor_and_offset(SIDE_TOP,.705,0)
-		rail.set_anchor_and_offset(SIDE_BOTTOM,.71,0)
+		stack.add_child(rail)
+		rail.color=Color("4ff5fc",.16)
+		rail.custom_minimum_size=Vector2(320,3)
+		rail.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 		_loading_bar=ColorRect.new()
 		rail.add_child(_loading_bar)
 		_loading_bar.color=Color("4ff5fc")
