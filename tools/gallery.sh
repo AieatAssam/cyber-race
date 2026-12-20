@@ -11,7 +11,7 @@ native() {
 native --fixed-fps 30 -- --demo --balanced --details
 camera=""
 for preset in 0 1 2 3 4; do
-    native --fixed-fps 30 -- --demo --preset="$preset" --preset-shot --seed=2062
+    native --fixed-fps 30 -s tools/gallery_preview.gd -- --demo --preset="$preset" --preset-shot --seed=2062
     current=$(grep '^Preset camera ' "$log")
     if [ -n "$camera" ] && [ "$camera" != "$current" ]; then
         echo "Camera or frame changed at preset $preset"
@@ -55,6 +55,7 @@ grep -q '^Relay links [1-7] barriers 0' "$log"
 python3 tools/captures.py --orbit "$orbit" --since "$start"
 native --fixed-fps 60 -- --balanced --ui-test
 grep -q 'Touch checks complete' "$log"
+native --fixed-fps 30 -s tools/gallery_preview.gd -- --demo --balanced --stage=preserve --seed=206207 --garage-shots
 native --fixed-fps 10 -- --demo --balanced --playback-test
 for stage in city preserve moon; do
     native --fixed-fps 30 -- --stage="$stage" --demo --balanced --gallery-pad

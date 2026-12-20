@@ -45,9 +45,9 @@ moon_shots = {
 
 # OCEAN: --stage=ocean --capture --shots=DIR saves DIR/s<metres>.png.
 ocean_shots = {
-    "storm-wall": 1500, "curtain-plunge": 3590, "kelp": 4600, "reef": 5600,
-    "drowned-city": 7100, "trench": 8800, "ascent-burst": 10420, "floating-city": 11000,
-    "surface-from-below": 3690, "caustics-car": 3735, "headlights": 5640,
+    "storm-wall": 1500, "curtain-plunge": 3560, "kelp": 5100, "reef": 5600,
+    "drowned-city": 7500, "trench": 8800, "ascent-burst": 10500, "floating-city": 11000,
+    "surface-from-below": 3690, "caustics-car": 3700, "headlights": 6100,
     "wall-gap": 2040, "corkscrew": 4580, "launch-climb": 9930,
 }
 
@@ -59,8 +59,8 @@ hekla_shots = {
 }
 
 orbit_shots = {
-    "launch-site": 300, "docking": 1160, "accelerator": 2220, "release": 3260,
-    "clouds": 2700, "horizon": 3740,
+    "launch-site": 300, "docking": 1460, "accelerator": 2220, "release": 3560,
+    "clouds": 2700, "horizon": 3930,
     "earthrise": 4300, "relay": 4440, "sputnik": 4950, "booster": 5650,
     "sail": 6880, "night": 10410,
     "hubble": 7370, "station": 8900, "aurora": 11350, "terminal": 12840,
@@ -82,7 +82,8 @@ def check_png(path, since=0):
 def check_gallery(since=0):
     screens = {"aa-before", "aa-after", "aa-settings", "grid", "cockpit", "title",
                "settings", "mobile", "touch", "paddles", "tilt", "layout", "photo",
-               "driving", "garage", "pause", "results", "replay"}
+               "driving", "garage", "pause", "results", "replay",
+               "start-grid", "garage-flight", "touch-race", "flux-lotus"}
     screens.update("preset-" + key for key in "low medium high ultra cinematic".split())
     screens.update("detail-" + key for key in "beacon drone cars craft furniture people rear ribbons trees wing".split())
     screens.update("preserve-" + key for key in preserve_shots)

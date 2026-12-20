@@ -10,15 +10,15 @@ Choose from ten chassis and race six 13 km courses, each with an alternate Flux 
 |---|---|
 | ![A building-sized holographic whale swims over the road in the undercity](captures/whale.png) | ![Launch towers and arcologies on the far shore of the lake](captures/preserve-spaceport.png) |
 | **[Mare Tranquillitatis](#mare-tranquillitatis)** | **[The Drowned Coast](#the-drowned-coast)** |
-| ![Open vacuum on the lunar mare under Earth and a hard sun](captures/moon-mare.png) | ![Halcyon's ring road between white terraced arcologies](captures/ocean-floating-city.png) |
+| ![Racing towards a glowing gate under the black sky of the lunar mare](captures/moon-mare.png) | ![Halcyon's ring road between white terraced arcologies](captures/ocean-floating-city.png) |
 | **[Hekla Deep](#hekla-deep)** | **[Orbital Relay](#orbital-relay)** |
-| ![The foundry cavern: lava falls, crucibles and gantries beside the heat-shielded viaduct](captures/hekla-foundry.png) | ![Flight rig above the limb of Earth](captures/orbit-earthrise.png) |
+| ![Lava falls beside the elevated foundry road](captures/hekla-foundry.png) | ![Flight rig above the limb of Earth](captures/orbit-earthrise.png) |
 
 Choose **Location** on the title screen and press left or right to switch courses. The game remembers your choice. Race against five rivals, chase your ghost in Time Trial or try the daily seed.
 
-*Screenshots span several builds and graphics presets on Apple M5. The [touch preview](captures/mobile.png) shows desktop touch emulation.*
+*Captured in Godot 4.8 at 1920×1080 on Apple M5 with the Forward+ renderer. [Touch controls](#touch) are shown using desktop touch emulation. Images labelled “Earlier” show older builds for comparison.*
 
-**Contents:** [Flux Tour](#flux-tour) · [Garage](#garage) · [Locations](#strata-city) · [Features](#features) · [Graphics](#graphics-presets) · [Playing](#on-the-grid) · [Controls](#controls) · [Download](#download) · [Run from source](#run-from-source)
+**Contents:** [Flux Tour](#flux-tour) · [Garage](#garage) · [Locations](#strata-city) · [Features](#features) · [Graphics](#graphics-presets) · [Playing](#on-the-grid) · [Controls](#controls) · [Touch](#touch) · [Download](#download) · [Run from source](#run-from-source)
 
 ## Flux Tour
 
@@ -39,11 +39,11 @@ Watch the distance countdown and aim for the landing chevrons. In Orbital Relay,
 
 ## Garage
 
-Open **Garage** from the title or results screen. Drag to rotate the car and compare top speed, acceleration, aero grip, boost and armour. Try any of the 15 liveries on any chassis. Choose **Buy / equip** for the chassis and livery separately using banked credits.
+Open **Garage** from the title or results screen. Drag to rotate the car and compare top speed, acceleration, aero grip, boost and armour. Try any of the 15 liveries on any chassis. Select **Chassis** or **Livery**, then use the purchase row for that item. It shows the price, the credits you still need or an option to equip an owned item.
 
 | Chassis preview | Aero test |
 |---|---|
-| ![Zenith in the Rosé livery with performance ratings and paint swatches](captures/garage.png) | ![Zenith deploying matching pink orbital wings during the aero test](captures/garage-flight.png) |
+| ![Spectre in Alpine blue with performance ratings and paint swatches](captures/garage.png) | ![Zenith deploying lime-green wings to match its Reactor livery](captures/garage-flight.png) |
 
 Start with the balanced **Wraith**. Try **Valkyrie** for speed, **Aegis** for downforce or **Bastion** for armour. The rest of the lineup includes **Spectre**, **Helios**, **Kestrel**, **Vesper**, **Mantis** and **Zenith**.
 
@@ -56,7 +56,7 @@ Start on rain-slick streets beneath the neon towers of the Undercity. The road c
 | | |
 |---|---|
 | ![Electro-adhesion wall ride with the city turned sideways](captures/wall.png) | ![The ORBIT sign and sky city above the cloud deck](captures/skyline.png) |
-| ![Maglev pacing the cars through the Aeroport tier](captures/maglev.png) | ![Cockpit view with AR range markers on rivals](captures/cockpit.png) |
+| ![A lit train runs parallel to the road through Aéroport](captures/maglev.png) | ![Cockpit instruments beneath the blue lights of the tunnel](captures/cockpit.png) |
 
 <details>
 <summary>More of the city, tier by tier</summary>
@@ -65,8 +65,8 @@ Start on rain-slick streets beneath the neon towers of the Undercity. The road c
 | --- | --- | --- |
 | ![Holographic jellyfish floating over a wet market street](captures/medusae.png) | ![Cargo pods in transparent transit tubes above the race](captures/freight-tubes.png) | ![Illuminated bridge leaves closing overhead](captures/folding-bridge.png) |
 | ![The Echo stage reflected in the mirror wall](captures/echo.png) | ![A heavy lift carrier descending over the pack](captures/carrier.png) | ![Rotating sculpture above the fountain plaza](captures/fountains.png) |
-| ![Strings of lanterns above the wet market road](captures/lanterns.png) | ![Evaporator towers with amber collars](captures/evaporators.png) | ![Tilted solar collectors cresting the cloud deck](captures/solar.png) |
-| ![Pink rib vault over the tram hall](captures/tram-hall.png) | ![Planted aqueduct and spillways](captures/aqueduct.png) | ![Cable stays at the cloud harbour](captures/harbour.png) |
+| ![Strings of lanterns above the wet market road](captures/lanterns.png) | ![Evaporator towers with amber collars](captures/evaporators.png) | ![Amber chevrons over the road in Skyline](captures/solar.png) |
+| ![Pink rib vault over the tram hall](captures/tram-hall.png) | ![Water spilling down beside the elevated road](captures/aqueduct.png) | ![Cable stays at the cloud harbour](captures/harbour.png) |
 
 </details>
 
@@ -78,7 +78,7 @@ The magnetic rail carries you up the alpine headwall. Line up for the 200 m gorg
 
 | | |
 |---|---|
-| ![Low sun through giant sequoia trunks beside the carriageway](captures/preserve-old-growth.png) | ![The heavy rocket lifting off its pad, contrail rising from the spaceport](captures/preserve-liftoff.png) |
+| ![Low sun through giant sequoia trunks beside the carriageway](captures/preserve-old-growth.png) | ![A distant rocket plume to the left of the meadow straight](captures/preserve-liftoff.png) |
 | ![Mid-air over the gorge, waterfalls streaming down the far wall](captures/preserve-leap.png) | ![The space elevator ground station and its glowing tether beyond the glacier](captures/preserve-ground-station.png) |
 
 <details>
@@ -86,14 +86,14 @@ The magnetic rail carries you up the alpine headwall. Line up for the 200 m gorg
 
 | | |
 |---|---|
-| ![A canopy walk strung between two ringed sequoias above the road](captures/preserve-canopy-walk.png) | ![A half-mirrored arcology over the sequoia canopy, straight down the road](captures/preserve-forest-arcology.png) |
-| ![Causeway over the lake with a seeding drone and a mist harvester](captures/preserve-wetlands.png) | ![Birches on a bank above the road in rewilded pasture](captures/preserve-rewild.png) |
+| ![A canopy walk strung between two ringed sequoias above the road](captures/preserve-canopy-walk.png) | ![A pink canopy beside the forest bend as two rivals run side by side](captures/preserve-forest-arcology.png) |
+| ![Lake causeway between the towers with the spaceport on the far shore](captures/preserve-wetlands.png) | ![Birches on a bank above the road in rewilded pasture](captures/preserve-rewild.png) |
 | ![Timber eco-bridge carrying a wildlife crossing over the road](captures/preserve-eco-bridge.png) | ![Sandstone outcrops along the canyon rim](captures/preserve-canyon.png) |
-| ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![The headwall falls beside the launch ramp](captures/preserve-headwall.png) |
-| ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A far rocket climbing on its arc from the spaceport](captures/preserve-launch.png) |
-| ![Contrail and orbital ring over the canyon approach](captures/preserve-orbital-ring.png) | ![Space elevator tether rising to its ring station above the alpine snow](captures/preserve-elevator.png) |
-| ![Atmosphere processors standing on the canyon rims](captures/preserve-rim-processors.png) | ![A weather mast with blinking beacons on an alpine ridge](captures/preserve-weather-mast.png) |
-| ![A deer herd grazing on a rise in the rewilded pasture beside the road](captures/preserve-deer-herd.png) | ![The road ends at the cliff lip and drops to the lower road beside a big fall](captures/preserve-falls-drop.png) |
+| ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![Two rivals approach the gorge on the snowbound plateau](captures/preserve-headwall.png) |
+| ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A glowing ring encircles a tower beside the road](captures/preserve-launch.png) |
+| ![Elevated guideway above the canyon exit](captures/preserve-orbital-ring.png) | ![Aircraft crossing the snowy plateau beside the elevator tether](captures/preserve-elevator.png) |
+| ![The road follows the canyon rim under the elevated guideway](captures/preserve-rim-processors.png) | ![Two rivals on the forested approach to the alpine ridge](captures/preserve-weather-mast.png) |
+| ![A hillside house above the pastures on the right](captures/preserve-deer-herd.png) | ![The road ends at the cliff lip and drops to the lower road beside a big fall](captures/preserve-falls-drop.png) |
 | ![Mag-rail climb up the headwall, adhesion rails glowing either side](captures/preserve-headwall-climb.png) | |
 
 </details>
@@ -116,7 +116,7 @@ In vacuum, wind and tyre noise disappear and the score fades to a drone. You los
 |---|---|
 | ![The colony dome gate](captures/moon-colony-gate.png) | ![Crop rows inside the Highland Farm](captures/moon-farm.png) |
 | ![Glass tube across the dune sea](captures/moon-dunes.png) | ![Diving into the crater bowl](captures/moon-plunge.png) |
-| ![The mass driver rail on the horizon](captures/moon-mass-driver.png) | ![Rille chain: three low-g hops over sinuous trenches on the mare](captures/moon-rille-hops.png) |
+| ![Mass driver crossing and dish antenna beside the road](captures/moon-mass-driver.png) | ![Rille chain: three low-g hops over sinuous trenches on the mare](captures/moon-rille-hops.png) |
 | ![Mag-rail climb up the crater wall](captures/moon-crater-climb.png) | |
 
 </details>
@@ -129,13 +129,13 @@ The bends tighten between the towers of the drowned city. Follow the lights past
 
 | | |
 |---|---|
-| ![Sea-wall highway in the storm, rain and turbines over the grey ocean](captures/ocean-storm-wall.png) | ![The pressure curtain: a standing wall of water at the gate where the road dives](captures/ocean-curtain-plunge.png) |
-| ![Glass tube through a kelp forest under the rippling surface](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
-| ![Half-sunk towers of the drowned old-world city, a few windows still lit](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
-| ![Breaking the surface: the white burst out of the launch shaft](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
-| ![Caustics rippling over the road and the cars in the shallows](captures/ocean-caustics-car.png) | ![Projector headlights in a dark tube: beams, racing-line chevrons and a tracking bracket on the rival ahead](captures/ocean-headlights.png) |
-| ![The storm-wall breach: cars jump the broken sea wall as a breaker runs through the gap](captures/ocean-wall-gap.png) | ![The corkscrew: the road rolls a full turn round a round glass tube](captures/ocean-corkscrew.png) |
-| ![The launch shaft climb, 60 degrees up toward the surface](captures/ocean-launch-climb.png) | |
+| ![A rival draws alongside on the storm wall in driving rain](captures/ocean-storm-wall.png) | ![Waves breaking across the illuminated pressure curtain](captures/ocean-curtain-plunge.png) |
+| ![Violet and turquoise kelp rising beside the glass tube](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
+| ![Jellyfish and lit windows beside the road in the drowned city](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
+| ![Spray over the water on the final leap towards Halcyon](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
+| ![Underwater light rippling across the car and the road](captures/ocean-caustics-car.png) | ![Two cars light up the road inside the glass tube](captures/ocean-headlights.png) |
+| ![Jumping the broken sea wall beside a turbine](captures/ocean-wall-gap.png) | ![Cyan tyre arcs during the underwater corkscrew](captures/ocean-corkscrew.png) |
+| ![Magnetic ascent through the illuminated launch shaft](captures/ocean-launch-climb.png) | |
 
 ## Hekla Deep
 
@@ -146,7 +146,7 @@ Hold the long bend above the magma lake. An updraft extends your hop over the br
 | | |
 |---|---|
 | ![Polar-night snowfield highway under the aurora](captures/hekla-aurora-tundra.png) | ![A hall of the glacier interior with crystals and buried light](captures/hekla-glacier-hall.png) |
-| ![The breakthrough: steam and ice shards as the car bursts into the foundry](captures/hekla-breakthrough.png) | ![Mid-jump out of the crater over the lava, aurora ahead](captures/hekla-eruption-leap.png) |
+| ![The breakthrough: steam and ice shards as the car bursts into the foundry](captures/hekla-breakthrough.png) | ![Airborne above lava and black rock at the crater rim](captures/hekla-eruption-leap.png) |
 
 <details>
 <summary>More of Hekla Deep</summary>
@@ -156,36 +156,36 @@ Hold the long bend above the magma lake. An updraft extends your hop over the br
 | ![The collider gate over the tundra highway](captures/hekla-collider-gate.png) | ![Diving into the crevasse between ice walls](captures/hekla-crevasse.png) |
 | ![The crevasse drop: off the lip of the glacier into the chasm](captures/hekla-crevasse-drop.png) | ![Hopping the broken viaduct over the magma lake](captures/hekla-viaduct-hop.png) |
 | ![The near-vertical rail climb up the vent](captures/hekla-vent-climb.png) | ![Launch stators at the foot of the vent](captures/hekla-launch-rail.png) |
-| ![The glowing ice membrane at the thermal boundary](captures/hekla-ice-membrane.png) | ![Crucibles and lava falls in the foundry](captures/hekla-crucibles.png) |
-| ![The magma tube with the lava channel beside the road](captures/hekla-magma-tube.png) | ![The caldera rim road above the clouds](captures/hekla-caldera-rim.png) |
+| ![The glowing ice membrane at the thermal boundary](captures/hekla-ice-membrane.png) | ![Orange light and cooling crystals along the foundry road](captures/hekla-crucibles.png) |
+| ![A glowing arch at the magma tube entrance](captures/hekla-magma-tube.png) | ![The caldera rim road above the clouds](captures/hekla-caldera-rim.png) |
 
 </details>
 
 ## Orbital Relay
 
-Select **Location → Orbital Relay**, then **Race** to start at the coastal spaceport. The race compresses the climb to 410 km into a 13 km course. The spacecraft and debris field imagine what might still be circling Earth in 2062.
+Select **Location → Orbital Relay**, then **Race** to start at the coastal spaceport. The 13 km route compresses the climb from the coast into low Earth orbit. The spacecraft and debris field imagine what might still be circling Earth in 2062.
 
 ### From the runway to orbit
 
 Two thruster pods fly alongside and lock onto the car. Listen for the latches and the rising pulse of the accelerator coils. The rail pitches up to 71°. The coils spread out as you punch through the cloud deck. At 3.2 km the road ends. The wings unfold as the camera swings out over the horizon, and the wind gives way to cabin vibration.
 
-| Coastal launch complex | Flight rig docking |
+| Coastal launch complex | Flight rigs attached |
 |---|---|
-| ![Cars racing between fuel tanks and launch towers at sunrise](captures/orbit-launch-site.png) | ![The two thruster assemblies approach the car from either side](captures/orbit-docking.png) |
+| ![Cars racing between fuel tanks and launch towers at sunrise](captures/orbit-launch-site.png) | ![Two cars with folded flight rigs approach the accelerator](captures/orbit-docking.png) |
 | **Magnetic accelerator** | **Leaving the rail** |
-| ![The road climbs through a series of illuminated accelerator coils](captures/orbit-accelerator.png) | ![The flight rig unfolds as the car leaves the cannon above the clouds](captures/orbit-release.png) |
+| ![The road climbs through a series of illuminated accelerator coils](captures/orbit-accelerator.png) | ![The wings start to spread as the car climbs away from the launch rail](captures/orbit-release.png) |
 | **Cloud deck** | **Crossing into space** |
-| ![The launch rails climb through a sunlit cloud bank](captures/orbit-clouds.png) | ![The wings unfold above the curving horizon](captures/orbit-horizon.png) |
+| ![The launch rails climb through a sunlit cloud bank](captures/orbit-clouds.png) | ![The deployed wings bank above Earth towards a green boost pad](captures/orbit-horizon.png) |
 
 ### Flying the relay
 
 Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold solar sail marks the approach to Hubble. Beyond the station, the course banks into darkness and the lights of coastal cities come into view. Two habitat wheels spin in opposite directions around the final docking corridor.
 
-**Hold Hop to climb and release to descend.** Use **E** on the keyboard, **X** on a gamepad or the **double chevron** on touch. Steer through the seven elevated amber rings for charge and a burst of thrust. Drop back to the lower lane to collect green boost pads. Steering, braking and boost stay active in flight.
+**Hold Hop to climb and release to descend.** Use **E** on the keyboard, **X** on a gamepad or the **double chevron** on touch. Steer through the seven elevated amber rings for charge and a burst of thrust. Drop back to the lower lane for boost pads. They glow green on the original route and gold and magenta on Flux. Steering, braking and boost stay active in flight.
 
 | Earthrise | Elevated relay ring |
 |---|---|
-| ![The car banks over the blue curve of Earth with its wings extended](captures/orbit-earthrise.png) | ![An amber charge ring hangs inside a larger navigation gate](captures/orbit-relay.png) |
+| ![The car flies above the curve of Earth with its wings extended](captures/orbit-earthrise.png) | ![An amber charge ring hangs inside a larger navigation gate](captures/orbit-relay.png) |
 | **Sputnik replica** | **Spent upper stage** |
 | ![A spherical beacon with trailing antennas passes on the right](captures/orbit-sputnik.png) | ![An abandoned rocket stage and its detached ring drift beside the flight path](captures/orbit-booster.png) |
 | **Hubble Space Telescope** | **Space station wreckage** |
@@ -201,20 +201,20 @@ The 4K terrain and weather maps are procedural, with approximate coastlines and 
 
 | Grid | Promenade | Air traffic |
 | --- | --- | --- |
-| ![Sprint swept dorsal fins and dished aero wheels](captures/detail-cars.png) | ![Ten-pose spectator crowd with varied outfits in the undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
-| ![Smooth wraparound tail bar, twin fans and carbon diffuser](captures/detail-rear.png) | ![Four procedural tree species on the upper gantry](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
+| ![Rivals lined up at the start with illuminated wheel rims](captures/detail-cars.png) | ![Spectators on the illuminated steps in the Undercity](captures/detail-people.png) | ![Twin-duct shuttle at the quay](captures/detail-craft.png) |
+| ![Smooth wraparound tail bar, twin fans and carbon diffuser](captures/detail-rear.png) | ![Trees beside a walkway above the road](captures/detail-trees.png) | ![Jellyfish ribbons above the road](captures/detail-ribbons.png) |
 
-The close-ups use fixed in-game cameras. Look for seated and walking crowd variants in varied coats, trenches, vests, aprons and capes, pedestrians on the bridges, queues at transit stops, four procedural tree species with matte bark trunks and translucent canopies, and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [cambered Endurance wing](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
+The close-ups use fixed in-game cameras. Look for seated and walking crowd variants in varied coats, trenches, vests, aprons and capes, pedestrians on the bridges, queues at transit stops, four procedural tree species with matte bark trunks and translucent canopies, and amber cargo drones along the course. Delivery shuttles descend to striped pads beside the road. See the [rival aero fins](captures/detail-wing.png), [rail cross-section](captures/detail-furniture.png), [escort drone](captures/detail-drone.png) and [jump beacon](captures/detail-beacon.png).
 
 ## Features
 
-- **Three strata, one climb.** Undercity, Aeroport and Skyline, each with its own palette, weather and landmarks: holographic whale and guardian, skyscraper atrium, mirror megastructure, fusion torus, vertical farms, a 410 m wall ride, a 200 m jump between towers, a space elevator and an orbital ring.
+- **Three strata, one climb.** In Strata City, race past the holographic whale in the Undercity, ride a vertical wall for 410 m in Aéroport and clear a 200 m gap in Skyline.
 - **Active aero.** Watch the wings and fins move under braking and through corners. Cyan arcs tighten around the tyres when magnetic adhesion engages on walls, climbs and the underwater corkscrew.
-- **Risk-earned boost.** Drifts, near misses, slipstream and airtime fill a three-segment boost bar; a skill chain multiplies your score until you crash.
-- **One more go.** Instant restart, a personal-best ghost, 25 sector deltas, medals calibrated per course, a nemesis rival, a daily seed and unlockable liveries.
+- **Boost and skill chains.** Start with one full segment. Overtake or chain three different skills to expand capacity up to three segments. A crash reduces capacity by one segment, down to a minimum of one. Boost becomes available at 25% charge.
+- **Personal records.** Compare 25 sector splits against your ghost and chase course medals from Bronze to Author. Repeated contact with the same rival makes them your nemesis.
 - **Six locations.** Choose Strata City, The Preserve, Mare Tranquillitatis, The Drowned Coast, Hekla Deep or Orbital Relay on the title screen. Each has a distinct route, sound mix and race records.
-- **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([preserve](captures/pad-preserve.png), [moon](captures/pad-moon.png)).
-- **Fully procedural.** Cities, tracks, cars, building kits and the city music and sound effects are all generated by scripts, with models built by Blender generators. The one set of downloaded assets is in The Preserve, whose trees, rock, ground and building surfaces are built from [Poly Haven](https://polyhaven.com) CC0 scans, credited in [nature/CREDITS.md](nature/CREDITS.md). The Preserve and Moon music, stage ambience, race introductions and the stage copilot lines are generated with ElevenLabs (see [tools/audio_assets/README.md](tools/audio_assets/README.md)); no third-party music is used.
+- **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([The Preserve](captures/pad-preserve.png), [Moon](captures/pad-moon.png)).
+- **World and sound.** Scripts generate the tracks, cities and vehicle models, including assets built in Blender. The Preserve uses [Poly Haven](https://polyhaven.com) CC0 scans listed in [nature/CREDITS.md](nature/CREDITS.md). [Audio production notes](tools/audio_assets/README.md) cover the generated music, ambience and recorded calls.
 
 ## City lighting
 
@@ -225,7 +225,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 
 ## Graphics presets
 
-Compare the same chase camera at 510 m on seed 2062. All four frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt, smooth puddles and concentric rain ripples](captures/undercity.png) and the light around the rival car.
+Compare the chase camera just past 510 m in Strata City on seed 2062. All five presets use the same starting grid, camera transform and 1920×1080 output. Look at the windows, reflections on the [wet asphalt](captures/undercity.png) and the edges of the cars.
 
 | Low | High · Balanced |
 | --- | --- |
@@ -235,13 +235,14 @@ Compare the same chase camera at 510 m on seed 2062. All four frames use a 1920�
 
 | Preset | What changes |
 | --- | --- |
-| [Low](captures/preset-low.png) | 55% internal scale, simplified L2 towers and light traffic |
+| Mobile | 55% internal scale, 2× MSAA on Forward+, light traffic and no temporal filtering |
+| [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
 | [Medium](captures/preset-medium.png) | 86% internal scale, temporal filtering, bloom, rain and busier traffic |
 | [High · Balanced](captures/preset-high.png) | 100% native scale, full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
 | [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog shafts, lateral track lights and extended LOD range |
 | [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI bounce lighting, dense 64³ volumetric fog, shadowed hero spotlights, film grain and shadows out to 480 m |
 
-High is the desktop default for a new profile. Saved graphics settings take precedence. Use `-- --auto` for adaptive quality on an unsaved profile.
+High is the desktop default for a new profile. Use `-- --auto` to try adaptive quality. On phones and tablets, the first launch selects a preset based on the GPU and available memory. Devices starting on Medium or High use 62% internal resolution and FSR upscaling. Saved graphics settings take precedence.
 
 ## Edge quality
 
@@ -251,33 +252,43 @@ See [the full-race benchmark](WORLD_BENCHMARK.md) for frame times and the differ
 
 High uses native resolution with temporal AA, SMAA, 16× anisotropic filtering, fragment curvature roughness clamping on cladding, facades and foliage, and cylindrical anti-aliased rain streaks. It combines a 640×360 reflected camera and smooth Perlin-noise wet puddles with sparse reflection probes. Under **Settings → Display**, scroll down to [change AA, MSAA, temporal filtering, sharpening and anisotropy](captures/aa-settings.png). Sharpening starts at zero. Temporal upscaling uses its own history, so turning temporal filtering off returns that upscaler to Linear.
 
-| Previous High | Current High |
+| Earlier High | Current High |
 | --- | --- |
 | ![Earlier neon rails and tail lights](captures/aa-before.png) | ![Filtered rails and tail lights](captures/aa-after.png) |
 
-Both frames show seed 2062 at simulation frame 182 at fixed 30 FPS. Compare the continuous cyan guardrail and the rear light strip. The city and lighting also changed between builds.
+These frames show the Undercity at frame 182 on seed 2062. The route lighting, cars and camera have also changed since the earlier build.
 
 ## On the grid
 
-From the [title screen](captures/title.png), set **Location** to pick where you race, then choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. Browsing locations keeps the current scene open until you start a course. **Career** opens the first of five courses where you still need two stars. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
+Use **Location** on the [title screen](captures/title.png) to choose the course. The game loads it when you start.
 
-The five rivals rotate through all ten chassis over a two-race draw. Each gets a different livery from yours and the other rivals, with the same active aero and matching flight rigs as the player. Lanes and staggered rows change between races. The illuminated tyre markers fade just after launch.
+| Mode | What to aim for |
+|---|---|
+| Race | Beat five rivals in a 13 km sprint. |
+| Time Trial | Race solo against the reference ghost, then your own best run. |
+| Daily | Try a layout seeded by your device’s local date. |
+| Career | Earn two stars to advance through five layouts per location. A podium earns three, two or one star. The extra objective is a clean run or reaching 620 km/h. |
+| Campaign / Flux Tour | Finish all six legs for a combined time. Each tour has its own record. |
+
+Across each pair of races, the five rivals use all ten chassis. Each gets a different livery from yours and the other rivals, with the same active aero and matching flight rigs as the player. Lanes and staggered rows change between races. The illuminated tyre markers fade just after launch.
 
 | Starting grid | Magnetic adhesion |
 |---|---|
-| ![Five rivals line up in staggered rows on the wet city road](captures/start-grid.png) | ![Cyan arcs at the tyres and electrical trails on the 90-degree wall](captures/wall.png) |
+| ![Five rivals line up among the sequoias on the Flux route in The Preserve](captures/start-grid.png) | ![The car grips the vertical wall with glowing cyan arcs at the wheels](captures/wall.png) |
 
-In **Campaign** and **Flux Tour**, the results screen shows your combined time and score. Select **Next race** to advance immediately or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
+On the [results screen](captures/results.png), **Bank** moves your earnings into garage credits. A podium increases the heat multiplier by 0.5 up to 3×. Finish outside the top three and the game automatically banks at 1×. You can also retry or watch a replay.
 
-The **Race announcer** introduces each course on the starting grid. The course histories are fictional. Daniel introduces the track in six pre-recorded ElevenLabs broadcasts, with matching captions. Each recording starts before the three countdown beats. Speech stops at GO, leaving the radio to the copilot. Restarts use a short countdown. You can switch the announcer, city landmark calls and copilot on or off independently under **Settings → Audio**.
+In a tour, choose **Next race** or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
 
-Along the route, look for the [emergency escort](captures/intercept.png), [drone formation](captures/strata-fleet.png), [storm](captures/storm.png), [freight crane](captures/freight.png), [holographic flock](captures/aviary.png), [arena](captures/arena.png), [airship](captures/aurora.png), [jump express](captures/express.png) and [fireworks](captures/fireworks.png).
+The **Race announcer** introduces each location with a recorded broadcast and stops at GO. Restarts use a shorter countdown. Under **Settings → Audio**, toggle **Race announcer**, **City landmarks** and **Copilot** independently.
+
+More Strata City views include an [opening overtake](captures/intercept.png), [drone formation](captures/strata-fleet.png), [storm](captures/storm.png), [freight district](captures/freight.png), [holographic flock](captures/aviary.png), [arena](captures/arena.png), [FLY / 62 sign](captures/aurora.png), [train crossing the jump](captures/express.png) and [finish fireworks](captures/fireworks.png).
 
 | [Display settings](captures/settings.png) | [Replay](captures/replay.png) |
 |---|---|
-| ![Preset, upscaling and frame controls](captures/settings.png) | ![A camera follows the pack](captures/replay.png) |
+| ![High preset with resolution, upscaling and anti-aliasing controls](captures/settings.png) | ![A camera follows the pack](captures/replay.png) |
 
-Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. You can adjust SDFGI separately under Lighting. HDR appears on supported displays. Driving includes steering assist (Off, Light or Full), automatic braking, racing line, camera and rival level. Under Audio, choose which race introductions and radio calls you hear. Captions also work independently under Accessibility.
+Open **Settings** from the title or pause menu. Display, Lighting, Surfaces, Lens and World control the graphics. HDR appears on supported displays. **Driving** includes steering assist, auto brake, racing line, cockpit view and difficulty. **Accessibility** includes Reduced motion, Reduced flash, Safe colours and Subtitles.
 
 ## Controls
 
@@ -293,32 +304,36 @@ Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinema
 | Restart | R | Back |
 | Pause | Esc | Start |
 | Music on/off | M | |
-| Cycle quality | Q | |
+| Cycle Low, High and Ultra | Q | |
+| Toggle desktop display mode | F11 or Alt + Enter | |
 | Daily course / new course | F / N | |
 | Menu selection | Up/down, Enter, Esc | D-pad, A, B |
 | Change option | Left/right | D-pad left/right |
 
-Remap driving keys under **Settings → Keys**. The arrow keys remain available. During the countdown, press the throttle at GO for a rocket start.
+Remap driving keys under **Settings → Keys**. The arrow keys remain available. For the strongest rocket start, press the throttle within 0.15 seconds of GO. Holding it more than 0.35 seconds early stalls the car. Auto accelerate gives a standard launch.
 
-**Steering assist** (Settings → Driving, or T / left shoulder while racing) has three levels. **Off** is pure input: you steer every bend yourself, and walls stop the car without turning it back onto the road. **Light** (the default) adds a gentle pull towards the road heading. **Full** also centres the car in its lane and makes walls nudge the car back onto the road. The level shows on the HUD for a moment when it changes. On touch screens the minimum is Light.
+**Steering assist** (Settings → Driving, T or left shoulder) has three levels. **Off** leaves steering to you. **Light** helps follow the bend and straighten the car. **Full** helps align the car with the road and pulls it towards the centre. Touch steering always uses at least Light.
 
-**Boost pads** sit in the left lane, the centre or the right lane, and sometimes come as a staggered pair. They change with the course seed. Only a car that drives over a pad gets its boost. The copilot warns about approaching pads and the radio caption shows the lane. Every fourth pad you collect in a race earns a 400-point Flux bonus. The game tracks your best pad count for each route.
+**Boost pads** sit in the left lane, the centre or the right lane, and sometimes come as a staggered pair. They change with the course seed. Only a car that drives over a pad gets its boost. The copilot warns about approaching pads and the radio caption shows the lane. Every fourth pad adds 400 points to your skill chain and 50 credits to the race pot outside Time Trial. The game tracks your best pad count for each route.
 
 **Copilot** is under **Settings → Audio**. Safety warnings take priority over routine radio calls. The radio skips outdated turn and pad directions. Music dips while the copilot speaks. AI demos keep the radio silent.
 
-**Hull damage** accumulates on the panels that take the hit. Look for crumpled bodywork, scorched paint and blue electrical arcs. Each boost pad restores four percentage points of hull integrity. At zero, a repair scan rebuilds the car to 55% over 2.4 seconds. You can steer, accelerate and collect charge during the repair, but turbo and slingshot thrust stay offline until the scan finishes.
+**Hull damage** accumulates on the panels that take the hit. Look for crumpled bodywork, scorched paint and blue electrical arcs. Outside a rebuild, each boost pad repairs up to four percentage points of hull integrity. At zero, a repair scan rebuilds the car to 55% over 2.4 seconds. You can steer, accelerate and collect charge during the repair, but turbo and slingshot thrust stay offline until the scan finishes.
 
 ### Touch
 
 In landscape, touch the left third and drag sideways to steer. The farther you drag, the harder you turn. Lift to recentre. Hold the tall pedal for gas and slide onto the wide pedal to brake. A small margin keeps the pedal held if your thumb strays past the edge. Lift to release immediately.
 
-![Floating steering wheel and accelerator held at the starting grid](captures/touch.png)
+| Starting grid | Racing in The Preserve |
+|---|---|
+| ![Floating wheel turned left and accelerator held](captures/touch.png) | ![Compact race position, time, speed and charge above the thumb controls](captures/touch-race.png) |
 
-- **Boost** with the lightning bolt. The ring shows stored charge and pulses when a segment is full.
-- **Drift** by holding the skidding car while turning. Release to spend the blue, orange or pink charge on a mini-turbo. Tap the double chevron to hop. After launch in Orbital Relay, hold it to climb and release to descend.
+- **Boost** with the lightning bolt. The ring shows stored charge and lights up when boost is ready. The top centre display shows the next pad’s lane and distance within 300 m. An upward arrow means the centre lane.
+- **Drift** by holding the skidding car while turning. Release to spend the blue, orange or pink charge on a mini-turbo.
+- **Hop** by tapping the double chevron. After launch in Orbital Relay, hold it to climb and release to descend.
 - **Pause** in the top left to [restart or open settings](captures/pause.png). Tap the camera in the opposite corner to switch views. Keyboard and controller input hide the touch controls.
 
-Under **Settings → Driving**, choose floating steering, fixed paddles or tilt. Sensitivity adjusts both tilt and floating steering. If you drag beyond full lock, the steering centre follows your thumb so you can reverse direction immediately. Auto accelerate replaces the gas pedal with a larger brake. Left handed swaps sides. Swipe up for more options, drag sliders to change values, or tap either half of a choice to step back or forward.
+Under **Settings → Driving**, choose **Floating**, **Paddles** or **Tilt**. Adjust Size and Opacity to suit your screen. Sensitivity adjusts both tilt and floating steering. If you drag beyond full lock, the steering centre follows your thumb so you can reverse direction immediately. Auto accelerate replaces the gas pedal with a larger brake. Left handed swaps sides. Swipe up for more options, drag sliders to change values, or tap either half of a choice to step back or forward.
 
 **Customise layout** lets you drag the controls for your current steering and pedal settings. Tap a control and use **−** or **+** to resize it. Moving the floating wheel adds a steering target at that location. The original steering third stays active. Tap **Done** to save locally.
 
@@ -346,9 +361,9 @@ Tap the scene to bring back hidden controls. [Photo mode preview](captures/photo
 
 Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/latest) for available builds. This README describes the source on `main`. To try changes that have not shipped yet, [run from source](#run-from-source).
 
-- **macOS:** the app is not notarised, so right-click it and choose Open the first time.
-- **iOS:** an unsigned `.ipa` for sideloading with AltStore, Sideloadly or similar, which sign it with your Apple ID on install. It is not on the App Store.
-- **Android:** a debug-signed APK. Play in landscape for touch controls.
+- **macOS** builds come in a ZIP archive. The release workflow does not notarise the app.
+- **iOS** builds are unsigned `.ipa` files for sideloading. They require signing before installation.
+- **Android** builds are debug-signed APKs when available. Play in landscape for touch controls.
 
 ## Run from source
 
@@ -385,9 +400,11 @@ godot --headless -s tools/path_check.gd
 
 The first two checks cover Flux records, touch input and the garage. The path check drives all ten chassis through six fixed layouts at each location (360 runs). For a shorter check, append `-- city` to the last command to run just the 60 City cases.
 
+Run `sh tools/gallery.sh` from the project root on a desktop with Forward+ support to regenerate the 1080p screenshots. Use `python3 tools/captures.py --check` to check dimensions, duplicates and documentation links.
+
 ## How it was made
 
-The game was built by AI coding agents working from written briefs: [BRIEF.md](BRIEF.md) through [BRIEF10.md](BRIEF10.md). [HANDOFF.md](HANDOFF.md) documents the architecture, performance numbers and known limitations.
+AI coding agents built the game from the written briefs in [BRIEF.md](BRIEF.md) through [BRIEF10.md](BRIEF10.md). [HANDOFF.md](HANDOFF.md) documents the architecture, performance numbers and known limitations.
 
 ## Licence
 
