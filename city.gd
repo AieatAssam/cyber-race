@@ -301,7 +301,7 @@ func tower(p,w,h,rot):
 
 var tower_id=0
 func in_gap(s):
-	return s>=track.GAP_START and s<track.GAP_END
+	return track.airborne(s)
 
 func protected_span(s):
 	return (s>1440 and s<1850) or (s>2100 and s<2450) or (s>2910 and s<4050) or (s>4900 and s<5230) or (s>7470 and s<8510) or (s>10960 and s<11600) or (s>11760 and s<12200)

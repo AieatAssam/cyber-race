@@ -43,6 +43,19 @@ const SECTORS = 25
 var length_m := 13000.0
 var frames: Array[Transform3D] = []
 var course_seed := 2062
+const FLUX_SEED = 206207
+# Extra takeoffs are on the 4 m deck grid. The original set pieces retain
+# their audio, scenery and terrain transitions.
+const FLUX_SPANS = {
+	"city": [[9780.,9900.,4.5,0.],[10220.,10380.,6.,0.]],
+	"preserve": [[3120.,3240.,3.5,0.],[3376.,3520.,5.,0.],[3656.,3824.,7.,0.]],
+	"ocean": [[2700.,2832.,6.,0.]],
+	"hekla": [[5904.,6056.,5.,0.],[6640.,6760.,4.5,0.]],
+	"moon": [[6960.,7080.,5.,0.],[7312.,7440.,6.,0.]],
+	"orbit": [[5000.,5240.,8.,0.],[7792.,8096.,11.,0.]]
+}
+var flux_spans := []
+var flux_art := []
 
 # Heading keys [course metre, degrees]. Repeated headings hold a straight.
 # Positive angles turn left. Keep the centreline moving down -Z so terrain
@@ -210,9 +223,21 @@ func build(seed_value, stage_name := "city"):
 		GLASS_START = 2000000
 		GLASS_END = 2000000
 		RINGS = [1740,2650,3140] if stage == "orbit" else [9600]
+	if course_seed==FLUX_SEED:
+		flux_spans=FLUX_SPANS[stage]
+		HOPS.append_array(flux_spans)
+		for span in flux_spans:
+			STRIPS=STRIPS.filter(func(x): return x+PAD_LEN+22.<span[0]-45. or x>span[1]+32.)
 	frames.clear()
 	_frames(seed_value)
 	_pads(seed_value)
+	flux_art.clear()
+	if DisplayServer.get_name()!="headless":
+		for span in flux_spans:
+			var guide=preload("res://flux_span.gd").new()
+			add_child(guide)
+			guide.build(self,span)
+			flux_art.append(guide)
 
 func _frames(seed_value):
 	var rng = RandomNumberGenerator.new()
@@ -241,6 +266,10 @@ func _frames(seed_value):
 				segment += 1
 			var t := smoothstep(keys[segment][0], keys[segment+1][0], s)
 			heading = lerpf(angles[segment], angles[segment+1], t)
+		# Flux bends away from the original line. Keep the authored straight
+		# corridors and elevation keys for jumps, tubes and the loop.
+		if seed_value == FLUX_SEED:
+			heading = -heading
 		var curve = (heading-prev)/STEP if i > -START else 0.
 		prev = heading
 		var pitch = asin((_altitude(s+STEP)-_altitude(s))/STEP)
@@ -257,7 +286,7 @@ func _frames(seed_value):
 # Ocean corkscrew: one full roll, eased in and out (0 elsewhere and on every other stage).
 func roll(s: float) -> float:
 	if stage != "ocean": return 0.
-	return TAU*smoothstep(OCEAN_CORKSCREW[0],OCEAN_CORKSCREW[1],s)*float(s > OCEAN_CORKSCREW[0] and s < OCEAN_CORKSCREW[1])
+	return (-TAU if course_seed==FLUX_SEED else TAU)*smoothstep(OCEAN_CORKSCREW[0],OCEAN_CORKSCREW[1],s)*float(s > OCEAN_CORKSCREW[0] and s < OCEAN_CORKSCREW[1])
 
 func frame(s:float)->Transform3D:
 	var idx = clampf(s/STEP+START,0,frames.size()-1.001)
@@ -265,7 +294,7 @@ func frame(s:float)->Transform3D:
 
 # Extra airborne set pieces beyond the main gap (Preserve, Moon): [start, end, apex, drop].
 # A drop hop leaves a lip and lands on road `drop` metres lower; _altitude carries the drop
-# as a smoothstep over the same span, so the arc stays above it. Empty for the city.
+# as a smoothstep over the same span, so the arc stays above it.
 var HOPS := []
 # Near-vertical mag-rail climbs, [start, end]: adhesion cue for HUD, camera and audio.
 var CLIMBS := []
@@ -331,6 +360,11 @@ func vacuum(s: float) -> float:
 	return 0.
 
 func air_pitch(s: float) -> float:
+	for h in flux_spans:
+		if s>=h[0]-16. and s<h[1]+16.:
+			var t:=clampf(inverse_lerp(h[0],h[1],s),0.,1.)
+			var arc: float=4.*h[2]*(1.-2.*t)/(h[1]-h[0])
+			return atan(arc)*smoothstep(h[0]-16.,h[0]+6.,s)*(1.-smoothstep(h[1]-6.,h[1]+16.,s))
 	if not HOPS.is_empty() and _hop_height(s) > 0.:
 		for h in HOPS:
 			if s >= h[0] and s < h[1]:
@@ -384,6 +418,8 @@ func _pad_mesh():
 	pad_material.shader = preload("res://pad.gdshader")
 	var pal := {"orbit":[Color(.2,1.,.7),Color(.05,.74,1.)],"city":[Color(.05,.95,1.), Color(1.,.12,.78)], "preserve":[Color(.25,1.,.45), Color(.05,.85,.8)], "moon":[Color(.5,.9,1.), Color(.92,.97,1.)], "ocean":[Color(.1,1.,.85), Color(.95,.3,1.)], "hekla":[Color(.3,1.,.75), Color(1.,.55,.1)]}
 	var c: Array = pal.get(stage, pal.city)
+	if course_seed == FLUX_SEED:
+		c = [Color(1.,.68,.16),Color(.94,.14,1.)]
 	pad_material.set_shader_parameter("col_a", c[0])
 	pad_material.set_shader_parameter("col_b", c[1])
 	for i in PADS.size():
@@ -421,6 +457,18 @@ func _pad_mesh():
 		var gh := [0.,0.,1.,1.]
 		for j in [0,1,2,0,2,3]:
 			st.set_color(Color(.5,tag,gh[j])); st.set_uv(Vector2(gx[j],1.)); st.add_vertex(gq[j])
+		# Segmented induction coils share the pad surface and its draw call.
+		for ring in ([2.,15.,28.] if course_seed == FLUX_SEED else [2.,28.]):
+			var pose := local*frame(s0+ring)
+			for j in 32:
+				for corner in [0,1,2,0,2,3]:
+					var t := (j+int(corner==1 or corner==2))/32.
+					var outer := float(corner>=2)
+					var radius := 2.44+outer*.42
+					var angle := t*PI
+					st.set_color(Color(.75,tag,outer))
+					st.set_uv(Vector2(t,ring))
+					st.add_vertex(pose*Vector3(x+cos(angle)*radius,.06+sin(angle)*radius,-.21*sin(angle)))
 		var mi := MeshInstance3D.new()
 		mi.name = "BoostPad%d" % i
 		mi.mesh = st.commit()

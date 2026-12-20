@@ -19,7 +19,7 @@ func paint(ui,editing):
 	var pad=ui.pad
 	var r=ui.r
 	var opt=ui.opt
-	var fade=1.-.66*smoothstep(3.,4.,pad.idle) if r.speed>12 else 1.
+	var fade=1.-.32*smoothstep(3.,4.,pad.idle) if r.speed>12 else 1.
 	for a in pad.layout:
 		var p=pad.center(a)
 		var radius=pad.layout[a].z
@@ -40,7 +40,7 @@ func paint(ui,editing):
 			# Keep the wheel visible even for touches on an edge or over telemetry.
 			var margin=Vector2.ONE*radius*1.03
 			p=p.clamp(pad.bounds.position+margin+Vector2(0,250),pad.bounds.end-margin)
-		if a=="Boost" and not r.boost_ready and not r.boosting: alpha*=.30
+		if a=="Boost" and not r.boost_ready and not r.boosting: alpha*=.58
 		var zoom=radius*.01*ui.k*(1.-.08*press*(1-opt["Reduced motion"]))
 		ui.draw_set_transform(p*ui.k,0,Vector2.ONE*zoom)
 		disc(Vector2.ZERO,99,Color("041328a9"))

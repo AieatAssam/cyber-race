@@ -1,5 +1,7 @@
 shader_type spatial;
 uniform vec4 tint:source_color;
+uniform vec4 accent:source_color=vec4(.19,.78,1.,1.);
+uniform int edition=0;
 uniform float velocity;
 uniform float damage;
 uniform float impact_flash = 0.0;
@@ -60,7 +62,8 @@ void fragment(){
  scrape=max(scrape,smoothstep(.28,.81,grooves)*smoothstep(.07,.52,wear));
  float chip=smoothstep(.58,.88,hash13(floor(local*24.)))*smoothstep(.15,.65,local_scar);
  float scorch=smoothstep(.12,.84,wear)*(.75+.25*sin(local.z*14.));
- vec3 base_col=mix(tint.rgb,vec3(.09,.42,1.),rim*.65)*(1.-.12*flake);
+ vec3 pearl=mix(vec3(.32,.53,.86),accent.rgb,.58);
+ vec3 base_col=mix(tint.rgb,pearl,rim*.36)*(1.-.12*flake);
  vec3 bare_metal=mix(vec3(.07,.08,.10),vec3(.44,.48,.52),chip);
  base_col=mix(base_col,bare_metal,clamp(scrape*.78+chip*.55,0.,1.));
  base_col*=1.-.84*scorch;
@@ -70,7 +73,22 @@ void fragment(){
  float line=min(abs(rail-.36)-.018,abs(rail-.406)-.005);
  float stripe=(1.-smoothstep(-aa,aa,line))*(1.-smoothstep(.024,.085,aa));
  stripe*=smoothstep(.0,.15,local.y)*(1.-scrape);
- ALBEDO=mix(base_col,vec3(.48,.59,.68),stripe*.74);
+ // Graphite saddle with a machined shoulder and a narrow anodised edge.
+ float contour=rail-.72-.11*smoothstep(-1.9,1.6,local.z)+.15*(local.y-.7);
+ if(edition==1) contour=rail-.22-.19*smoothstep(-1.8,1.2,local.z);
+ if(edition==2) contour=abs(local.x+.28)-.12;
+ if(edition==3) contour=rail-.86+.08*abs(local.z);
+ if(edition==4) contour=rail-.63+.27*sin(local.z*1.2);
+ if(edition==5) contour=rail-.41-.17*abs(local.z);
+ float feather=max(fwidth(contour),.002);
+ float intact=(1.-wear)*smoothstep(.19,.46,local.y);
+ float insert=(1.-smoothstep(.046-feather,.046+feather,abs(contour)))*intact;
+ float trim=(1.-smoothstep(.009-feather,.009+feather,abs(contour-.063)))*intact;
+ float weave=sin(local.x*380.)*sin(local.z*308.)*(1.-smoothstep(.003,.014,feather));
+ base_col=mix(base_col,vec3(.021,.032,.048)+.009*weave,insert*.92);
+ ALBEDO=mix(base_col,vec3(.48,.59,.68),stripe*.53);
+ ALBEDO=mix(ALBEDO,accent.rgb,trim);
+
  CLEARCOAT=clamp(1.-scrape*1.2-chip,0.,1.);
  // Broaden small specular highlights on curved panels at distance.
  vec3 nx=dFdx(NORMAL),ny=dFdy(NORMAL);
@@ -101,5 +119,5 @@ void fragment(){
   float gate=step(.68,hash13(vec3(floor(path*1.8+hash13(vec3(tick))),floor(local.z*1.25),tick)));
   repair_light+=vec3(.32,2.3,5.)*(1.-smoothstep(.005,.065,arc))*gate*smoothstep(.32,.68,wear);
  }
- EMISSION=repair_light+vec3(.14,.39,.66)*rim*(.17+.16*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape);
+ EMISSION=accent.rgb*trim*(.45+.55*velocity)+repair_light+vec3(.14,.39,.66)*rim*(.17+.16*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape);
 }

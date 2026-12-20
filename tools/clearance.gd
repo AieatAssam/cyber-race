@@ -282,7 +282,7 @@ class Fire extends "res://hekla.gd":
 
 func _initialize():
 	var failed=false
-	for seed_id in [2062,101,247,1551,819]:
+	for seed_id in [2062,101,247,1551,819,206207]:
 		var path=load("res://track.gd").new()
 		path.build(seed_id)
 		var city=Scan.new()
@@ -299,7 +299,7 @@ func _initialize():
 		parent.velocity.free()
 		parent.free()
 		path.free()
-	for seed_id in [2062,7,101]:
+	for seed_id in [2062,7,101,1551,819,247,206207]:
 		var path=load("res://track.gd").new()
 		path.build(seed_id,"preserve")
 		var wild=Wild.new()
@@ -309,7 +309,7 @@ func _initialize():
 		failed=failed or not wild.hits.is_empty()
 		wild.free()
 		path.free()
-	for seed_id in [2062,7,101]:
+	for seed_id in [2062,7,101,1551,819,247,206207]:
 		var path=load("res://track.gd").new()
 		path.build(seed_id,"moon")
 		var lunar=Lunar.new()
@@ -319,7 +319,7 @@ func _initialize():
 		failed=failed or not lunar.hits.is_empty()
 		lunar.free()
 		path.free()
-	for seed_id in [2062,7,101]:
+	for seed_id in [2062,7,101,1551,819,247,206207]:
 		var path=load("res://track.gd").new()
 		path.build(seed_id,"ocean")
 		var sea=Deep.new()
@@ -329,7 +329,7 @@ func _initialize():
 		failed=failed or not sea.hits.is_empty()
 		sea.free()
 		path.free()
-	for seed_id in [2062,7,101]:
+	for seed_id in [2062,7,101,1551,819,247,206207]:
 		var path=load("res://track.gd").new()
 		path.build(seed_id,"hekla")
 		var fire=Fire.new()

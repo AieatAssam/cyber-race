@@ -427,6 +427,9 @@ func _process(delta):
 			env.fog_density=.0022-mid*.00065-high*.0006
 			sun.light_energy=.68+mid*.42+high*.32
 		var settings=race.controls.options
+		if console:
+			var intensity=0. if settings.get("Reduced flash",0) or settings.get("Reduced motion",0) else 1.
+			get_node("City").road_material.set_shader_parameter("induction",Vector4(race.distance,race.zoom*intensity,race.pad_flash*intensity,float(seed_value==track.FLUX_SEED)))
 		blur.set_shader_parameter("cab",float(race.bonnet))
 		blur.set_shader_parameter("rain",[1.-mid,0.,1.][settings.get("Weather",0)] if urban else 0.)
 		blur.set_shader_parameter("boost",race.zoom*settings.get("Aberration",1))
@@ -440,7 +443,7 @@ func _process(delta):
 				cam.attributes=CameraAttributesPractical.new()
 				cam.attributes.dof_blur_far_distance=16.
 				cam.attributes.dof_blur_amount=.07
-			cam.attributes.dof_blur_far_enabled=race.controls.options.get("Focus blur",1)>0 and tier>0 and (race.countdown>1. or race.finished)
+			cam.attributes.dof_blur_far_enabled=race.controls.options.get("Focus blur",1)>0 and tier>0 and race.finished
 		velocity.visible=tier>0 and (warming or race.speed>15.0 or settings.get("AA",2)==2) and not race.paused and not race.finished
 		blur.set_shader_parameter("amount",settings.get("Motion blur",1)*(1-settings.get("Reduced motion",0))*smoothstep(45.,171.,race.speed)*(.075 + .29*race.zoom))
 	status_time-=delta

@@ -7,7 +7,7 @@ var page=""
 var selected_stage: String
 var loading := false
 var advance_in := 0.
-var garage_view=[]
+var studio
 var parent_page="Title"
 var index=0
 var hits=[]
@@ -16,13 +16,13 @@ var opt={}
 var choices={}
 var binding=""
 var pages={
-	"Title":["Race","Location","Campaign","Time Trial","Daily","Career","Garage","Settings","Photo"],
+	"Title":["Race","Location","Campaign","Flux Tour","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Race intro","Announcer","Copilot","Master","Music","Engine","SFX","Back"],
-	"Garage":["Chassis","Livery","Buy / equip","Back"],
+	"Garage":["Chassis","Livery","Aero test","Buy / equip","Back"],
 	"Career":["Location","Start stage","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
@@ -53,7 +53,6 @@ func start():
 	if testing: open("Title")
 	apply()
 	if page=="": r.begin_countdown()
-var garage_angle := 0.0
 func open(next):
 	if next=="Title":
 		game.tour_index=-1
@@ -72,29 +71,22 @@ func open(next):
 	if page in ["Title","Pause","Results"]: parent_page=page
 	if page=="Photo": r.player.visible=true
 	if page=="Garage":
-		garage_view=[cam.transform,cam.fov,r.bonnet]
-		garage_angle=0.0
-		r.bonnet=false
-		var pose=r.player.transform
-		cam.position=pose*Vector3(-5.8,2.9,7.6)
-		cam.look_at(pose*Vector3(-1.85,.65,-1.3),pose.basis.y)
-		cam.fov=43
+		studio=preload("res://showroom.gd").new()
+		add_child(studio)
 		preview()
 	queue_redraw()
+
 func preview():
-	if r.player:
-		r.player.paint=Color(r.LIVERY[r.selection])
-		if r.player.has_method("set_body"):
-			r.player.set_body(r.BODIES[r.body_selection].glb)
+	if studio: studio.preview(r)
+
 func back():
 	if page=="Customise layout": save(); open("Driving"); return
 	if page=="Garage":
-		r.player.paint=Color(r.LIVERY[int(r.profile.active)])
-		if r.player.has_method("set_body"):
-			r.player.set_body(r.active_body_data().glb)
-		cam.transform=garage_view[0]
-		cam.fov=garage_view[1]
-		r.bonnet=garage_view[2]
+		studio.queue_free()
+		studio=null
+		r.player.set_body(r.active_body_data())
+		r.player.display_finish(Color(r.LIVERY[int(r.profile.active)]),r.trail_color)
+		r.player.animate_aero(r.player.aero_frame,1.,r.trail_color,opt,r.damage_zones,r.elapsed)
 	if page in ["Photo","Replay"]:
 		restore()
 		open(parent_page)
@@ -139,13 +131,14 @@ func activate(a,d=1):
 			"Reset layout": pad.custom.clear()
 			"Smaller","Larger": pad.adjust(selected,Vector2.ZERO,.1 if a=="Larger" else -.1)
 			"Resume": open("")
-			"Campaign":
+			"Campaign","Flux Tour":
+				var route=game.track.FLUX_SEED if a=="Flux Tour" else 2062
 				game.tour_index=0
 				game.tour_time=0.
 				game.tour_points=0
 				selected_stage=game.TOUR[0]
-				if game.track.stage!=selected_stage or game.seed_value!=2062:
-					game.seed_value=2062
+				if game.track.stage!=selected_stage or game.seed_value!=route:
+					game.seed_value=route
 					await launch(false)
 				else:
 					activate("Race")
@@ -161,7 +154,9 @@ func activate(a,d=1):
 					game.seed_value=Time.get_date_string_from_system().hash() if a=="Daily" else (randi()%100000 if a=="New course" else stages[stage()])
 					await launch(false)
 					return
-				if a in ["Race","Time Trial"] and selected_stage!=game.track.stage:
+				if a in ["Race","Time Trial"] and page=="Title" and game.seed_value==game.track.FLUX_SEED and game.tour_index<0:
+					game.seed_value=2062
+				if a in ["Race","Time Trial"] and (selected_stage!=game.track.stage or game.seed_value!=game.track.course_seed):
 					await launch(a=="Time Trial")
 					return
 				if a in ["Race","Time Trial"]: r.trial=a=="Time Trial"
@@ -175,8 +170,13 @@ func activate(a,d=1):
 				selected_stage=game.STAGES[posmod(game.STAGES.find(selected_stage)+d,game.STAGES.size())]
 				save()
 				queue_redraw()
-			"Chassis": r.cycle_body(d)
-			"Livery": r.cycle_livery(d)
+			"Chassis": r.cycle_body(d); preview()
+			"Livery": r.cycle_livery(d); preview()
+			"Aero test": studio.toggle_test()
+			"Paint swatch":
+				r.cycle_livery(d-r.selection)
+				index=rows().find("Livery")
+				preview()
 			"Previous": r._shop(KEY_LEFT); preview()
 			"Next": r._shop(KEY_RIGHT); preview()
 			"Buy / equip": r.buy_or_equip_garage()
@@ -257,6 +257,8 @@ func menu_input(id,pos,down,up):
 				activate(pending[1],pending[2])
 			return
 		if pending and pending[1] in SLIDERS: slider(pos)
+		elif page=="Garage" and not pending:
+			studio.drag(p-last)
 		elif page=="Customise layout":
 			if moving: pad.adjust(selected,p-last)
 		elif limit>0 and origin.distance_to(p)>10:
@@ -387,6 +389,9 @@ func symbol(a,p,c):
 	match a:
 		"Race","Resume","Start stage":
 			draw_colored_polygon([p+Vector2(-9,-15),p+Vector2(15,0),p+Vector2(-9,15)],c)
+		"Flux Tour":
+			for offset in [-6,6]:
+				draw_arc(p+Vector2(offset,7),12,PI,TAU,18,c,3,true)
 		"Daily","Campaign":
 			draw_circle(p,9,c,false,3,true)
 			for i in 8:
@@ -474,11 +479,36 @@ func _draw():
 	var x=inset+39
 	var y0=area.get_center().y-416
 	var b=636 if page in ["Title","Garage","Pause","Career"] else 780
+	if page=="Garage":
+		draw_rect(Rect2(Vector2.ZERO,size/k),INK)
+		var left=x+b+16.
+		var window=Rect2(left,0,w-left,size.y/k)
+		var pixels=window.size*k*get_viewport().get_final_transform().get_scale()
+		var target=Vector2i(pixels*minf(1.,(1152. if mobile else 1800.)/pixels.x))
+		if studio.size!=target: studio.size=target
+		draw_texture_rect(studio.get_texture(),window,false)
+		draw_string(hud.display,Vector2(left,y0+102),r.selected_body_data().name.to_upper(),HORIZONTAL_ALIGNMENT_CENTER,window.size.x,52,Color.WHITE)
+		var counter="CHASSIS    %02d   /   %02d"%[r.body_selection+1,r.BODIES.size()]
+		if studio.testing: counter=studio.phase
+		draw_string(hud.body,Vector2(left,y0+146),counter,HORIZONTAL_ALIGNMENT_CENTER,window.size.x,20,CYAN)
+		draw_string(hud.body,Vector2(left,y0+710),"‹    DRAG TO ROTATE    ›",HORIZONTAL_ALIGNMENT_CENTER,window.size.x,19,Color("b2daef"))
+		var pitch=minf(70.,(area.end.x-left-34.)/r.LIVERY.size())
+		var start=left+(area.end.x-left-pitch*r.LIVERY.size())*.5
+		for j in r.LIVERY.size():
+			var rect=Rect2(start+j*pitch,y0+730,pitch,78)
+			var pos=rect.get_center()
+			var rad=pitch*.32
+			draw_circle(pos,rad,Color(r.LIVERY[j]),true,-1,true)
+			var chosen=j==r.selection
+			draw_circle(pos,rad+4.,Color.WHITE if chosen else Color("ffffff36"),false,4 if chosen else 1.5,true)
+			if j==int(r.profile.active):
+				draw_line(pos+Vector2(-9,rad+12),pos+Vector2(9,rad+12),CYAN,3,true)
+			hits.append([Rect2(rect.position*k,rect.size*k),"Paint swatch",j])
 	var compact_menu: bool = page in ["Title","Pause"]
 	var list=rows()
 	# Keep the entire title menu, including desktop Quit, visible without scrolling.
-	var step=minf(80.,648./list.size()) if compact_menu else 91.
-	var row_h=step-8. if compact_menu else 80.
+	var step=minf(80.,648./list.size()) if compact_menu else (72. if page=="Garage" else 91.)
+	var row_h=step-8. if compact_menu or page=="Garage" else 80.
 	limit=maxf(0,list.size()*step-(648. if compact_menu else 637.))
 	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
@@ -499,7 +529,11 @@ func _draw():
 		if active: card(self,rect,CYAN,29)
 		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
 		symbol(a,Vector2(x+43,y+row_h*.5),INK if active else CYAN)
-		var caption={"Announcer":"City landmarks","Race intro":"Race announcer","Campaign":"Campaign   /   6 races"}.get(a,a)
+		var caption={"Announcer":"City landmarks","Race intro":"Race announcer","Campaign":"Campaign   /   6 races","Flux Tour":"Flux Tour   /   6 alternate routes"}.get(a,a)
+		if a in ["Campaign","Flux Tour"]:
+			var best=r.tour_best(game.track.FLUX_SEED if a=="Flux Tour" else 2062)
+			if best>0.: caption=a+"   /   BEST  "+hud.clock(best)
+		if a=="Aero test" and studio.testing: caption="Stop aero test"
 		if a=="Buy / equip":
 			var kind_lbl: String = "Chassis" if r.garage_mode == 0 else "Livery"
 			caption = (kind_lbl+" Equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
@@ -549,7 +583,7 @@ func _draw():
 			draw_line(Vector2(bar_x, row_y + 8), Vector2(bar_x + bar_w, row_y + 8), Color(CYAN, 0.20), 9, true)
 			draw_line(Vector2(bar_x, row_y + 8), Vector2(bar_x + bar_w * float(stats[s_i][1]) * 0.01, row_y + 8), CYAN, 9, true)
 			text(str(stats[s_i][1]), x + b - 52, row_y + 14, 16, Color.WHITE)
-		text("FINISH · " + r.ITEMS[r.selection].to_upper(), x + 10, y0 + 768, 15, Color(Color.WHITE, 0.85))
+		text("PAINT  %02d / %02d"%[r.selection+1,r.ITEMS.size()], x + 10, y0 + 768, 16, Color.WHITE)
 		var sw_w: float = (b - 250.0) * 0.55
 		card(self, Rect2(x + 170, y0 + 752, sw_w, 18), Color(r.LIVERY[r.selection]), 9)
 		text("TRAIL", x + 170 + sw_w + 18, y0 + 768, 14, Color(CYAN, 0.85))
@@ -768,6 +802,10 @@ func apply():
 	if game.course_lighting: game.course_lighting.configure(game.tier,{} if game.auto_quality else opt)
 	city.glass_deck.set_shader_parameter("refract_strength",float(opt.Refraction))
 	city.road_material.set_shader_parameter("line_hint",float(opt["Racing line"]))
+	for guide in game.track.flux_art:
+		guide.material.set_shader_parameter("motion",0. if opt["Reduced motion"] or opt["Reduced flash"] else 1.)
+	game.track.pad_material.set_shader_parameter("motion",1.-opt["Reduced motion"])
+	game.track.pad_material.set_shader_parameter("reaction",1.-opt["Reduced flash"])
 	city.road_material.set_shader_parameter("weather",float(opt.Weather) if game.track.stage in ["city","ocean"] else 1.)
 	city.road_material.set_shader_parameter("detail",float(opt.Detail))
 	for key in ["glass","stone","carbon","dark","alloy","glass_lod","stone_lod","carbon_lod","dark_lod","alloy_lod"]:
@@ -781,6 +819,9 @@ func enter_camera(a):
 	clean=false
 	open(a)
 func restore():
+	if page=="Replay":
+		for car in [r.player]+r.opponents:
+			car.animate_aero(car.aero_frame,1.,r.trail_color if car==r.player else car.accent,opt)
 	cam.transform=bookmark[0]
 	cam.fov=bookmark[1]
 	r.distance=bookmark[2]
@@ -825,12 +866,7 @@ func _process(dt):
 	queue_redraw()
 	if page=="" and r.finished and r.result_time>.65: open("Results")
 	if page=="Garage":
-		cam.attributes.dof_blur_far_enabled=false
-		if not testing:
-			garage_angle += dt * 0.25
-			var pose = r.player.transform
-			cam.position = pose * Vector3(-5.8 * cos(garage_angle) + 2.4 * sin(garage_angle), 2.8, 7.6 * cos(garage_angle) + 3.2 * sin(garage_angle))
-			cam.look_at(pose * Vector3(-1.85, .65, -1.3), pose.basis.y)
+		studio.update_view(dt,not testing and not opt["Reduced motion"] and pointer==-1,opt)
 	if page=="Photo":
 		var keys=pad.fingers.values()
 		var move=Vector3(pad.steer(),float(Input.is_key_pressed(KEY_E) or "Up" in keys)-float(Input.is_key_pressed(KEY_Q) or "Down" in keys),float(Input.is_key_pressed(KEY_S) or "Reverse" in keys)-float(Input.is_key_pressed(KEY_W) or "Forward" in keys))
@@ -854,6 +890,8 @@ func _process(dt):
 		for j in 6:
 			var car=r.player if j==0 else r.opponents[j-1]
 			car.transform=a[j+1].interpolate_with(b[j+1],fmod(play,1.))
+			var state: Vector4=a[-1][j].lerp(b[-1][j],fmod(play,1.))
+			car.animate_aero(state,dt,r.trail_color if j==0 else car.accent,opt,Vector4.ZERO,play*.1)
 		var pose=r.player.transform
 		cam.position=pose*[Vector3(4,4,7),Vector3(-3,3,-8),Vector3(0,12,3)][int(play/42.)%3]
 		cam.look_at(pose.origin,pose.basis.y)
@@ -903,7 +941,11 @@ func test_ui():
 	match frame:
 		30:
 			if forward: game.snapshot("res://captures/title.png")
-		32: click(Vector2(300,740 if mobile else 684),0)
+		32:
+			for hit in hits:
+				if hit[1]=="Settings":
+					click(hit[0].get_center()/k,0)
+					break
 		36: click(Vector2(300,335),0)
 		42:
 			assert(page=="Display")

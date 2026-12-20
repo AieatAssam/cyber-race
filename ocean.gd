@@ -292,12 +292,15 @@ func structures():
 	# Sea wall: the highway rides its crest until it dives at the curtain.
 	var hop:Array=track.HOPS[0]
 	for s in range(-240,int(track.OCEAN_CURTAIN)-30,12):
-		if s+12>hop[0] and s<hop[1]: continue
+		if track.HOPS.any(func(h): return s+12>h[0] and s<h[1]): continue
 		# Open stretches: the seaward glass gives way to posts and rails so the sea shows.
 		place("SeaWallRail" if posmod(int(s/12.),9)<4 else "SeaWall",track.frame(s+6.))
 		if s%48==0:
 			for side in [-1,1]:
 				place("WallLamp",track.frame(s).translated_local(Vector3(side*13.2,0,0)).rotated_local(Vector3.UP,0. if side>0 else PI))
+	for h in track.flux_spans:
+		place("WallBreach",track.frame(h[0]))
+		place("WallBreach",track.frame(h[1]).rotated_local(Vector3.UP,PI))
 	place("WallBreach",track.frame(hop[0]))
 	place("WallBreach",track.frame(hop[1]).rotated_local(Vector3.UP,PI))
 	# Tidal array and wave farm out in the storm.

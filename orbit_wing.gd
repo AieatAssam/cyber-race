@@ -18,16 +18,21 @@ const DUCT = [
 
 var st := SurfaceTool.new()
 var hand:float
+var shape: Array
+var elevon := false
 
 func _triangle(a:Vector3,b:Vector3,c:Vector3,out:Vector3,finish:int):
 	var n := (b-a).cross(c-a).normalized()
 	var reverse := n.dot(out)>0.
 	if n.dot(out)<0.: n = -n
 	st.set_normal(n)
-	st.set_uv(Vector2(finish,0))
-	st.add_vertex(a)
-	st.add_vertex(c if reverse else b)
-	st.add_vertex(b if reverse else c)
+	for vertex in [a,c if reverse else b,b if reverse else c]:
+		# Keep common seams welded while sweeping the entire wing, including ducts.
+		var t:=clampf(absf(vertex.x)/1.97,0.,1.)
+		var shift: float=shape[1]*t*t
+		var hinge: float=1.58+.47*t+shift if elevon else 0.
+		st.set_uv(Vector2(finish,hinge))
+		st.add_vertex(Vector3(vertex.x*shape[0],vertex.y+shape[2]*t*t*t,vertex.z+shift))
 
 func _loft(rows:Array, finishes:Array, duct:=false, cap:=BLACK):
 	var section:=DUCT if duct else PROFILE
@@ -50,8 +55,9 @@ func _loft(rows:Array, finishes:Array, duct:=false, cap:=BLACK):
 				_triangle(center,points[i],points[j],-axis if r==rows.front() else axis,cap)
 		previous=points
 
-func build(side:int) -> ArrayMesh:
+func build(side:int,profile:Array) -> ArrayMesh:
 	hand=side
+	shape=profile
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	# Cranked delta with a thin, swept titanium leading edge.
 	_loft([[-.24,.03,.13,1.55,.145],[.14,.04,.31,1.46,.16],
@@ -59,10 +65,15 @@ func build(side:int) -> ArrayMesh:
 		[1.13,.08,1.21,.66,.082],[1.62,.135,1.68,.33,.05],
 		[1.91,.2,1.94,.14,.032],[1.97,.23,2.04,.045,.018]],
 		[ALLOY,WHITE,WHITE,BLACK,ALLOY,BLACK,BLACK,BLACK,ALLOY])
+	# The titanium locking shoe engages the side intake as the door retracts.
+	_loft([[-.33,.0,.05,.46,.065],[-.16,.0,.05,.62,.17],[.12,.0,.05,.55,.16]],
+		[ALLOY,BLACK,CYAN,ALLOY,BLACK,ALLOY,BLACK,BLACK,BLACK])
+	elevon=true
 	# Separate carbon elevon with an inset light tracing the tail.
 	_loft([[-.09,.05,1.77,.19,.066],[.44,.061,1.91,.17,.063],
 		[.99,.07,1.97,.14,.053],[1.54,.135,2.025,.083,.04],
 		[1.94,.218,2.064,.02,.018]],[BLACK,ALLOY,BLACK,BLACK,RED,RED,BLACK,BLACK,BLACK])
+	elevon=false
 	# Twin-bypass nacelle. The ceramic lip steps down to a dark throat.
 	_loft([[-.43,.07,.32,.025,.015],[.12,.12,.46,.22,.12],
 		[.96,.14,.67,.32,.20],[1.58,.12,.75,.34,.17],

@@ -121,12 +121,21 @@ func drive(id,p,down,release):
 		if wheel_id==id: wheel_id=-1
 		return ""
 	if id==wheel_id and "Wheel" in layout: # the steering mode can change under a held finger
-		var dx=(p.x-anchor.x)/layout.Wheel.z
-		turn=signf(dx)*clampf((absf(dx)-.075)/.82,0,1)
+		# Let the origin follow overtravel so reversing never costs a long drag.
+		var reach=layout.Wheel.z*.82/(.5+.1*options.get("Sensitivity",5))
+		var dead=layout.Wheel.z*.06
+		anchor.x=clampf(anchor.x,p.x-reach-dead,p.x+reach+dead)
+		var dx=p.x-anchor.x
+		var amount=clampf((absf(dx)-dead)/reach,0.,1.)
+		turn=signf(dx)*amount*(.68+.32*amount)
 		return ""
 	if not down and not fingers.has(id) and id not in sliding: return ""
 	if down: sliding[id]=true
 	var a=hit(p)
+	# Retain a held pedal in the gap between targets, but allow direct slides.
+	var previous=fingers.get(id,"")
+	if not down and a=="" and previous in layout and previous in ["Gas","Brake","Drift","Boost","Left","Right"]:
+		if p.distance_to(center(previous))<layout[previous].z*1.32: return ""
 	if down and a=="" and "Wheel" in layout and wheel_id<0:
 		var x=(p.x-bounds.position.x)/bounds.size.x
 		if (1.-x if options["Left handed"] else x)<.334 or p.distance_to(center("Wheel"))<layout.Wheel.z:

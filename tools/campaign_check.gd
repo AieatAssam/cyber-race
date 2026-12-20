@@ -27,10 +27,11 @@ func _process(_delta):
 	if leg==0 and menu.page=="Title":
 		assert(menu.limit==0 and menu.hits[-1][1]=="Quit")
 		if "--gallery-title" in OS.get_cmdline_user_args(): game.snapshot("res://captures/title.png")
-		menu.activate("Campaign")
+		menu.activate("Flux Tour" if "--flux" in OS.get_cmdline_user_args() else "Campaign")
 		ticks=1
 		return false
 	assert(game.tour_index==leg and game.track.stage==game.TOUR[leg])
+	assert(game.track.course_seed==(game.track.FLUX_SEED if "--flux" in OS.get_cmdline_user_args() else 2062))
 	assert(game.tour_points==leg*500 and game.tour_time==leg*80.)
 	if ticks<20: return false
 	if not race.finished:

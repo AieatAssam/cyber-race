@@ -17,12 +17,10 @@ const START_LANES = [-6.6,3.3,-3.3,6.6,0.]
 const ROAD_HALF_WIDTH := 11.0
 const CAR_SCRIPT := "res://car.gd"
 const BOOST_MIN := 0.25
-const RIVAL_MODELS = ["Sprint", "Endurance", "Spectre", "Helios", "Sprint"]
-const PAINTS: Array[Color] = [
-	Color("#ff5364"), Color("#35d6ff"), Color("#ffd34e"),
-	Color("#ba77ff"), Color("#ff8b39")
-]
-
+var roster=preload("res://grid_roster.gd").new()
+var home_lanes=START_LANES
+var launch_grid
+var intro_duration:=3.
 var _player_s: float = 0.0
 var _lateral: float = 0.0
 var _lateral_velocity: float = 0.0
@@ -106,7 +104,6 @@ var zoom := 0.
 var lag := 0.
 var retry := false
 var last_strip := -1
-var _pads_hit := []
 var pad_flash := 0.0
 var near_cooldown := 0.
 var contact := []
@@ -165,6 +162,7 @@ func _unhandled_input(event):
 		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
 			retry = true
 			_reset_race()
+			begin_countdown()
 		elif event.keycode in [KEY_C, KEY_V, KEY_TAB]:
 			bonnet = not bonnet
 			get_viewport().set_input_as_handled()
@@ -236,6 +234,9 @@ func _physics_process(dt):
 		if elapsed*10.>=film.size():
 			var sample=[distance,player.transform]
 			for rival in opponents: sample.append(rival.transform)
+			var aero:=PackedVector4Array([player.aero_frame])
+			for rival in opponents: aero.append(rival.aero_frame)
+			sample.append(aero)
 			film.append(sample)
 		fastest = maxf(fastest,speed)
 		_record(elapsed,player.global_transform)
@@ -295,12 +296,16 @@ func _make_cars() -> void:
 	player.set("paint", Color("#eff9ff"))
 	add_child(player)
 	opponents.clear()
+	roster.draw(self,false)
 	for i in AI_COUNT:
 		var rival: Node3D = car_scene.new() as Node3D
 		rival.name = "Rival_%02d" % (i + 1)
-		rival.set("model_name", RIVAL_MODELS[i])
-		rival.set("paint", PAINTS[i])
+		var body=BODIES[roster.models[i]]
+		rival.model_name=body.glb
+		rival.kit=body.get("kit",0)
+		rival.paint=Color(LIVERY[roster.paints[i]])
 		add_child(rival)
+		rival.display_finish(rival.paint,Color(TRAIL[roster.paints[i]]))
 		opponents.append(rival)
 
 
@@ -413,7 +418,7 @@ func _reset_race() -> void:
 		_ai_s.append(0.0)
 		_ai_v.append(0.0)
 		_ai_roll.append(0.0)
-		_ai_lane.append(START_LANES[i])
+		_ai_lane.append(home_lanes[i])
 		_ai_phase.append(float(i) * 1.7)
 		_ai_s[i] = 9.0 + float(i) * 8.0
 	if _ai_s.size() > opponents.size():
@@ -439,6 +444,27 @@ func assist_level() -> int:
 func begin_countdown():
 	if not _demo and not retry and controls.options.get("Race intro",1):
 		countdown=sound.prepare_intro()
+	intro_duration=countdown
+	if not trial:
+		roster.draw(self,true)
+		# Keep simulation benchmarks and medal calibration on the original lanes.
+		var benchmark:=_demo and "--verify" in OS.get_cmdline_user_args()
+		if not benchmark: home_lanes=roster.lanes
+		for i in AI_COUNT:
+			var rival=opponents[i]
+			rival.set_body(BODIES[roster.models[i]])
+			rival.display_finish(Color(LIVERY[roster.paints[i]]),Color(TRAIL[roster.paints[i]]))
+			rival._dyn_init=false
+			_ai_lane[i]=home_lanes[i]
+			if not benchmark: _ai_s[i]=roster.positions[i]
+			rival.visible=true
+	_update_transforms()
+	if DisplayServer.get_name()!="headless":
+		if not launch_grid:
+			launch_grid=preload("res://launch_grid.gd").new()
+			add_child(launch_grid)
+		launch_grid.build(self)
+	_update_camera(0.)
 
 func _set_paused(value: bool) -> void:
 	paused = value
@@ -491,7 +517,7 @@ func _drive_player(delta: float) -> void:
 		var lane_pad := false
 		for p_idx in track.PADS.size():
 			var pad_s: float = track.PADS[p_idx][0]
-			if distance > pad_s - 120.0 and distance < pad_s + track.PAD_LEN:
+			if distance > pad_s - 150.0 and distance < pad_s + track.PAD_LEN:
 				# Skip a pad whose lane is occupied: a rival contact costs more than the pad gives.
 				var blocked := false
 				if not trial:
@@ -511,9 +537,10 @@ func _drive_player(delta: float) -> void:
 					if absf(dl) < 4.2:
 						var push_dir := signf(dl) if absf(dl) > 0.12 else (-signf(_ai_lane[i]) if absf(_ai_lane[i]) > 0.2 else 1.0)
 						desired_lat += push_dir * (4.2 - absf(dl)) * 0.95
-		desired_lat = clampf(desired_lat, -6.2, 6.2)
-		# Lane pads need a quicker sidestep than the old centre line.
-		var target_yaw := clampf((desired_lat - _lateral) * (0.09 if lane_pad else 0.045) - _lateral_velocity * (0.012 if lane_pad else 0.018), -0.22, 0.22)
+		# Aim inside the pad rather than at the outer shoulder. Limit yaw
+		# through a lane change so the actuator has room to unwind at speed.
+		desired_lat=clampf(desired_lat,-5.2,5.2)
+		var target_yaw:=clampf((desired_lat-_lateral)*.044-_lateral_velocity*.009,-.16,.16)
 		var ff_steer := -(bend_eff * speed + grav_lat * wall_t * 0.16) / maxf(0.55, turn_authority)
 		var yaw_gain := minf(5.8, 0.42 / maxf(delta, 0.016))
 		steer_input = clampf(ff_steer + (target_yaw - _yaw) * yaw_gain, -1.0, 1.0)
@@ -582,6 +609,10 @@ func _drive_player(delta: float) -> void:
 				damage_zones *= (1. - health) / lost
 			turbo = maxf(turbo,.65)
 			_skill("Induction")
+			if _pads_hit.size()%4 == 0:
+				skill_name = "Flux bonus"
+				combo_score += 400
+				if not calibrating: _rumble(.56,.08)
 	if track.stage == "orbit" and distance >= 1850. and distance < 3800.:
 		turbo = maxf(turbo, .45)
 	if track.stage == "ocean" and distance > 9600. and distance < track.GAP_START: turbo = maxf(turbo, .3)
@@ -891,7 +922,7 @@ func _drive_ai(dt):
 		var error = distance+target_gap-_ai_s[i]
 		var correction = clampf(error*.002,-.08,.08)*(1.-smoothstep(.8,1.,progress))
 		var phase = elapsed*.83 + _ai_phase[i]
-		var lane = START_LANES[i]+sin(phase)*.41+sin(elapsed*.65)*.75
+		var lane = home_lanes[i]+sin(phase)*.41+sin(elapsed*.65)*.75
 		# Steer for a boost pad that is close enough to reach; the spacing rule below still keeps cars apart.
 		var seeking := false
 		for pad in track.PADS:
@@ -972,7 +1003,7 @@ func _update_camera(dt):
 	var v = speed/178.
 	zoom = lerpf(zoom,1. if boosting else 0.,1.-exp(-dt*13.))
 	lag = lerpf(lag,_lateral,1.-exp(-dt*9.))
-	var intro = smoothstep(.28,3.,countdown) if not retry else 0.
+	var intro = smoothstep(.45,3.,countdown) if not retry and not controls.options.get("Reduced motion",0) else 0.
 	var photo = smoothstep(0.,2.4,result_time)
 	var amplitude = (.018*v*v + impact*.48 + kick*.48)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
@@ -991,8 +1022,11 @@ func _update_camera(dt):
 		# Clear the muzzle, then swing out to reveal the curving horizon.
 		var reveal:=smoothstep(3210.,3600.,_player_s)*(1.-smoothstep(3830.,4370.,_player_s))
 		offset+=Vector3(4.8,3.6,5.2)*reveal*(1.-reduced)
-	offset += Vector3(-5.,6.,8.)*intro
+	if launch_grid and launch_grid.visible: launch_grid.update(self)
+	var sweep:=smoothstep(3.35,maxf(3.45,intro_duration),countdown) if intro>0. and not trial else 0.
+	offset+=Vector3(roster.camera_side*(3.9-6.2*sweep),roster.fly_height-1.2-1.3*sweep,5.3-20.*sweep)*intro
 	var target: Vector3 = track.frame(_player_s+16.) * Vector3(_lateral*.88,1.+height*.77+hop_height*.25,0)
+	if intro>0.: target=target.lerp(track.frame(6.+16.*sweep).origin,intro)
 	if track.stage=="orbit" and _player_s>=3200.: target+=road.basis.y*(hop_height*.75+.75)
 	var glass=smoothstep(8930.,9060.,_player_s)*(1.-smoothstep(9340.,9470.,_player_s))*float(track.GLASS_START<track.length_m)
 	offset.y+=glass*2.7
@@ -1049,6 +1083,13 @@ func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 		# A slow, shallow float: anything faster or tied to the lane reads as a fake bob.
 		pose = pose.translated_local(Vector3.UP*lift*(.84+.035*sin(s*.006)))
 		pose = pose.rotated_local(Vector3.BACK,clampf(yaw*1.6,-.42,.42)*lift)
+		# Roll the airframe around its centre of mass, leaving the driver's
+		# horizon level. Finish the roll before the next relay.
+		if not controls.options.get("Reduced motion",0) and not bonnet:
+			for span in track.flux_spans:
+				if s>span[0] and s<span[1]:
+					var spin:=TAU*smoothstep(span[0],span[1],s)*(-1. if s<6000. else 1.)
+					pose=pose.translated_local(Vector3.UP*.6).rotated_local(Vector3.BACK,spin).translated_local(Vector3.DOWN*.6)
 	return pose
 
 

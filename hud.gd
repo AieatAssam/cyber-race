@@ -200,6 +200,10 @@ func progress():
 	var cx := width*.5
 	var p := clampf(race.distance/race.track.length_m,0.,1.)
 	var n: int = race.track.SECTORS
+	var flux: bool = race.track.course_seed == race.track.FLUX_SEED
+	var hints: bool = flux or race.controls.touch
+	if hints:
+		race.get_parent().console.card(self,Rect2(cx-234,25,468,84),Color("031124b8"),26,Color.TRANSPARENT)
 	var stride := 420./n
 	for i in n:
 		var x := cx-210+i*stride
@@ -208,12 +212,35 @@ func progress():
 		if fill > 0.: slash(x,45,(stride-2.)*fill,5,VOLT)
 	var mx := cx-210+420*p
 	draw_line(Vector2(mx,40),Vector2(mx,55),WHITE,3.)
-	if race.split_timer > 0:
+	var hits: int = race._pads_hit.size()
+	var next_lane := ""
+	if hints:
+		for pad in race.track.PADS:
+			var gap: float = pad[0]-race.distance
+			if gap < 0.: continue
+			if gap < 300.:
+				next_lane = "    %s  %d M" % [("◀" if pad[1]<0 else "▶" if pad[1]>0 else "▲"),ceili(gap/10.)*10]
+			break
+	if flux:
+		for span in race.track.flux_spans:
+			if race.distance>=span[0]-125. and race.distance<span[1]:
+				var title: String=preload("res://flux_span.gd").THEMES[race.track.stage][0]
+				var gap: float=span[0]-race.distance
+				var cue: String="  /  %d M"%(ceili(gap/10.)*10) if gap>0. else "  /  AIR"
+				label(title+cue,cx,90,23,VOLT,CENTER,true)
+				return
+	if race.split_timer > 0 and next_lane.is_empty() and race.pad_flash<=0.:
 		var delta_text:String = "%+.2f S" % race.split if race.pb > 0 else clock(race.splits.back())
 		var tint := (MINT if race.split<=0 else RED) if race.pb > 0 else WHITE
 		label("CP %02d    /    %s" % [race.checkpoint,delta_text],cx,99,26,tint,CENTER,true)
 	elif race.countdown>0:
-		label(("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY" if daily else "SPRINT")+"    /    "+race.objective.to_upper(),cx,88,17,WHITE,CENTER)
+		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY" if daily else "SPRINT")
+		label(mode+"    /    "+("4 PADS = 50 CR" if flux else race.objective.to_upper()),cx,88,19,WHITE,CENTER)
+	elif hints or race.pad_flash>0.:
+		var tint := VOLT if race.pad_flash>0. else ICE
+		label("PADS  %02d    /    BEST  %02d%s" % [hits,maxi(hits,race.pad_best),next_lane],cx,89,24,tint,CENTER,true)
+		for i in 4:
+			slash(cx-63+i*33,99,28,4,tint if i<hits%4 or (hits%4==0 and race.pad_flash>0.) else LINE)
 
 # Plot actual route samples in the driver's heading frame. Fit on tight bends.
 func radar():
@@ -438,18 +465,26 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 
 func grid():
 	var cx := width*.5
-	var y := height*.33
+	var y := height*.30
 	var go:bool = race.countdown <= 0
 	if race.countdown>3.:
 		label(race.get_parent().LOCATIONS[race.track.stage],cx,y,41,WHITE,CENTER,true)
 	else:
-		label("GO" if go else str(ceili(race.countdown)),cx,y,94,VOLT,CENTER,true)
+		for side in [-1,1]:
+			for i in 3:
+				var lit:bool=race.countdown<=3.-i
+				var shade:=MINT if go else (VOLT if lit else Color("455668"))
+				var pos:=Vector2(cx+side*(95+i*39),y-32)
+				draw_circle(pos,17,Color("040a17dc"),true,-1,true)
+				draw_circle(pos,12,shade,true,-1,true)
+				draw_circle(pos,14,Color(shade,.48),false,2,true)
+		label("GO" if go else str(ceili(race.countdown)),cx,y,86,VOLT,CENTER,true)
 	if not go:
 		var game=race.get_parent()
 		if race.sound and not race.sound.intro_line.is_empty(): intro_caption(cx)
 		if game.tour_index>=0:
-			label("CAMPAIGN   /   %02d OF %02d" % [game.tour_index+1,game.TOUR.size()],cx,y-95,19,ICE,CENTER,true)
-		label("THROTTLE AT GO",cx,y+36,16,WHITE,CENTER)
+			label("%s   /   %02d OF %02d" % ["FLUX TOUR" if race.track.course_seed==race.track.FLUX_SEED else "CAMPAIGN",game.tour_index+1,game.TOUR.size()],cx,y-95,19,ICE,CENTER,true)
+		label("AUTO ACCELERATE" if race.controls.touch and race.controls.options.get("Auto accelerate",0) else "THROTTLE AT GO",cx,y+36,18,WHITE,CENTER)
 		if race.controls.touch: return
 		draw_controls_strip(self, cx, height - 48.0)
 
@@ -487,9 +522,12 @@ func results():
 	var game=race.get_parent()
 	if game.tour_index>=0:
 		var last:bool=game.tour_index==game.TOUR.size()-1
-		course="CAMPAIGN COMPLETE" if last else "CAMPAIGN   %02d / %02d"%[game.tour_index+1,game.TOUR.size()]
+		var tour := "FLUX" if race.track.course_seed==race.track.FLUX_SEED else "CAMPAIGN"
+		course=tour+(" COMPLETE" if last else "   %02d / %02d"%[game.tour_index+1,game.TOUR.size()])
 		var summary: String="%s    /    %d PTS"%[clock(game.tour_time+race.elapsed),game.tour_points+race.score]
-		if not last:
+		if last:
+			summary+="      BEST   /   "+clock(race.tour_best(race.track.course_seed))
+		else:
 			summary+="      NEXT   /   "+game.LOCATIONS[game.TOUR[game.tour_index+1]]
 			if game.console.advance_in>0.: summary+="   %ds"%ceili(game.console.advance_in)
 		label(summary,width*.5,y-68,21,ICE,CENTER,true)
@@ -511,7 +549,11 @@ func results():
 			star.append(Vector2(x+16+i*44,y+288)+Vector2.UP.rotated(j*PI*.2)*(18 if j%2==0 else 8))
 		draw_colored_polygon(star,VOLT if i<race.stars else LINE)
 	label("%d PTS" % race.score,x+456,y+296,24,ICE,RIGHT,true)
-	label("BONUS    /    "+race.objective.to_upper(),x,y+355,17,SOFT)
+	var hits: int = race._pads_hit.size()
+	var record := "NEW BEST" if hits>race.pad_best else "BEST %02d"%race.pad_best
+	var bonus := "" if race.trial else "    /    +%d CR"%race.pad_bonus
+	label("PADS  %02d    /    %s%s"%[hits,record,bonus],x,y+332,18,ICE)
+	label("BONUS    /    "+race.objective.to_upper(),x,y+363,17,SOFT)
 	if race.offer: label("Raise rival level?   +10% credits",x,y+401,20,VOLT)
 	var rx := x+544
 	label("HEAT   ×%.1f" % race.heat,rx,y+84,21,ICE,HORIZONTAL_ALIGNMENT_LEFT,true)

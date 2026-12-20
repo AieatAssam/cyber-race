@@ -1,16 +1,21 @@
 extends Node3D
 ## Persistent state and results. Demo laps never alter the driver's career.
 const SAVE = "user://strata.json"
-const ITEMS = ["Lunar", "Solar flare", "Alpine", "Rosé", "Reactor", "Ultraviolet", "Eclipse", "Afterburn", "Aurora"]
-const COST = [0,500,900,1500,2250,3200,4500,6000,8000]
-const LIVERY = ["eff9ff","ff822e","36baff","ff4088","d3ff42","9b68ff","323650","f54430","62ffd6"]
-const TRAIL = ["33bfff","ffc34e","00fcff","fc80ff","aaff41","cb59ff","f6e0ff","ff6644","35ffd4"]
+const ITEMS = ["Lunar", "Solar flare", "Alpine", "Rosé", "Reactor", "Ultraviolet", "Eclipse", "Afterburn", "Aurora", "Graphite", "Glacier", "Titanium", "Orchid", "Carmine", "Lagoon"]
+const COST = [0,500,900,1500,2250,3200,4500,6000,8000,100,350,750,1350,2000,2600]
+const LIVERY = ["eff9ff","ff822e","36baff","ff4088","d3ff42","9b68ff","323650","f54430","62ffd6","252b38","accaff","bda990","542068","8f1025","076065"]
+const TRAIL = ["33bfff","ffc34e","00fcff","fc80ff","aaff41","cb59ff","f6e0ff","ff6644","35ffd4","ff5729","537aff","ffca74","ee67ff","ff9252","20ffe8"]
 const BODIES = [
 	{"name":"Wraith","glb":"car","cost":0,"tagline":"Balanced carbon fastback","speed":76,"accel":78,"aero":76,"boost":76,"armor":76,"speed_mult":1.00,"accel_mult":1.00,"aero_mult":1.00,"boost_mult":1.00,"armor_mult":1.00},
 	{"name":"Valkyrie","glb":"Sprint","cost":1200,"tagline":"Low-drag twin-fin sprinter","speed":88,"accel":82,"aero":70,"boost":84,"armor":64,"speed_mult":1.045,"accel_mult":1.02,"aero_mult":0.95,"boost_mult":1.04,"armor_mult":0.90},
 	{"name":"Aegis","glb":"Endurance","cost":1800,"tagline":"High-downforce winged GT","speed":74,"accel":76,"aero":92,"boost":74,"armor":92,"speed_mult":0.985,"accel_mult":0.98,"aero_mult":1.08,"boost_mult":0.97,"armor_mult":1.15},
 	{"name":"Spectre","glb":"Spectre","cost":2800,"tagline":"Split-nose cyber interceptor","speed":84,"accel":92,"aero":82,"boost":88,"armor":72,"speed_mult":1.025,"accel_mult":1.06,"aero_mult":1.02,"boost_mult":1.05,"armor_mult":0.95},
 	{"name":"Helios","glb":"Helios","cost":4200,"tagline":"Delta-wing mag-blade flagship","speed":94,"accel":90,"aero":90,"boost":92,"armor":84,"speed_mult":1.06,"accel_mult":1.04,"aero_mult":1.06,"boost_mult":1.07,"armor_mult":1.05},
+	{"name":"Kestrel","glb":"car","kit":1,"cost":650,"tagline":"Swept twin stabilizers","speed":79,"accel":85,"aero":80,"boost":79,"armor":71,"speed_mult":1.012,"accel_mult":1.035,"aero_mult":1.025,"boost_mult":1.015,"armor_mult":0.96},
+	{"name":"Vesper","glb":"Sprint","kit":2,"cost":1550,"tagline":"Longtail pursuit coupe","speed":90,"accel":78,"aero":76,"boost":86,"armor":67,"speed_mult":1.05,"accel_mult":1.0,"aero_mult":1.0,"boost_mult":1.045,"armor_mult":0.92},
+	{"name":"Bastion","glb":"Endurance","kit":3,"cost":2250,"tagline":"Armored ground-effect GT","speed":77,"accel":74,"aero":96,"boost":79,"armor":96,"speed_mult":1.005,"accel_mult":0.975,"aero_mult":1.105,"boost_mult":1.01,"armor_mult":1.19},
+	{"name":"Mantis","glb":"Spectre","kit":4,"cost":3350,"tagline":"Canard slalom specialist","speed":81,"accel":96,"aero":91,"boost":86,"armor":70,"speed_mult":1.018,"accel_mult":1.08,"aero_mult":1.075,"boost_mult":1.04,"armor_mult":0.93},
+	{"name":"Zenith","glb":"Helios","kit":5,"cost":5100,"tagline":"Orbital twin-tail prototype","speed":92,"accel":87,"aero":94,"boost":98,"armor":80,"speed_mult":1.055,"accel_mult":1.03,"aero_mult":1.085,"boost_mult":1.095,"armor_mult":1.02},
 ]
 var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
 var track
@@ -27,6 +32,10 @@ var fallback = []
 var medal := ""
 var goal := ""
 var stars := 0
+var _pads_hit := []
+var pad_best := 0
+var pad_bonus: int:
+	get: return floori(_pads_hit.size()/4.)*50
 var earned := 0
 var new_pb := false
 var offer := false
@@ -82,7 +91,7 @@ func _load_profile():
 	body_selection = 0 if _demo else clampi(int(profile.active_body), 0, BODIES.size() - 1)
 	player.paint = Color(LIVERY[selection])
 	if body_selection != 0 and player.has_method("set_body"):
-		player.set_body(BODIES[body_selection].glb)
+		player.set_body(BODIES[body_selection])
 	if profile.owned.size() == 1: selection = 1
 	objective = "No barrier hits" if track.course_seed % 2 == 0 else "Reach 620 km/h"
 	ghost = load("res://car.glb").instantiate()
@@ -118,8 +127,9 @@ func _reset_recording():
 	old_run = profile.runs.get(_run_key(),{})
 	# Ghosts store world coordinates. Keep earned stars, but start a new
 	# time and ghost on courses whose centreline changed.
-	if track.stage != "city" and old_run.get("layout", 1) < 2:
+	if (track.course_seed==track.FLUX_SEED and old_run.get("layout",1)<3) or (track.stage != "city" and old_run.get("layout", 1) < 2):
 		old_run = {"stars":old_run.get("stars", 0)}
+	pad_best = int(old_run.get("pads",0))
 	pb = old_run.get("time",0.0)
 	samples = []
 	splits = []
@@ -155,6 +165,15 @@ func _record(t: float, car: Transform3D):
 func _unpack(a):
 	return Transform3D(Basis(Quaternion(a[3],a[4],a[5],a[6]).normalized()),Vector3(a[0],a[1],a[2]))
 
+func tour_best(route: int) -> float:
+	return profile.get("tours",{}).get(str(route),0.)
+
+func _record_tour(total: float):
+	var best := tour_best(track.course_seed)
+	if best>0. and total>=best: return
+	if not profile.has("tours"): profile.tours={}
+	profile.tours[str(track.course_seed)]=total
+
 func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	var target = reference
 	var names = ["Author","Gold","Silver","Bronze","Unranked"]
@@ -167,16 +186,21 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	stars = maxi(0,4-rank) + int(clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.)
 	new_pb = pb == 0. or time < pb
 	if new_pb:
-		profile.runs[_run_key()] = {"layout":2,"time":time,"ghost":samples,"splits":splits,"medal":medal}
+		profile.runs[_run_key()] = {"layout":3 if track.course_seed==track.FLUX_SEED else 2,"time":time,"ghost":samples,"splits":splits,"medal":medal}
 		profile.runs[_run_key()].stars = maxi(stars,old_run.get("stars",0))
 	else:
 		old_run.stars = maxi(stars,old_run.stars)
+	# Pad records can improve on a slower run. Never overwrite the faster ghost.
+	profile.runs[_run_key()].pads = maxi(pad_best,_pads_hit.size())
 	if trial:
 		_save_profile()
 		return
+	var game=get_parent()
+	if game and game.tour_index==game.TOUR.size()-1:
+		_record_tour(game.tour_time+time)
 	profile.wins = int(profile.wins)+1 if rank == 1 and lead > 3.0 else 0
 	offer = profile.wins >= 2 and level < 6
-	profile.pot += roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))
+	profile.pot += pad_bonus + roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))
 	profile.heat = minf(3.,heat+.5) if rank < 4 else 1.
 	earned = roundi(profile.pot*heat)
 	if rank >= 4:
@@ -192,14 +216,10 @@ func _bank():
 func cycle_body(dir: int):
 	garage_mode = 0
 	body_selection = posmod(body_selection + dir, BODIES.size())
-	if player and player.has_method("set_body"):
-		player.set_body(BODIES[body_selection].glb)
 
 func cycle_livery(dir: int):
 	garage_mode = 1
 	selection = posmod(selection + dir, ITEMS.size())
-	if player:
-		player.paint = Color(LIVERY[selection])
 
 func buy_or_equip_garage():
 	if garage_mode == 0:
@@ -209,7 +229,7 @@ func buy_or_equip_garage():
 			profile.bodies.append(body_selection)
 		profile.active_body = body_selection
 		if player and player.has_method("set_body"):
-			player.set_body(BODIES[body_selection].glb)
+			player.set_body(BODIES[body_selection])
 	else:
 		if credits < price: return
 		if price > 0:

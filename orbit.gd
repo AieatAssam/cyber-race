@@ -17,10 +17,7 @@ var _batches := {}
 var _geometry := {}
 var _section := 0
 var _dawn := -1.
-var _rigs := []
 var _rotors: Array[Node3D] = []
-var _wings := {}
-var _wing_finish := ShaderMaterial.new()
 var _minor: Array[GeometryInstance3D] = []
 
 func zone(s:float) -> String:
@@ -692,25 +689,6 @@ func atmosphere(game,s:float):
 	_sky.set_shader_parameter("eclipse",smoothstep(9100.,10700.,s)*(1.-smoothstep(11700.,12900.,s)))
 	_lane.set_shader_parameter("line_hint",float(game.race.controls.options.get("Racing line",0)))
 
-# Each half docks independently. The hinge rotates around the sill, keeping
-# the thruster axis parallel to the car throughout deployment.
-func _build_rig(car:Node3D):
-	var halves := []
-	for side in [-1,1]:
-		var hinge := Node3D.new()
-		car.add_child(hinge)
-		if not _wings.has(side):
-			_wings[side]=preload("res://orbit_wing.gd").new().build(side)
-			_wing_finish.shader=preload("res://orbit_foil.gdshader")
-		var wing:=MeshInstance3D.new()
-		wing.mesh=_wings[side]
-		wing.layers=1<<6
-		wing.material_override=_wing_finish
-		wing.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		hinge.add_child(wing)
-		halves.append([hinge,side])
-	_rigs.append(halves)
-
 func _process(_dt):
 	var race=get_parent().race
 	if not race or not is_instance_valid(race.player): return
@@ -721,19 +699,3 @@ func _process(_dt):
 		if rotor.visible:
 			var angle:float=(race.distance-13000.)*(.00064 if index==0 else -.00029)
 			rotor.basis=track.frame(13000).basis*Basis(Vector3.BACK,angle)
-	if _rigs.is_empty():
-		_build_rig(race.player)
-		for rival in race.opponents: _build_rig(rival)
-	for i in _rigs.size():
-		var s:float=race.distance if i==0 else race._ai_s[i-1]
-		if i>0 and get_parent().console and get_parent().console.page=="Replay": s=race.distance
-		var capture:=1.-smoothstep(1000.,1390.,s)
-		var unfold:=smoothstep(3160.,3860.,s)
-		for half in _rigs[i]:
-			var hinge:Node3D=half[0]
-			var side:float=half[1]
-			hinge.visible=s>=1000. and (i!=0 or not race.bonnet or race.finished)
-			if not hinge.visible: continue
-			hinge.position=Vector3(side*(1.06+capture*9.),.43+capture*3.6,.04-capture*15.)
-			hinge.rotation.z=side*(1.01-.99*unfold)
-			hinge.rotation.x = -.04*unfold

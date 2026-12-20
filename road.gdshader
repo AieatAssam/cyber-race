@@ -4,6 +4,8 @@ uniform sampler2D grain : repeat_enable,filter_linear_mipmap_anisotropic;
 
 uniform vec3 guide_light = vec3(.06,.48,.78);
 uniform float line_hint;
+// Car distance, boost intensity, induction pulse, Flux route.
+uniform vec4 induction;
 uniform float weather;
 uniform float storm_coast=0.;
 uniform float alpine=0.;
@@ -142,6 +144,18 @@ void fragment(){
  // Micro-LED futuristic lane traces
  float lane_trace=(edge_aa(3.41,x)-edge_aa(3.49,x))*band(-s*.22,.35);
  EMISSION+=guide_light*lane_trace*(.38+.45*focus);
+ // Recessed light strips. The outer circuit lights in sequence ahead
+ // of the car, then fades to its low-power state between boosts.
+ float ahead=s-induction.x;
+ float chase=1.-smoothstep(8.,96.,abs(ahead-12.));
+ float surge=chase*max(induction.y,induction.z);
+ float rail=edge_aa(8.25,x)-edge_aa(8.42,x);
+ float fin=(edge_aa(7.32,x)-edge_aa(8.19,x))*band((s+x*1.35)/5.,.175);
+ float cell=band(s/20.,.88);
+ vec3 wiring=mix(guide_light,mix(vec3(1.,.13,.53),vec3(1.,.55,.06),step(0.,UV.x)),induction.w);
+ float spill=max(0.,1.-abs(x-8.34)*.58);
+ EMISSION+=wiring*(cell*(rail*(.62+surge*2.5)+fin*(.17+surge*1.1))
+                    +spill*spill*(.033+.12*film+surge*.32));
  // Paired inset reflectors pick out the outer edges through dark bends.
  float stud=edge_aa(9.12,x)*edge_aa(x,9.38);
  float pair=band(s/24.,.048)+band((s-2.)/24.,.025);
