@@ -230,7 +230,8 @@ func _ready():
 	fx.bus="SFX"
 	fx.stream=AudioStreamGenerator.new()
 	fx.stream.mix_rate=32000
-	fx.stream.buffer_length=.065
+	# The mixer refills once per rendered frame. A phone's 70-110 ms spikes drained 65 ms and crackled.
+	fx.stream.buffer_length=.13 if OS.has_feature("mobile") else .065
 	add_child(fx)
 	_fx=fx
 	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_curtain", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop"]:

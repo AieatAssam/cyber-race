@@ -462,7 +462,10 @@ func _draw():
 		index=mini(index,rows().size()-1)
 		for i in rows().size():
 			var a=rows()[i]
-			tile(a,w*.5-510+i%4*257,size.y/k*.5+188+96*floori(i/4.),246,83,"Raise level" if a=="Raise" else "",i==index)
+			# The results card is drawn in the safe area (hud.results), so centre on it, not the screen:
+			# a camera cutout on one side shifted the buttons off the card. Four tiles span its 1000-wide content.
+			var c=area.get_center()
+			tile(a,c.x-500+i%4*252.67,c.y+188+96*floori(i/4.),242,83,"Raise level" if a=="Raise" else "",i==index)
 		return
 	if page in ["Photo","Replay"]:
 		camera_ui()
@@ -584,12 +587,20 @@ func setup():
 	opt.Copilot=1
 	opt["Race intro"]=1
 	opt["Steering Assist"]=1
+	opt["Auto accelerate"]=int(mobile) # a thumb held on Gas cannot also reach Boost or Hop
 	opt.Size=5
 	opt.Opacity=12
 	opt.Sensitivity=5
 	opt.FOV=2
 	opt.VSync=int(not "--uncapped" in OS.get_cmdline_user_args())
-	preset(5 if mobile or not forward else [0,2,3][game.tier])
+	preset(5 if not forward else (device_preset(RenderingServer.get_video_adapter_name(),OS.get_memory_info().physical/1e9) if mobile else [0,2,3][game.tier]))
+	if mobile: print("Probe gpu ",RenderingServer.get_video_adapter_name()," ram_gb ",snappedf(OS.get_memory_info().physical/1e9,.1)," method ",RenderingServer.get_current_rendering_method()," preset ",opt.Preset)
+	if mobile and opt.Preset!=5:
+		# Phone panels are dense and thermally limited: render at 62%, FSR 1 upscale, TAA resolve.
+		# Measured on a Galaxy Z Flip7 (Xclipse 950): 37 FPS against 34 for FSR 2 at the same scale.
+		opt.Resolution=2
+		opt.Upscaler=1
+		opt.Planar=1 # the mirror tower is the stage's signature surface
 	if not r._demo and not testing and config.load(SAVE)==OK:
 		pad.custom=config.get_value("touch","layout",{})
 		if config.get_value("options","Tilt steering",0): opt.Steering=2
@@ -609,7 +620,19 @@ func setup():
 			for group in pages: pages[group].erase(a)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--preset="): preset(int(arg.split("=")[1])); game.auto_quality=false
+		# Device tuning knob: --opt=Upscaler=1 sets one option by choice index after the preset.
+		if arg.begins_with("--opt=") and arg.get_slice("=",1) in opt: opt[arg.get_slice("=",1)]=clampi(int(arg.get_slice("=",2)),0,choices[arg.get_slice("=",1)].size()-1)
 	if mobile or not forward: game.auto_quality=false
+# Starting preset for an unsaved profile on a phone or tablet: 2 High, 1 Medium, 5 Mobile.
+# ponytail: GPU-name thresholds are guesses until measured on hardware; replace with a boot benchmark if the list grows.
+static func device_preset(gpu:String,ram_gb:float)->int:
+	var r=RegEx.create_from_string("Apple M\\d|Apple A(\\d+)|Adreno \\(TM\\) (\\d+)|Xclipse (\\d+)|Immortalis")
+	var m=r.search(gpu)
+	if not m or (ram_gb>0 and ram_gb<5.5): return 5 # Android reports no RAM figure: unknown passes
+	if m.get_string().begins_with("Apple M"): return 2
+	for g in [[1,17],[2,740],[3,940]]:
+		if m.get_string(g[0]): return 1 if int(m.get_string(g[0]))>=g[1] else 5
+	return 1
 func preset(p):
 	opt.Preset=p
 	var n=0 if p==5 else p

@@ -148,7 +148,8 @@ func _record(t: float, car: Transform3D):
 		var s := lerpf(a[0],b[0],k)
 		pose = track.frame(s).translated_local(Vector3(lerpf(a[1],b[1],k),track.air_height(s),0)).rotated_local(Vector3.RIGHT,track.air_pitch(s))
 	var gap_m = pose.origin.distance_to(car.origin)
-	ghost.visible = gap_m > 6. and (pose.origin-car.origin).dot(car.basis.z)<2. and gap_m < 290. and (pb == 0. or t < pb)
+	# Only a personal best gets a ghost. The first-run pace ghost traced a rival's line and read as a phantom car beside it.
+	ghost.visible = pb > 0. and t < pb and gap_m > 6. and (pose.origin-car.origin).dot(car.basis.z)<2. and gap_m < 290.
 	ghost.global_transform = pose.rotated_local(Vector3.UP,PI)
 
 func _unpack(a):

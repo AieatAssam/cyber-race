@@ -120,7 +120,7 @@ func drive(id,p,down,release):
 		fingers.erase(id)
 		if wheel_id==id: wheel_id=-1
 		return ""
-	if id==wheel_id:
+	if id==wheel_id and "Wheel" in layout: # the steering mode can change under a held finger
 		var dx=(p.x-anchor.x)/layout.Wheel.z
 		turn=signf(dx)*clampf((absf(dx)-.075)/.82,0,1)
 		return ""

@@ -71,7 +71,8 @@ func _draw():
 	var k := minf(size.x/1600.,size.y/900.)
 	width = size.x/k
 	height = size.y/k
-	if (race.controls.touch or race.finished) and race.get_parent().console:
+	# Phones keep the safe-area layout even when a gamepad takes over from touch, or telemetry slides under the cutout.
+	if (race.controls.touch or race.finished or OS.has_feature("mobile")) and race.get_parent().console:
 		var ui=race.get_parent().console
 		k=ui.k
 		width=ui.area.size.x

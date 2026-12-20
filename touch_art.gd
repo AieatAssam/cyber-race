@@ -35,9 +35,8 @@ func paint(ui,editing):
 		if a=="Drift": tint=ui.hud.TURBO[r.drift_tier]
 		alpha=1. if editing else lerpf((.3+.05*opt.Opacity)*fade,1.,press)
 		if a=="Wheel" and not editing:
-			if pad.wheel_id>=0: p=pad.anchor
-			elif press<=0.: continue
-			else: p=pad.anchor; alpha*=press
+			# Idle: drawn at its home spot so players can see where to steer; it follows the thumb once touched.
+			if pad.wheel_id>=0 or press>0.: p=pad.anchor
 			# Keep the wheel visible even for touches on an edge or over telemetry.
 			var margin=Vector2.ONE*radius*1.03
 			p=p.clamp(pad.bounds.position+margin+Vector2(0,250),pad.bounds.end-margin)

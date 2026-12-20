@@ -19,19 +19,28 @@ void sky(){
  star=mix(star,.0008,smoothstep(.26,.75,length(fwidth(stars))));
  col+=vec3(1.4,1.8,2.)*star*smoothstep(.04,.22,y);
  float moon=distance(d,normalize(vec3(.29,.206,-1.)));
- col+=vec3(.72,1.,1.38)*(.39*exp(-moon*11.)+(1.-smoothstep(.046,.048,moon))*(1.6+.45*noise(d.xy*149.)));
+ // Each noise term below is multiplied by a mask that is exactly 0 over most of the sky: evaluate it only where the mask is not.
+ float moon_disc=0.;
+ if(moon<.048) moon_disc=(1.-smoothstep(.046,.048,moon))*(1.6+.45*noise(d.xy*149.));
+ col+=vec3(.72,1.,1.38)*(.39*exp(-moon*11.)+moon_disc);
  col+=vec3(.35,.096,.18)*exp(-y*6.)*(.3+noise(d.xz*12.));
  vec2 q=p*.59+vec2(6.7,.29);
  float cap=.58*noise(q)+.28*noise(q*2.4)+.14*noise(q*6.1);
- float light=clamp(.44+2.7*(cap-noise(q+vec2(.07,.15))),0.,1.);
- col=mix(col,mix(vec3(.22,.12,.26),vec3(1.8,1.04,.74),light*a),smoothstep(.52,.8,cap)*smoothstep(.03,.17,y));
- vec3 base=mix(vec3(.13,.09,.24),vec3(1.49,.68,.44),a*a)+vec3(.32,.076,.18)*(1.-smoothstep(.46,.72,f));
- // Sample along the light direction to separate the shadowed core and silver edge.
- float ahead=noise(p+vec2(.21,.08))*.62+noise(p*2.2+vec2(.31,.12))*.38;
- float edge=smoothstep(.04,.31,f-ahead);
- base*=.57+.43*edge;
- base+=vec3(1.12,.49,.22)*edge*(.32+.84*a)+vec3(.095,.12,.24)*(1.-a);
- col=mix(col,base,smoothstep(.46,.74,f)*smoothstep(.02,.14,y)*.82);
+ float cap_mask=smoothstep(.52,.8,cap)*smoothstep(.03,.17,y);
+ if(cap_mask>0.){
+  float light=clamp(.44+2.7*(cap-noise(q+vec2(.07,.15))),0.,1.);
+  col=mix(col,mix(vec3(.22,.12,.26),vec3(1.8,1.04,.74),light*a),cap_mask);
+ }
+ float deck_mask=smoothstep(.46,.74,f)*smoothstep(.02,.14,y)*.82;
+ if(deck_mask>0.){
+  vec3 base=mix(vec3(.13,.09,.24),vec3(1.49,.68,.44),a*a)+vec3(.32,.076,.18)*(1.-smoothstep(.46,.72,f));
+  // Sample along the light direction to separate the shadowed core and silver edge.
+  float ahead=noise(p+vec2(.21,.08))*.62+noise(p*2.2+vec2(.31,.12))*.38;
+  float edge=smoothstep(.04,.31,f-ahead);
+  base*=.57+.43*edge;
+  base+=vec3(1.12,.49,.22)*edge*(.32+.84*a)+vec3(.095,.12,.24)*(1.-a);
+  col=mix(col,base,deck_mask);
+ }
  // High-altitude orbital megastructure ring arc + beacon nodes
  float ring_p=dot(normalize(d),normalize(vec3(.28,.91,.30)));
  float ring_band=(1.-smoothstep(.0022,.0075,abs(ring_p-.145)))*smoothstep(.03,.16,y);

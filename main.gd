@@ -216,7 +216,7 @@ func _ready():
 		shots=[]
 		for p in track.PADS: shots.append_array([int(p[0])-28,int(p[0])+8])
 		shots.sort()
-	if FileAccess.file_exists("res://race.gd") and FileAccess.file_exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
+	if ResourceLoader.exists("res://race.gd") and ResourceLoader.exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
 		race=load("res://race.gd").new()
 		race.track=track
 		add_child(race)
@@ -256,8 +256,11 @@ func _ready():
 		cam.transform=track.frame(0).translated_local(Vector3(0,2.6,6))
 		cam.fov=76
 	if _loading_label:
-		_loading_label.text="COMPILING SHADERS"
-		_loading_bar.anchor_right=.9
+		# The first 3D frame blocks while the driver builds pipelines (about 45 s on a phone after an install).
+		# Draw the label on a frame without 3D first, or the screen still says BUILDING through all of it.
+		get_viewport().disable_3d=true
+		await _loading("PREPARING SHADERS · LONGER ON FIRST LAUNCH",.9)
+		get_viewport().disable_3d=false
 	set_process(true)
 
 func quality(level,resize=true):

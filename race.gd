@@ -32,7 +32,10 @@ var _slip_angle: float = 0.0
 var _drifting: bool = false
 var _cam_up: Vector3 = Vector3.UP
 var _ai_s: Array[float] = []
+var _trace := "--trace" in OS.get_cmdline_user_args()
 var _ai_v: Array[float] = []
+const PAD_KICK = 24. # m/s² while a rival is on a pad; tuned so the standard demo driver stays competitive
+var _ai_roll: Array[float] = [] # metres rolled past the line after finishing
 var _ai_lane: Array[float] = []
 var _ai_phase: Array[float] = []
 
@@ -128,7 +131,7 @@ func _ready():
 		Engine.remove_meta("quick_trial")
 		for car in opponents: car.visible = not trial
 	_reset_race()
-	if FileAccess.file_exists("res://audio.gd"):
+	if ResourceLoader.exists("res://audio.gd"):
 		sound = load("res://audio.gd").new()
 		add_child(sound)
 
@@ -175,6 +178,8 @@ func _physics_process(dt):
 	var throttle_pressed = not _demo and controls.gas()>.1 and (countdown<=0 or not controls.options.get("Auto accelerate",0) or controls.held("Gas"))
 	if finished:
 		result_time += dt
+		for i in AI_COUNT:
+			if _ai_s[i] >= track.length_m: _roll_out(i,dt)
 		_update_camera(dt)
 		return
 	if countdown > 0.:
@@ -189,7 +194,8 @@ func _physics_process(dt):
 		return
 	countdown = -1.
 	if elapsed < .35 and (_demo or throttle_pressed) and launch_hint.is_empty():
-		if pressed_at == -2.: pressed_at = elapsed
+		# Auto accelerate has no Gas press to time, so it earns the ordinary launch, not the perfect one.
+		if pressed_at == -2.: pressed_at = elapsed if _demo or not controls.options.get("Auto accelerate",0) else .2
 		if pressed_at < -.35:
 			stall = .5
 			launch_hint = "EARLY  /  STALL"
@@ -197,6 +203,8 @@ func _physics_process(dt):
 			turbo = 1.5 if absf(pressed_at) <= .15 else .7
 			launch_hint = "ROCKET START"
 	elapsed += dt
+	# Cross-device determinism check: `-- --demo --verify --trace` prints the race state twice a second.
+	if _trace and roundi(elapsed*60.) % 30 == 0: print("TRACE %.2f d %.4f lat %.4f v %.4f boost %.3f turbo %.3f hp %.3f ai %.3f %.3f" % [elapsed,distance,_lateral,speed,boost,turbo,health,_ai_s[0],_ai_s[4]])
 	if elapsed > 1.5: launch_hint = ""
 	impact = maxf(0.,impact-dt)
 	damage_flash = maxf(0.,damage_flash-dt)
@@ -258,6 +266,7 @@ func _finish_margin(lines = []):
 	var start = elapsed
 	var positions = _ai_s.duplicate()
 	var speeds = _ai_v.duplicate()
+	var rolls = _ai_roll.duplicate()
 	var lanes = _ai_lane.duplicate()
 	var old_gap = gap
 	while _ai_s.max() < track.length_m:
@@ -271,6 +280,7 @@ func _finish_margin(lines = []):
 	if not calibrating:
 		_ai_s = positions
 		_ai_v = speeds
+		_ai_roll = rolls
 		_ai_lane = lanes
 		gap = old_gap
 	return margin
@@ -311,6 +321,7 @@ func _reset_race() -> void:
 	film.clear()
 	_ai_s.clear()
 	_ai_v.clear()
+	_ai_roll.clear()
 	_ai_lane.clear()
 	_ai_phase.clear()
 	_player_s = 0.0
@@ -401,6 +412,7 @@ func _reset_race() -> void:
 	for i in opponents.size():
 		_ai_s.append(0.0)
 		_ai_v.append(0.0)
+		_ai_roll.append(0.0)
 		_ai_lane.append(START_LANES[i])
 		_ai_phase.append(float(i) * 1.7)
 		_ai_s[i] = 9.0 + float(i) * 8.0
@@ -438,9 +450,9 @@ func _drive_player(delta: float) -> void:
 	var body := active_body_data()
 	var road_now: Transform3D = track.frame(distance)
 	var road_next: Transform3D = track.frame(distance + 8.0)
-	var bend: float = road_now.basis.z.signed_angle_to(road_next.basis.z, Vector3.UP) / 8.0
+	var bend: float = _bend(road_now, road_next) / 8.0
 	var road_ahead: Transform3D = track.frame(distance + 20.0)
-	var bend_ahead: float = road_next.basis.z.signed_angle_to(road_ahead.basis.z, Vector3.UP) / 12.0
+	var bend_ahead: float = _bend(road_next, road_ahead) / 12.0
 	# Preserve/moon mag-rail climbs: a steep crest is not a turn, so measure bends on the level.
 	if track.stage in ["preserve", "moon"] and not track.CLIMBS.is_empty():
 		var flat := Vector3(1., 0., 1.)
@@ -559,7 +571,7 @@ func _drive_player(delta: float) -> void:
 	track.pad_flash(last_strip, pad_flash)
 	for p_idx in track.PADS.size():
 		var pad_s: float = track.PADS[p_idx][0]
-		if p_idx not in _pads_hit and distance >= pad_s and distance < pad_s + track.PAD_LEN and absf(_lateral - track.PADS[p_idx][1]) < track.PAD_HALF and hop_height < .2:
+		if distance >= pad_s and distance < pad_s + track.PAD_LEN and p_idx not in _pads_hit and absf(_lateral - track.PADS[p_idx][1]) < track.PAD_HALF and hop_height < .2:
 			last_strip = p_idx
 			_pads_hit.append(p_idx)
 			pad_flash = 1.
@@ -666,7 +678,7 @@ func _drive_player(delta: float) -> void:
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
 			var f_look1: Transform3D = track.frame(minf(track.length_m, distance + 150.0))
 			var f_look2: Transform3D = track.frame(minf(track.length_m, distance + 185.0))
-			var ahead_bend: float = f_look1.basis.z.signed_angle_to(f_look2.basis.z, Vector3.UP) / 35.0
+			var ahead_bend: float = _bend(f_look1, f_look2) / 35.0
 			if absf(ahead_bend) > 0.0046:
 				if ahead_bend > 0.0:
 					sound.speak("vo_turn_left", "SHARP LEFT AHEAD", 1, 7.5)
@@ -854,16 +866,39 @@ func _crash():
 	_rumble(1.,.28)
 	if sound: sound.cue("impact")
 
+# Brake a finished rival along the run-off. Earlier finishers brake more gently and stop further on,
+# so nobody parks on the line where the next car arrives. Keeps running after the player finishes.
+# Signed turn of the road from frame a to frame b, measured in a's own plane.
+# signed_angle_to about world up returned the whole angle, climbs included, with a sign taken from a
+# near-zero term wherever the road pitched without turning. That sign was rounding noise: it differed
+# between a Mac and a phone and sent the same race down different paths.
+func _bend(a: Transform3D, b: Transform3D) -> float:
+	var z: Vector3 = a.basis.inverse() * b.basis.z
+	return atan2(z.x, z.z)
+
+func _roll_out(i,dt):
+	_ai_v[i] = maxf(0.,_ai_v[i]-dt*(108.-12.*_ai_roll.count(0.)))
+	_ai_roll[i] += _ai_v[i]*dt+.001
+
 func _drive_ai(dt):
 	var progress = distance/track.length_m
 	for i in AI_COUNT:
-		if _ai_s[i] >= track.length_m: continue
+		if _ai_s[i] >= track.length_m:
+			_roll_out(i,dt)
+			continue
 		var target_gap = [0.,60.,60.,-40.,-40.][i]
 		if target_gap > 0.: target_gap *= maxf(0.,1.-progress/.8)
 		var error = distance+target_gap-_ai_s[i]
 		var correction = clampf(error*.002,-.08,.08)*(1.-smoothstep(.8,1.,progress))
 		var phase = elapsed*.83 + _ai_phase[i]
 		var lane = START_LANES[i]+sin(phase)*.41+sin(elapsed*.65)*.75
+		# Steer for a boost pad that is close enough to reach; the spacing rule below still keeps cars apart.
+		var seeking := false
+		for pad in track.PADS:
+			var ahead: float = pad[0]+track.PAD_LEN-_ai_s[i]
+			if ahead > 0. and ahead < 150. and absf(_ai_lane[i]-pad[1]) < 3.5:
+				lane = pad[1]
+				seeking = true
 		# Leave a full car width on the outside. Once alongside, hold the
 		# line instead of pushing the player through a barrier each tick.
 		if i == nemesis_index and absf(_ai_s[i]-distance) < 22.:
@@ -876,11 +911,13 @@ func _drive_ai(dt):
 			else:
 				lane = minf(lane,_ai_lane[j]-2.54)
 		lane = clampf(lane,-7.12,7.12)
-		_ai_lane[i] = move_toward(_ai_lane[i],lane,dt*(5. if i == nemesis_index else 2.)*(1.+correction))
+		_ai_lane[i] = move_toward(_ai_lane[i],lane,dt*(5. if i == nemesis_index else (4. if seeking else 2.))*(1.+correction))
 		var top = 158.0+(level-1)*2.6 + sin(phase)*3.
 		var torque = 29.0+(level-1)*.60
 		# Gap control affects traction and drag equilibrium, never teleports cars.
 		var force = torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.52)),8.))
+		for pad in track.PADS:
+			if _ai_s[i] >= pad[0] and _ai_s[i] < pad[0]+track.PAD_LEN and absf(_ai_lane[i]-pad[1]) < track.PAD_HALF: force += PAD_KICK
 		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
 		_ai_s[i] = minf(track.length_m,_ai_s[i]+_ai_v[i]*dt)
 	if nemesis_index >= 0: gap = _ai_s[nemesis_index]-distance
@@ -928,7 +965,7 @@ func _resolve_contacts(dt):
 func _update_transforms():
 	player.global_transform = _car_transform(_player_s,_lateral,-_yaw-_steer*(.14 if _drifting else .04)).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.058)
 	for i in AI_COUNT:
-		opponents[i].global_transform = _car_transform(_ai_s[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
+		opponents[i].global_transform = _car_transform(_ai_s[i]+_ai_roll[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
 
 func _update_camera(dt):
 	var road: Transform3D = track.frame(_player_s)
@@ -973,7 +1010,7 @@ func _update_camera(dt):
 		road = track.frame(_player_s+travel)
 		player.global_transform = _car_transform(_player_s+travel,_lateral,0.)
 		for i in AI_COUNT:
-			opponents[i].global_transform = _car_transform(_ai_s[i]+travel,_ai_lane[i],0.)
+			opponents[i].global_transform = _car_transform(_ai_s[i]+_ai_roll[i]+travel,_ai_lane[i],0.)
 		offset = Vector3(_lateral+sin(photo*2.)*4.5,2.-photo,6.4*cos(photo*2.))
 		target = road * Vector3(_lateral,.63,-(1.-photo)*9.)
 		ghost.visible = false

@@ -63,7 +63,8 @@ void fragment(){
  float x=abs(UV.x),s=UV.y;
  vec4 micro_map=vec4(.5,.5,.5,1.);
  float focus=1.-smoothstep(8.,44.,length(VERTEX));
- if(detail>.5) micro_map=mix(micro_map,texture(micro,UV*.67,1.75),focus);
+ // focus is exactly 0 past 44 m, where the mix returns micro_map unchanged: skip the fetch there.
+ if(detail>.5&&focus>0.) micro_map=mix(micro_map,texture(micro,UV*.67,1.75),focus);
  vec2 slide=vec2(dot(VIEW,TANGENT),dot(VIEW,BINORMAL))*detail*.023*(micro_map.b-.5);
  float n=texture(grain,UV*.006).r;
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));

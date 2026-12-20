@@ -3,6 +3,20 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Mobile on Forward+ · 19–20 Dec 2026
+
+Targets are macOS, iOS and Android on the one Forward+ pipeline (`rendering_method.mobile="forward_plus"`). Web stays dropped. All three app identifiers are `net.aieat.strata2062`.
+
+- **Device probe.** `console.gd` `device_preset(gpu, ram_gb)` picks the first-run preset on a phone or tablet from the GPU name: M-series High, A17+/Adreno 740+/Xclipse 940+/Immortalis Medium, anything else the Mobile preset. Android reports no RAM figure, so an unknown RAM passes. Check with `godot --headless -s tools/probe_check.gd`. Thresholds are estimates except the Xclipse 950.
+- **Mobile defaults on Medium/High.** 62% render scale, FSR 1 upscale with TAA, planar mirror on, auto accelerate on, Android frame pacing off (Swappy held the game at 24 FPS with 13 ms of GPU work).
+- **Measured on a Galaxy Z Flip7 (Xclipse 950, Android 17), seed 2062 `--demo --verify`.** Medium: 43–46 FPS, GPU 19 ms, at moderate thermal throttling. FSR 2 at 62% was 34 FPS and FSR 2 at 55% 31 FPS in a hotter session. First launch after an install spends about 43 s building pipelines; later launches reach the grid in 8–13 s. The export shader baker did not shorten the cold start (50–57 s) and is off.
+- **Exported-build bugs fixed.** `FileAccess.file_exists("res://*.gd")` is false in an export (race and audio never loaded): use `ResourceLoader.exists`. The eight clips whose `.data` is mixed by hand (`impact tier skill pass go tick finish surge`) must import with `compress/mode=0`; QOA data decoded as PCM is white noise.
+- **Cross-device determinism.** `race.gd` `_bend()` measures road curvature in the road's own plane. The old `signed_angle_to(…, Vector3.UP)` took its sign from a near-zero term where the road climbs without turning, so the sign was rounding noise and Mac and phone drove different races. Seed 2062 now finishes 82.9354 s, position 1, 9/23 pads on both (earlier figures in this file predate this and the rival changes). `-- --demo --verify --trace` prints race state twice a second for comparing devices; the result was already identical across 24–132 FPS on one device.
+- **Race changes.** Rivals steer for boost pads within 150 m and 3.5 m of their lane and get `PAD_KICK`; finished rivals brake along the run-off instead of parking on the line; the first-run pace ghost is gone (a ghost needs a personal best); auto accelerate earns the ordinary launch, not the perfect one.
+- **Touch and HUD.** The wheel is drawn at its home spot when idle. Results buttons and the phone HUD use the safe area. `--opt=Name=index` sets one option after the preset for device tuning.
+- **Android toolchain on this Mac.** Godot 4.8 templates, Homebrew `openjdk@17`, SDK at `~/Library/Android/sdk` (Godot 4.8 requires `build-tools;36.1.0`, `platforms;android-36`, `cmdline-tools;latest`). `godot --headless --export-debug "Android" build/strata-2062-android.apk`. The export restarts the adb daemon: run `adb wait-for-device` before `adb install -r`. Launch args on a phone only come from the preset's `command_line/extra_args`.
+- **Not done.** iOS is unbuilt and unmeasured. No 60 FPS on the Flip7 at Medium. `city.gd:660` still uses the old signed angle for scenery placement (visual only). Reviewer candidates left alone: gating the facade interior block behind `lit` (needs a device pixel diff), batching `city.gd` `flush_batches` into one MultiMesh buffer write to cut the 4.5 s phone city build.
+
 ## Resume here · 18 Dec 2026 · Claude or Antigravity
 
 Work is in the **uncommitted working tree on main**, including new files. Use this same checkout. Check `git status --short` before editing. Preserve existing work and untracked assets. Older notes below are historical wherever they conflict with this section.

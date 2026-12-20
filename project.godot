@@ -24,6 +24,7 @@ general/text_to_speech=true
 
 [display]
 
+window/frame_pacing/android/enable_frame_pacing=false
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/size/window_width_override=1280
@@ -38,6 +39,7 @@ pointing/emulate_mouse_from_touch=false
 
 [rendering]
 
+renderer/rendering_method.mobile="forward_plus"
 textures/vram_compression/import_etc2_astc=true
 lights_and_shadows/contact_shadow/enabled=true
 lights_and_shadows/multi_bounce_occlusion/enabled=true
