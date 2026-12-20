@@ -2,9 +2,9 @@
 
 ### ⬇ [Download for Windows, macOS, Linux, Android and iOS](https://github.com/AieatAssam/cyber-race/releases/latest)
 
-Race a 3.2 MW fan-suction hypercar at up to 640 km/h across six 13 km courses. Ride a skyscraper wall, thread the bends of a submerged city or launch into orbit and fly beneath a derelict space station.
+Choose from ten chassis and race six 13 km courses, each with an alternate Flux route. Ride a skyscraper wall, thread the bends of a submerged city or launch into orbit and fly beneath a derelict space station.
 
-**New course · [Orbital Relay](#orbital-relay)** — Watch the flight rig dock, ride the magnetic accelerator and chase seven charge rings above Earth.
+**[Flux Tour](#flux-tour)** takes you across 25 jumps in six races. Visit the **[Garage](#garage)** to try a livery and watch your orbital wings dock before you take on the tour.
 
 | [Strata City](#strata-city) | [The Preserve](#the-preserve) |
 |---|---|
@@ -16,9 +16,38 @@ Race a 3.2 MW fan-suction hypercar at up to 640 km/h across six 13 km courses. R
 
 Choose **Location** on the title screen and press left or right to switch courses. The game remembers your choice. Race against five rivals, chase your ghost in Time Trial or try the daily seed.
 
-*Captured at 1920×1080 on the native Forward+ build using High on Apple M5. The [touch preview](captures/mobile.png) shows desktop touch emulation.*
+*Screenshots span several builds and graphics presets on Apple M5. The [touch preview](captures/mobile.png) shows desktop touch emulation.*
 
-**Contents:** [Locations](#strata-city) · [Features](#features) · [Graphics](#graphics-presets) · [Playing](#on-the-grid) · [Controls](#controls) · [Download](#download) · [Run from source](#run-from-source)
+**Contents:** [Flux Tour](#flux-tour) · [Garage](#garage) · [Locations](#strata-city) · [Features](#features) · [Graphics](#graphics-presets) · [Playing](#on-the-grid) · [Controls](#controls) · [Download](#download) · [Run from source](#run-from-source)
+
+## Flux Tour
+
+Choose **Campaign** for the original six routes or **Flux Tour** for mirrored bends, different pad placements and 12 extra jumps. Both tours visit the same locations in order and keep separate best times. The counts below include the original jumps.
+
+| Location | Flux jumps | What to watch for |
+|---|---:|---|
+| [Strata City](#strata-city) | 3 | **Skyline Sling** sends you through suspended neon arches above the clouds. |
+| [The Preserve](#the-preserve) | 5 | **Lotus Skips** links three increasingly long jumps across the lake. |
+| [The Drowned Coast](#the-drowned-coast) | 3 | Clear a second sea wall breach in **Storm Surge**, then tackle the corkscrew in the opposite direction. |
+| [Hekla Deep](#hekla-deep) | 5 | **Magma Cascade** adds a jump on either side of the lava lake crossing. |
+| [Mare Tranquillitatis](#mare-tranquillitatis) | 6 | **Eclipse Run** splits the approach to the mass driver into two low-gravity hops. |
+| [Orbital Relay](#orbital-relay) | 3 | **Gravity Spiral** rolls the car in opposite directions on two flight sections. The horizon stays steady. |
+
+Watch the distance countdown and aim for the landing chevrons. In Orbital Relay, switch to cockpit view or enable **Reduced motion** to skip the rolls.
+
+![Lotus Skips over the lake on the Flux route through The Preserve](captures/flux-lotus.png)
+
+## Garage
+
+Open **Garage** from the title or results screen. Drag to rotate the car and compare top speed, acceleration, aero grip, boost and armour. Try any of the 15 liveries on any chassis. Choose **Buy / equip** for the chassis and livery separately using banked credits.
+
+| Chassis preview | Aero test |
+|---|---|
+| ![Zenith in the Rosé livery with performance ratings and paint swatches](captures/garage.png) | ![Zenith deploying matching pink orbital wings during the aero test](captures/garage-flight.png) |
+
+Start with the balanced **Wraith**. Try **Valkyrie** for speed, **Aegis** for downforce or **Bastion** for armour. The rest of the lineup includes **Spectre**, **Helios**, **Kestrel**, **Vesper**, **Mantis** and **Zenith**.
+
+Select **Aero test** for a 13-second preview. Watch the single wing or split surfaces respond to cornering and braking, then see the flight rig attach, deploy and bank. Each chassis has its own docking sequence, and the wings match the selected paint and trim.
 
 ## Strata City
 
@@ -180,7 +209,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 ## Features
 
 - **Three strata, one climb.** Undercity, Aeroport and Skyline, each with its own palette, weather and landmarks: holographic whale and guardian, skyscraper atrium, mirror megastructure, fusion torus, vertical farms, a 410 m wall ride, a 200 m jump between towers, a space elevator and an orbital ring.
-- **A 2062 hypercar.** Four in-wheel motors, fan suction, plasma flow control, a morphing long-tail, light trails and a cockpit view.
+- **Active aero.** Watch the wings and fins move under braking and through corners. Cyan arcs tighten around the tyres when magnetic adhesion engages on walls, climbs and the underwater corkscrew.
 - **Risk-earned boost.** Drifts, near misses, slipstream and airtime fill a three-segment boost bar; a skill chain multiplies your score until you crash.
 - **One more go.** Instant restart, a personal-best ghost, 25 sector deltas, medals calibrated per course, a nemesis rival, a daily seed and unlockable liveries.
 - **Six locations.** Choose Strata City, The Preserve, Mare Tranquillitatis, The Drowned Coast, Hekla Deep or Orbital Relay on the title screen. Each has a distinct route, sound mix and race records.
@@ -196,7 +225,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 
 ## Graphics presets
 
-Compare the same chase camera at 510 m on seed 2062. All five frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt, smooth puddles and concentric rain ripples](captures/undercity.png) and the light around the rival car.
+Compare the same chase camera at 510 m on seed 2062. All four frames use a 1920×1080 output. Look at the windows on the left, the [wet asphalt, smooth puddles and concentric rain ripples](captures/undercity.png) and the light around the rival car.
 
 | Low | High · Balanced |
 | --- | --- |
@@ -230,9 +259,15 @@ Both frames show seed 2062 at simulation frame 182 at fixed 30 FPS. Compare the 
 
 ## On the grid
 
-From the [title screen](captures/title.png), set **Location** to pick where you race, then choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. Browsing locations keeps the current scene open until you start a course. **Career** opens the first of five courses where you still need two stars. The [Garage](captures/garage.png) lets you preview, buy and equip liveries. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
+From the [title screen](captures/title.png), set **Location** to pick where you race, then choose **Race** for a six-car sprint, **Time Trial** for a solo run against a ghost, or **Daily** for the course generated from your local date. Browsing locations keeps the current scene open until you start a course. **Career** opens the first of five courses where you still need two stars. On the [results screen](captures/results.png), bank your heat, retry or watch the replay.
 
-Choose **Campaign** for a six-race tour. Start in Strata City, cross The Preserve and The Drowned Coast, descend into Hekla Deep, then race on the Moon and finish in Orbital Relay. The results screen shows your combined time and score. Select **Next race** to advance immediately or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
+The five rivals rotate through all ten chassis over a two-race draw. Each gets a different livery from yours and the other rivals, with the same active aero and matching flight rigs as the player. Lanes and staggered rows change between races. The illuminated tyre markers fade just after launch.
+
+| Starting grid | Magnetic adhesion |
+|---|---|
+| ![Five rivals line up in staggered rows on the wet city road](captures/start-grid.png) | ![Cyan arcs at the tyres and electrical trails on the 90-degree wall](captures/wall.png) |
+
+In **Campaign** and **Flux Tour**, the results screen shows your combined time and score. Select **Next race** to advance immediately or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
 
 The **Race announcer** introduces each course on the starting grid. The course histories are fictional. Daniel introduces the track in six pre-recorded ElevenLabs broadcasts, with matching captions. Each recording starts before the three countdown beats. Speech stops at GO, leaving the radio to the copilot. Restarts use a short countdown. You can switch the announcer, city landmark calls and copilot on or off independently under **Settings → Audio**.
 
@@ -242,7 +277,7 @@ Along the route, look for the [emergency escort](captures/intercept.png), [drone
 |---|---|
 | ![Preset, upscaling and frame controls](captures/settings.png) | ![A camera follows the pack](captures/replay.png) |
 
-Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. You can adjust SDFGI separately under Lighting. HDR appears on supported displays. Driving includes steering assist (Off, Light or Full), automatic braking, racing line, camera and rival level. Under Audio, the optional announcer uses a device English voice when available. Captions also work independently under Accessibility.
+Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinematic and Mobile set graphics defaults. Adjust individual options under Display, Lighting, Surfaces, Lens and World. Cinematic is intended for photos and replay. You can adjust SDFGI separately under Lighting. HDR appears on supported displays. Driving includes steering assist (Off, Light or Full), automatic braking, racing line, camera and rival level. Under Audio, choose which race introductions and radio calls you hear. Captions also work independently under Accessibility.
 
 ## Controls
 
@@ -253,7 +288,7 @@ Open **Settings** from the title or pause menu. Low, Medium, High, Ultra, Cinema
 | Drift (hold with steering) | Space | A |
 | Hop on the ground | E | X |
 | Climb in Orbital Relay after launch | Hold E, release to descend | Hold X, release to descend |
-| Cockpit camera | C | Y |
+| Cockpit camera | C, V or Tab | Y |
 | Cycle steering assist (Off / Light / Full) | T | Left shoulder |
 | Restart | R | Back |
 | Pause | Esc | Start |
@@ -267,7 +302,7 @@ Remap driving keys under **Settings → Keys**. The arrow keys remain available.
 
 **Steering assist** (Settings → Driving, or T / left shoulder while racing) has three levels. **Off** is pure input: you steer every bend yourself, and walls stop the car without turning it back onto the road. **Light** (the default) adds a gentle pull towards the road heading. **Full** also centres the car in its lane and makes walls nudge the car back onto the road. The level shows on the HUD for a moment when it changes. On touch screens the minimum is Light.
 
-**Boost pads** sit in the left lane, the centre or the right lane, and sometimes come as a staggered pair. They change with the course seed. Only a car that drives over a pad gets its boost. The copilot warns about approaching pads and the radio caption shows the lane.
+**Boost pads** sit in the left lane, the centre or the right lane, and sometimes come as a staggered pair. They change with the course seed. Only a car that drives over a pad gets its boost. The copilot warns about approaching pads and the radio caption shows the lane. Every fourth pad you collect in a race earns a 400-point Flux bonus. The game tracks your best pad count for each route.
 
 **Copilot** is under **Settings → Audio**. Safety warnings take priority over routine radio calls. The radio skips outdated turn and pad directions. Music dips while the copilot speaks. AI demos keep the radio silent.
 
@@ -275,7 +310,7 @@ Remap driving keys under **Settings → Keys**. The arrow keys remain available.
 
 ### Touch
 
-In landscape, touch the left third and drag sideways to steer. The farther you drag, the harder you turn. Lift to recentre. Hold the tall pedal for gas and slide onto the wide pedal to brake. Sliding off releases the pedal.
+In landscape, touch the left third and drag sideways to steer. The farther you drag, the harder you turn. Lift to recentre. Hold the tall pedal for gas and slide onto the wide pedal to brake. A small margin keeps the pedal held if your thumb strays past the edge. Lift to release immediately.
 
 ![Floating steering wheel and accelerator held at the starting grid](captures/touch.png)
 
@@ -283,7 +318,7 @@ In landscape, touch the left third and drag sideways to steer. The farther you d
 - **Drift** by holding the skidding car while turning. Release to spend the blue, orange or pink charge on a mini-turbo. Tap the double chevron to hop. After launch in Orbital Relay, hold it to climb and release to descend.
 - **Pause** in the top left to [restart or open settings](captures/pause.png). Tap the camera in the opposite corner to switch views. Keyboard and controller input hide the touch controls.
 
-Under **Settings → Driving**, choose floating steering, fixed paddles or tilt. Sensitivity adjusts the accelerometer response. Auto accelerate replaces the gas pedal with a larger brake. Left handed swaps sides. Swipe up for more options, drag sliders to change values, or tap either half of a choice to step back or forward.
+Under **Settings → Driving**, choose floating steering, fixed paddles or tilt. Sensitivity adjusts both tilt and floating steering. If you drag beyond full lock, the steering centre follows your thumb so you can reverse direction immediately. Auto accelerate replaces the gas pedal with a larger brake. Left handed swaps sides. Swipe up for more options, drag sliders to change values, or tap either half of a choice to step back or forward.
 
 **Customise layout** lets you drag the controls for your current steering and pedal settings. Tap a control and use **−** or **+** to resize it. Moving the floating wheel adds a steering target at that location. The original steering third stays active. Tap **Done** to save locally.
 
@@ -309,17 +344,18 @@ Tap the scene to bring back hidden controls. [Photo mode preview](captures/photo
 
 ## Download
 
-Builds for Windows, Linux, macOS, Android and iOS are attached to each [release](https://github.com/AieatAssam/cyber-race/releases/latest).
+Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/latest) for available builds. This README describes the source on `main`. To try changes that have not shipped yet, [run from source](#run-from-source).
 
 - **macOS:** the app is not notarised, so right-click it and choose Open the first time.
 - **iOS:** an unsigned `.ipa` for sideloading with AltStore, Sideloadly or similar, which sign it with your Apple ID on install. It is not on the App Store.
-- **Android:** a debug-signed APK. This source version includes landscape touch controls. Published builds may predate them.
+- **Android:** a debug-signed APK. Play in landscape for touch controls.
 
 ## Run from source
 
 Requires [Godot 4.8](https://godotengine.org/download).
 
 ```sh
+godot --headless --path . --import
 godot --path .
 ```
 
@@ -329,7 +365,25 @@ To watch a complete Orbital Relay race with the demo pilot, run
 godot --path . -- --stage=orbit --demo
 ```
 
-Add `-- --demo` to watch the AI drive, or `-- --ultra` to request Ultra. `-- --stage=city|preserve|moon|ocean|hekla|orbit` starts in a given location; without it the game opens at the last location selected. To regenerate the modelled assets you also need Blender; see [HANDOFF.md](HANDOFF.md).
+To watch the same location on its Flux route, use seed `206207`.
+
+```sh
+godot --path . -- --stage=orbit --seed=206207 --demo
+```
+
+Stage IDs in tour order are `city`, `preserve`, `ocean`, `hekla`, `moon` and `orbit`. A normal launch remembers your last location. With game arguments after `--`, the default is City. Add `--ultra` after the separator for Ultra graphics. To regenerate the modelled assets, see the Blender instructions in [HANDOFF.md](HANDOFF.md).
+
+### Gameplay checks
+
+After importing the project, run these from the repository root with Godot 4.8.
+
+```sh
+godot --headless -s tools/flux_check.gd
+godot --headless -s tools/garage_check.gd
+godot --headless -s tools/path_check.gd
+```
+
+The first two checks cover Flux records, touch input and the garage. The path check drives all ten chassis through six fixed layouts at each location (360 runs). For a shorter check, append `-- city` to the last command to run just the 60 City cases.
 
 ## How it was made
 
