@@ -31,6 +31,7 @@ var _drifting: bool = false
 var _cam_up: Vector3 = Vector3.UP
 var _ai_s: Array[float] = []
 var _trace := "--trace" in OS.get_cmdline_user_args()
+var _ai_time := {} # rival index to finish time
 var _ai_v: Array[float] = []
 const PAD_KICK = 24. # m/s² while a rival is on a pad; tuned so the standard demo driver stays competitive
 var _ai_roll: Array[float] = [] # metres rolled past the line after finishing
@@ -118,6 +119,7 @@ const NAMES = ["Vega", "Kestrel", "Oni", "Rook", "Nova"]
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -10 # Everything that follows the camera or the cars reads this frame's blend.
 	_demo = "--demo" in OS.get_cmdline_user_args() or "--ui-test" in OS.get_cmdline_user_args()
 	_make_cars()
 	_load_profile()
@@ -171,8 +173,66 @@ func _unhandled_input(event):
 		elif event.keycode == KEY_ESCAPE:
 			_set_paused(not paused)
 
+# The simulation stays at a fixed 60 Hz. Between ticks the cars, ghost and camera are drawn
+# part-way from the previous tick to the current one, so motion is even at any refresh rate.
+# The blend only exists while a frame is drawn: every tick starts from the exact simulated state.
+var _tick_poses := []
+var _last_poses := []
+var _tick_state := []
+var _last_state := []
+var _blended := false
+var _snap := true
+
+func _movers() -> Array:
+	return [_chase_camera,player,ghost]+opponents
+
+func _read_tick():
+	_tick_poses = _movers().map(func(n): return n.transform)
+	_tick_state = [distance,_lateral,_chase_camera.fov,_ai_s.duplicate(),_ai_lane.duplicate()]
+
+func _write_state(state):
+	distance = state[0]
+	_lateral = state[1]
+	_chase_camera.fov = state[2]
+	_ai_s.assign(state[3])
+	_ai_lane.assign(state[4])
+
+func _restore_tick():
+	if not _blended: return
+	_blended = false
+	var movers := _movers()
+	for i in movers.size(): movers[i].transform = _tick_poses[i]
+	_write_state(_tick_state)
+
+func _process(_dt):
+	if paused or not is_physics_processing(): return
+	if not _blended:
+		_read_tick()
+		_blended = true
+		if _snap or _last_poses.is_empty():
+			_last_poses = _tick_poses
+			_last_state = _tick_state
+			_snap = false
+	_draw_between(clampf(Engine.get_physics_interpolation_fraction(),0.,1.))
+
+func _draw_between(k: float):
+	var movers := _movers()
+	for i in movers.size(): movers[i].transform = _last_poses[i].interpolate_with(_tick_poses[i],k)
+	var state := []
+	for i in 3: state.append(lerpf(_last_state[i],_tick_state[i],k))
+	for i in [3,4]:
+		var row := []
+		for j in _tick_state[i].size(): row.append(lerpf(_last_state[i][j],_tick_state[i][j],k))
+		state.append(row)
+	_write_state(state)
+
 func _physics_process(dt):
 	if paused: return
+	if not calibrating:
+		if _blended: _restore_tick()
+		else: _read_tick()
+		_last_poses = _tick_poses
+		_last_state = _tick_state
 	var throttle_pressed = not _demo and controls.gas()>.1 and (countdown<=0 or not controls.options.get("Auto accelerate",0) or controls.held("Gas"))
 	if finished:
 		result_time += dt
@@ -270,13 +330,16 @@ func _finish_margin(lines = []):
 	var rolls = _ai_roll.duplicate()
 	var lanes = _ai_lane.duplicate()
 	var old_gap = gap
-	while _ai_s.max() < track.length_m:
+	var margin := -1.
+	# The first rival home decides the margin; a race runs on until the last one has a time.
+	while true:
+		if margin < 0. and _ai_s.max() >= track.length_m: margin = elapsed-start
+		if margin >= 0. and (calibrating or _ai_s.min() >= track.length_m or elapsed-start > 60.): break
 		elapsed += 1./60.
 		_drive_ai(1./60.)
 		if not lines.is_empty() and roundi(elapsed*60.) % 6 == 1:
 			for i in AI_COUNT:
 				lines[i].append([_ai_s[i],_ai_lane[i]])
-	var margin = elapsed-start
 	elapsed = start
 	if not calibrating:
 		_ai_s = positions
@@ -396,6 +459,7 @@ func _reset_race() -> void:
 	nemesis = ""
 	nemesis_index = -1
 	result_time = 0.
+	_ai_time.clear()
 	launch_hint = ""
 	pressed_at = -2.
 	stall = 0.
@@ -467,6 +531,7 @@ func begin_countdown():
 	_update_camera(0.)
 
 func _set_paused(value: bool) -> void:
+	if value: _restore_tick()
 	paused = value
 	if sound: sound.pause_intro(value)
 	get_tree().paused = value
@@ -703,7 +768,7 @@ func _drive_player(delta: float) -> void:
 					sound.speak(c[1], c[2], 2, 120.0)
 		if track.stage == "ocean":
 			# Ocean callouts, recorded as vo_oc_*.
-			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_CURTAIN - 160.0, "vo_oc_curtain", "PRESSURE CURTAIN AHEAD  //  BRACE FOR THE PLUNGE"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
+			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_PORTAL - 180.0, "vo_oc_dive", "DIVE TUNNEL AHEAD  //  GOING UNDER"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
 				if distance >= c[0] and distance < c[0] + 70.0:
 					sound.speak(c[1], c[2], 2, 120.0)
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
@@ -880,8 +945,8 @@ func _bank_skills():
 
 func _rumble(strength,duration):
 	if controls.touch and not _demo and strength>=.55: Input.vibrate_handheld(roundi(90*strength))
-	if not _demo and not Input.get_connected_joypads().is_empty():
-		Input.start_joy_vibration(0,strength,strength*.72,duration)
+	if not _demo:
+		for id in Input.get_connected_joypads(): Input.start_joy_vibration(id,strength,strength*.72,duration)
 
 func _crash():
 	landing_timer = 0.
@@ -950,7 +1015,10 @@ func _drive_ai(dt):
 		for pad in track.PADS:
 			if _ai_s[i] >= pad[0] and _ai_s[i] < pad[0]+track.PAD_LEN and absf(_ai_lane[i]-pad[1]) < track.PAD_HALF: force += PAD_KICK
 		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
-		_ai_s[i] = minf(track.length_m,_ai_s[i]+_ai_v[i]*dt)
+		_ai_s[i] += _ai_v[i]*dt
+		if _ai_s[i] >= track.length_m:
+			_ai_time[i] = elapsed-(_ai_s[i]-track.length_m)/maxf(1.,_ai_v[i])
+			_ai_s[i] = track.length_m
 	if nemesis_index >= 0: gap = _ai_s[nemesis_index]-distance
 
 func _resolve_contacts(dt):
@@ -999,6 +1067,9 @@ func _update_transforms():
 		opponents[i].global_transform = _car_transform(_ai_s[i]+_ai_roll[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
 
 func _update_camera(dt):
+	if not dt: # A cut, not motion.
+		_snap = true
+		_blended = false
 	var road: Transform3D = track.frame(_player_s)
 	var v = speed/178.
 	zoom = lerpf(zoom,1. if boosting else 0.,1.-exp(-dt*13.))
@@ -1101,6 +1172,15 @@ func _update_place() -> void:
 	for rival_s in _ai_s:
 		if rival_s > _player_s or rival_s >= track.length_m: ahead += 1
 	place = ahead + 1
+
+# The finishing order: {name, car, paint, time, you}, the winner first.
+func standings() -> Array:
+	var rows := []
+	for i in AI_COUNT:
+		rows.append({"name":NAMES[i],"car":BODIES[roster.models[i]].name,"paint":Color(LIVERY[roster.paints[i]]),"time":_ai_time.get(i,INF),"you":false})
+	rows.sort_custom(func(a,b): return a.time < b.time)
+	rows.insert(clampi(place-1,0,AI_COUNT),{"name":"You","car":active_body_data().name,"paint":player.paint,"time":elapsed,"you":true})
+	return rows
 
 # Adaptive projector headlights (headlights.gd) on the player and every rival. Off by
 # default; a stage turns them on and sets each one's `level` (0..1 darkness) per frame.

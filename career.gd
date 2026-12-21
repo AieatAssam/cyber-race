@@ -30,16 +30,20 @@ var ghost: Node3D
 var reference := 0.
 var fallback = []
 var medal := ""
-var goal := ""
+var medal_times := [] # Time Trial targets, best first
+const MEDALS = ["Platinum","Gold","Silver","Bronze",""]
 var stars := 0
 var _pads_hit := []
 var pad_best := 0
 var pad_bonus: int:
 	get: return floori(_pads_hit.size()/4.)*50
 var earned := 0
+var won := 0 # prize money from this race and any uncollected before it
+var goal_met := false
 var new_pb := false
 var offer := false
-var objective := ""
+var objective: String:
+	get: return "No barrier hits" if track.course_seed % 2 == 0 else "Reach %d %s"%[get("controls").speed(620./3.6),get("controls").speed_unit().to_lower()]
 var credits: int:
 	get: return int(profile.credits)
 var level: int:
@@ -93,7 +97,6 @@ func _load_profile():
 	if body_selection != 0 and player.has_method("set_body"):
 		player.set_body(BODIES[body_selection])
 	if profile.owned.size() == 1: selection = 1
-	objective = "No barrier hits" if track.course_seed % 2 == 0 else "Reach 620 km/h"
 	ghost = load("res://car.glb").instantiate()
 	add_child(ghost)
 	var material = StandardMaterial3D.new()
@@ -138,8 +141,8 @@ func _reset_recording():
 	offer = false
 	stars = 0
 	medal = ""
-	goal = ""
 	earned = 0
+	won = 0
 
 func _record(t: float, car: Transform3D):
 	if samples.size() <= int(roundi(t*60.) / 6.):
@@ -176,14 +179,13 @@ func _record_tour(total: float):
 
 func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	var target = reference
-	var names = ["Author","Gold","Silver","Bronze","Unranked"]
-	var limits = [target,target*1.07,target*1.2,target*1.5]
+	medal_times = [target,target*1.07,target*1.2,target*1.5]
 	var index = 0
-	while index < 4 and time > limits[index]:
+	while index < 4 and time > medal_times[index]:
 		index += 1
-	medal = names[index]
-	goal = "%s is %.2f s away" % [names[index-1], maxf(.01,time-limits[index-1])] if index else "Beat your best by 0.01 s"
-	stars = maxi(0,4-rank) + int(clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.)
+	medal = MEDALS[index]
+	goal_met = clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.
+	stars = maxi(0,4-rank) + int(goal_met)
 	new_pb = pb == 0. or time < pb
 	if new_pb:
 		profile.runs[_run_key()] = {"layout":3 if track.course_seed==track.FLUX_SEED else 2,"time":time,"ghost":samples,"splits":splits,"medal":medal}
@@ -203,6 +205,7 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	profile.pot += pad_bonus + roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))
 	profile.heat = minf(3.,heat+.5) if rank < 4 else 1.
 	earned = roundi(profile.pot*heat)
+	won = earned
 	if rank >= 4:
 		_bank()
 	_save_profile()

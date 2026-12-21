@@ -41,6 +41,10 @@ window/stretch/aspect="expand"
 sensors/enable_accelerometer=true
 pointing/emulate_mouse_from_touch=false
 
+[physics]
+
+common/physics_jitter_fix=0.0
+
 [rendering]
 
 renderer/rendering_method.mobile="forward_plus"
