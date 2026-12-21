@@ -5,6 +5,7 @@ var library := {}
 var solids := []
 var particles := []
 var animated := true
+var traffic:=preload("res://stage_traffic.gd").new()
 var material := ShaderMaterial.new()
 var rng := RandomNumberGenerator.new()
 
@@ -56,17 +57,6 @@ func bloom(jelly: bool):
 		strip(rows,LIGHT,ang)
 	if not jelly:
 		beam(Vector3.DOWN*78.,Vector3.ZERO,.63,Color(.09,.27,.12,.08))
-
-func geode():
-	for i in 23:
-		var rot := Basis(Vector3.UP,i*2.4)*Basis(Vector3.FORWARD,.06*i)
-		var h := 23.-i*.65+sin(i*17.)*3.
-		var tip := rot*Vector3.UP*h
-		for j in 6:
-			var a := rot*Vector3.RIGHT.rotated(Vector3.UP,j*TAU/6.)*h*.096
-			var b := rot*Vector3.RIGHT.rotated(Vector3.UP,(j+1)*TAU/6.)*h*.096
-			strip([[a,b,0],[tip*.76+a,tip*.76+b,0],[tip,tip,0]],Color(.21,.36,.62,.12+.065*(j%3)),i*.7)
-			if j%3==0: beam(tip*.76+a,tip,.045,LIGHT)
 
 func array_mesh(dish: bool):
 	# Parabolic receiver or rotating segmented flywheel.
@@ -121,7 +111,6 @@ func model(kind: String):
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match kind:
 			"bloom","bell": bloom(kind=="bell")
-			"crystal": geode()
 			"swarm": swarm()
 			"glider","ray","probe": flyers(kind)
 			_: array_mesh(kind=="dish")
@@ -134,6 +123,8 @@ func build(route):
 	material.shader=preload("res://living_world.gdshader")
 	rng.seed=2062
 	add_crossings(route)
+	add_child(traffic)
+	traffic.build(route,get_parent())
 	for s in range(160,12900,320):
 		var side := rng.randi_range(0,1)*2-1
 		var kind := ""
@@ -156,11 +147,9 @@ func build(route):
 					height=rng.randf_range(3.,16.)
 					tint=Color("3afffa") if s<5300 else Color("ff49bf") if s<8200 else Color("777aff")
 			"hekla":
-				if s>8150 and s<11000: continue
-				kind="crystal"
-				height=-10.
-				distance=26.
-				tint=Color("45deff") if s<5200 else Color("ff4914") if s<11000 else Color("bf83ff")
+				if s>route.HEKLA_INTAKE and s<11000: continue
+				kind="ice_dust"
+				tint=Color("45deff") if s<route.HEKLA_INTAKE else Color("bf83ff")
 			"moon":
 				kind="dish"
 				height=10.
@@ -172,7 +161,7 @@ func build(route):
 				distance=64.
 				tint=Color("4deaff") if s<8500 else Color("ff8443")
 			_: return
-		if kind in ["bloom","bell","crystal"]:
+		if kind in ["bloom","bell","ice_dust"]:
 			for bank in [-1,1]:
 				var dust := MeshInstance3D.new()
 				dust.mesh=model("swarm")
@@ -188,6 +177,7 @@ func build(route):
 				dust.set_instance_shader_parameter("tint",Color("ffbd41") if kind=="bloom" else tint)
 				dust.set_instance_shader_parameter("phase",float(s+bank))
 				dust.set_instance_shader_parameter("drift",1.5)
+		if kind=="ice_dust": continue
 		for j in (1 if kind=="wheel" else rng.randi_range(2,4)):
 			var f: Transform3D=route.frame(s+j*26.)
 			var obj := MeshInstance3D.new()
@@ -280,6 +270,8 @@ func add_crossings(route):
 
 func configure(detail: bool, shadows: bool, motes: bool, motion: bool):
 	animated=motion
+	traffic.visible=motion
+	traffic.detailed=detail
 	material.set_shader_parameter("motion",float(motion))
 	for obj in solids:
 		obj.visibility_range_end=650. if detail else 320.
@@ -290,6 +282,7 @@ func configure(detail: bool, shadows: bool, motes: bool, motion: bool):
 func _process(_dt):
 	if not animated: return
 	if not game.race: return
+	traffic.update(game.race.distance,game.race.elapsed)
 	for item in crossings:
 		var d: float=item[0]-game.race.distance
 		var group: Node3D=item[1]

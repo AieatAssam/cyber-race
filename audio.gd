@@ -689,17 +689,18 @@ func _hekla_mix(delta: float, s: float, v: float, racing: bool):
 	var track = race.track
 	var breach: float = track.HEKLA_BREACH
 	var gap: float = track.GAP_START
-	var cave := smoothstep(2820., 2940., s) * (1. if s < breach else 0.)
-	var fire := (1. if s >= breach else 0.) * (1. - smoothstep(gap - 10., gap + 30., s))
+	var heat: float = track.hekla_heat(s)
+	var cave := smoothstep(2820., 2940., s) * (1. - heat)
+	var fire := heat * (1. - smoothstep(gap - 10., gap + 30., s))
 	var tube := smoothstep(8150., 8300., s) * (1. - smoothstep(9880., 10100., s))
 	var open := (1. - smoothstep(2700., 2940., s)) + smoothstep(gap, gap + 60., s)
 	var calm := (1. if not race.paused else .5)
 	var k := 1. - exp(-delta / .3)
 	_mix("sfx_hk_tundra_wind", open * 1.1 * calm, .85 + .3 * v, k)
 	_mix("sfx_hk_ice_cave", cave * 1.3 * calm, 1., k)
-	_mix("sfx_hk_foundry", fire * (1. - .7 * tube) * 1.25 * calm, 1. + .12 * smoothstep(9880., gap, s), 1. if hk_last_s < breach and s >= breach else k)
+	_mix("sfx_hk_foundry", fire * (1. - .7 * tube) * 1.25 * calm, 1. + .12 * smoothstep(9880., gap, s), k)
 	_mix("sfx_hk_magma_tube", maxf(tube, smoothstep(9880., 10200., s) * fire) * 1.3 * calm, 1., k)
-	music_lp.cutoff_hz = lerpf(music_lp.cutoff_hz, 900. if cave > .5 else 19000., 1. - exp(-delta / (.25 if cave > .5 else .05)))
+	music_lp.cutoff_hz = lerpf(music_lp.cutoff_hz, lerpf(19000., 900., cave), 1. - exp(-delta / (.25 if cave > .5 else .05)))
 	if racing and not race.paused:
 		hk_creak -= delta
 		if cave > .5 and hk_creak <= 0.:

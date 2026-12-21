@@ -491,23 +491,46 @@ def RadioMast():
     return emit('RadioMast')
 
 # ---------------------------------------------------------------- ice
-@obj
-def IceSpire_A():
-    g = np.random.default_rng(3)
-    for k in range(7):
-        a = g.random() * tau; d = g.random() * 5; h = 4 + g.random() * 11
-        shard((d * cos(a), -1, d * sin(a)), (d * cos(a) * 1.9 + g.normal() * 1.2, h, d * sin(a) * 1.9 + g.normal() * 1.2), 1.2 + h * .16, IF, 5, k)
-    blob((0, .2, 0), 6.5, SN, 10, 5, .3, 4, (1, .22, 1))
-    return emit('IceSpire_A', 25)
+def pressure_ridge(name, seed, n, length, depth, height, material):
+    """A broken slab field. Neighbouring blocks share a fault direction,
+    but each shears, tapers and fractures at a different elevation."""
+    g = np.random.default_rng(seed)
+    for i in range(n):
+        u = (i + .5) / n
+        x = length * (u - .5)
+        z = depth * g.uniform(-.18, .18)
+        w = length / n * g.uniform(.55, .92)
+        d = depth * g.uniform(.42, .67)
+        h = height * (.44 + .56 * sin(pi*u)) * g.uniform(.63, 1.12)
+        lean = g.uniform(.05, .23) * h
+        # Split faces, chamfered corners and an oblique break across the crown.
+        rim = [(-1,-.55),(-.7,-.95),(-.25,-1),(.38,-.95),(.9,-.7),
+               (1,-.35),(.92,.53),(.62,.91),(.23,1),(-.61,.86),(-.93,.55)]
+        slope = g.uniform(-.24,.24)
+        profile = [(a*g.uniform(.9,1.1), b*g.uniform(.9,1.1),
+                    .92+slope*a+.09*b+g.uniform(-.07,.07)) for a,b in rim]
+        rows = []
+        for t,r in [(-.23,1.12),(.12,1),(.46,.95),(.8,.86),(.95,.79),(1,.62)]:
+            ring = []
+            for a,b,cap in profile:
+                q = r*g.uniform(.92,1.06)
+                ring.append((x+w*a*q+lean*t, h*t*cap, z+d*b*q-.34*lean*t))
+            rows.append(ring)
+        grid(rows,material)
+    for i in range(n*2):
+        r = g.uniform(.09,.25)*depth
+        blob((length*g.uniform(-.5,.5),.08,depth*g.uniform(-.65,.65)),
+             r,material,8,4,.38,seed+i,(1,.78,1.24))
+    return emit(name,32)
 
 @obj
-def IceSpire_B():
-    g = np.random.default_rng(8)
-    for k in range(5):
-        x = -8 + k * 4 + g.normal(); h = 5 + g.random() * 8
-        shard((x, -1, g.normal()), (x + 3 + g.normal(), h, g.normal() * 2), 1.8 + h * .12, IF, 4, 20 + k)
-    blob((0, .1, 0), 10, SN, 10, 5, .3, 5, (1, .16, .5))
-    return emit('IceSpire_B', 25)
+def IceSpire_A(): return pressure_ridge('IceSpire_A',3,6,12,6,15,IF)
+
+@obj
+def IceSpire_B(): return pressure_ridge('IceSpire_B',8,8,16,6,10,IF)
+
+@obj
+def BasaltShelf(): return pressure_ridge('BasaltShelf',37,9,16,8,22,BA)
 
 @obj
 def IceBridge():
@@ -532,21 +555,11 @@ def Icicles():
     blob((0, .8, 0), 4.2, IF, 9, 4, .3, 6, (1, .3, 1))
     return emit('Icicles', 30)
 
-def crystal_cluster(name, seed, count, hmax):
-    g = np.random.default_rng(seed)
-    for k in range(count):
-        a = g.random() * tau; lean = .15 + g.random() * .55; h = hmax * (.3 + .7 * g.random() ** 1.5); r = .35 + h * .08
-        d = Vector((sin(lean) * cos(a), cos(lean), sin(lean) * sin(a))); b = Vector((cos(a) * .8, -.4, sin(a) * .8))
-        path = [b, b + d * h * .86, b + d * h]
-        sweep(path, circ(1, 6), IC, up=X, scale=[r, r * .82, .03])
-        tube(b, b + d * h * .8, r * .22, EC, 4, caps=(0, 0))
-    blob((0, -.2, 0), 2.4, IF, 8, 4, .3, seed, (1, .35, 1))
-    return emit(name, 25)
+@obj
+def Crystal_A(): return pressure_ridge('Crystal_A',21,4,5.8,3.5,8,IF)
 
 @obj
-def Crystal_A(): return crystal_cluster('Crystal_A', 21, 9, 8.)
-@obj
-def Crystal_B(): return crystal_cluster('Crystal_B', 22, 14, 4.5)
+def Crystal_B(): return pressure_ridge('Crystal_B',22,6,6.1,3,4.8,IF)
 
 @obj
 def FrozenFall():
@@ -571,6 +584,14 @@ def ResearchPod():
         beam((0, -2.4, z), (2.5, -5, z), .25, .25, MS); beam((0, 2.4, z), (-2.5, 6, z), .25, .25, MS)
     box(2.2, 3.2, 0, .5, .5, 2.4, MD); box(2.5, 3.2, 0, .1, .4, 2.2, EW)
     tube((0, 2.5, -3), (0, 6.5, -3), .06, MD, 5); beacon((0, 6.6, -3), .18)
+    # Service catwalk with a tubular guard and paired sampling lines.
+    box(2.85, -1.15, 0, 1.65, .2, 10.8, MS)
+    for z in range(-5, 6, 2):
+        tube((3.58,-1.1,z),(3.58,-.1,z),.05,MS,6)
+        beam((1,-2.7,z),(3.5,-1.25,z),.12,.14,MD)
+    for y in (-.1,-.6): tube((3.58,y,-5),(3.58,y,5),.05,MW,6)
+    for y in (-1,1):
+        tube((1.8,y*1.85,-5.6),(1.8,y*1.85,5.6),.18,MS,10)
     return emit('ResearchPod', 30)
 
 @obj
@@ -580,6 +601,112 @@ def IceRib():
     return emit('IceRib', 30)
 
 @obj
+def IceWell():
+    # Vacuum-jacketed melt bore. The auger and pump sit inside a four-post derrick.
+    lathe([(4.5,-2),(4.5,.3),(3.8,1),(3.8,1.5),(2.8,2),(2.8,3)],HT,40)
+    for y in (1.6,11.8):
+        tube((0,y,0),(0,y+.38,0),3.85,MS,40)
+        bolts((0,y+.38,0),3.44,24,MD,.13,.12)
+        torus(3.83,.075,y+.22,EC,48,6)
+    tube((0,2,0),(0,13,0),1.14,MS,32)
+    for phase in (0,pi):
+        path=[(1.46*cos(i*pi/16+phase),2+i*.074,1.46*sin(i*pi/16+phase)) for i in range(129)]
+        sweep(path,rect(.91,.19,.05),MW,up=Y)
+        sweep([(x*1.32,y,z*1.32) for x,y,z in path],circ(.063,6),EC)
+    mk=mark()
+    beam((2.32,1,2.32),(2.32,13,2.32),.58,.58,MW,c=.1)
+    tube((1.9,1,1.9),(1.9,12,1.9),.18,MS,10)
+    for y in (3,6,9):
+        box(2.32,y,2.32,.85,1,.85,MD)
+        box(2.32,y,2.76,.55,.23,.1,EC)
+    spin(mk,4)
+    lathe([(3,11.4),(3.6,12.5),(3.6,14),(2.6,15),(2.6,16),(1.9,16.4),(1.9,22)],MW,40)
+    mk=mark()
+    box(3.58,13.2,0,.18,1.2,.38,MD)
+    box(3.71,13.2,0,.14,.82,.16,EW)
+    spin(mk,24)
+    for z in (-1,1):
+        sweep([(0,15,z),(1,16,z),(2,17,z),(4,17.6,z),(9,17.6,z)],circ(.56,16),MS)
+        for x in (4.5,6,8): tube((x,17.6,z),(x+.28,17.6,z),.73,MD,16)
+    return emit('IceWell',34)
+
+@obj
+def SteamTurbine():
+    # Axial generator facing +Z. Steam risers from lake level feed the annular stator.
+    for sx in (-1,1):
+        beam((sx*10,-30,0),(sx*6,-5,0),4,6,HT,c=.65)
+        for z in (-2,2):
+            sweep([(sx*14,-30,z),(sx*14,-6,z),(sx*13,-3,z),(sx*10,0,z)],circ(1.24,16),MS)
+            for y in range(-18,-5,3):
+                tube((sx*14,y,z),(sx*14,y+.52,z),1.57,SC,16)
+                tube((sx*14,y+.52,z),(sx*14,y+.63,z),1.37,EA,16)
+    tube((0,0,-8),(0,0,0),10.5,MD,48)
+    for z in (-6,-3,0,3):
+        hoop(10,rect(1.4,2,.32),MS,0,0,tau,56,z=z,closed=True)
+    hoop(9.25,circ(.18,8),EC,0,0,tau,64,z=3.8,closed=True)
+    mk=mark()
+    beam((0,10.8,-6),(0,10.8,4),2.1,1.5,HT,c=.26)
+    box(0,10.8,4.12,1.35,.38,.24,EA)
+    for z in (-4,-1,2): box(0,11.6,z,1.75,.2,.47,MS)
+    spin(mk,24,axis='Z')
+    tube((0,0,0),(0,0,2),2.4,MS,32)
+    return emit('SteamTurbine',32)
+
+@obj
+def Impeller():
+    tube((0,0,-1),(0,0,.6),2.6,MS,40)
+    tube((0,0,.6),(0,0,2.3),2.6,MW,40,r2=.7)
+    hoop(2.66,circ(.1,8),EC,0,0,tau,48,closed=True)
+    mk=mark()
+    sweep([(0,2,0),(.3,4,.2),(1,6,.3),(2.2,8.45,0)],rect(1.34,.44,.13),MS,up=Z)
+    beam((.5,4,.46),(1.2,6,.56),.15,.12,MW)
+    spin(mk,18,axis='Z')
+    mk=mark()
+    beam((1.6,7.65,.4),(2.1,8.46,.29),.35,.15,EA)
+    spin(mk,3,axis='Z')
+    return emit('Impeller',35)
+
+@obj
+def FluxCapacitor():
+    # Ceramic insulator stack with induction windings and high-current bus bars.
+    lathe([(3.7,-20),(3.7,-2),(4,0),(4,2),(2.5,3),(2.5,15),(4,16),(4,17),(2,18)],HT,32)
+    for y in range(4,15):
+        torus(2.85,.4,y,MS,32,8)
+        torus(2.68,.14,y+.5,EA,32,6)
+    mk=mark()
+    beam((3.7,1,0),(3.7,16,0),.75,.92,MW,c=.16)
+    box(4.1,9,0,.13,10,.26,EC)
+    for y in (4,8,12,15): box(3.6,y,0,1.2,.44,1.4,SC)
+    spin(mk,6)
+    torus(3.95,.15,16.8,EC,40,8)
+    bolts((0,17.5,0),2.95,16,MS,.18,.33)
+    return emit('FluxCapacitor',32)
+
+@obj
+def Exchanger():
+    # One bank of the thermal lock, inner face at -X. Ceramic shroud,
+    # exposed pressure vessels, flanged headers and a finned return stack.
+    box(1.6, 4, 0, 3.2, 11, 9, MD)
+    for z in (-3.9,3.9):
+        box(0,4,z,1.8,11,1.1,MW)
+        box(-.94,5,z,.1,6,.32,EC)
+        beam((0,8,z),(-3.6,12,z),.75,.8,MS)
+        beam((-3.6,12,z),(1,15,z),.55,.6,HT)
+        box(-.1,1,z,2.1,1.3,1.3,'paint_hazard')
+    for z in (-2.15,2.15):
+        tube((0,.3,z),(0,8,z),1,MS,16)
+        for y in (.5,1,4,7,7.5):
+            tube((0,y,z),(0,y+.22,z),1.13,HT,16)
+        for y in (1.3,6.7):
+            tube((0,y,z),(0,y+.12,z),1.02,EC,16)
+        tube((0,8,z),(0,11,z),.48,SC,10)
+    for i in range(15): box(-.4,1+i*.42,0,.95,.18,1.85,MS)
+    for y in (1.7,8.6):
+        tube((-.5,y,-6),(-.5,y,6),.34,MW,12)
+        for z in (-5,0,5): tube((-.5,y,z-.14),(-.5,y,z+.14),.45,SC,12)
+    return emit('Exchanger', 30)
+
+@obj
 def BreachGate():
     # The breakthrough: a heat-shield collar bolted into the last metres of ice.
     hoop(16.5, rect(3.2, 4.2, .5), HT, -2, -.1, pi + .1, 10)
@@ -587,6 +714,10 @@ def BreachGate():
     for k in range(9):
         a = pi * (k + .5) / 9; box(18.2 * cos(a), -2 + 18.2 * sin(a), 0, 1.4, 1.4, 5, 'paint_hazard', 0)
     for sx in (-1, 1): box(sx * 17.2, 1.5, 0, 4.6, 7, 5.6, SC); box(sx * 14.85, 2.4, 2.85, .3, 3, .1, EB)
+    for i in range(14):
+        a = pi*i/14
+        hoop(16.45,rect(.46,2.3,.1),MS,-2,a+.009,a+.212,4,z=1.67)
+        hoop(16.1,rect(.12,.22),EW if i%3==0 else EA,-2,a+.04,a+.18,4,z=1.94)
     return emit('BreachGate', 30)
 
 # ---------------------------------------------------------------- foundry
@@ -615,6 +746,16 @@ def Crucible():
     for sz in (-1, 1):
         for sx in (-1, 1): beam((sx * 17, 0, sz * 15), (sx * 3, 58, sz * 13), 2.6, 2.6, SC, c=.4)
         beam((-12, 30, sz * 14), (12, 30, sz * 14), 1.6, 1.6, SC); box(0, 58, sz * 13, 9, 5, 4, MS); box(0, 55.2, sz * 13, 5, .5, 4.2, EA)
+        for sx in (-1,1):
+            for y in (10,22,34,46):
+                x = sx*(17-14*y/58)
+                z = sz*(15-2*y/58)
+                box(x,y,z,4.6,2.8,4.4,MS)
+                box(x,y,z+sz*2.25,3.8,.48,.2,EA)
+            beam((sx*15,3,sz*16),(sx*3,54,sz*14.8),.32,.35,EW)
+        tube((0,46,sz*13),(0,46,sz*17),4,HT,16)
+        tube((0,46,sz*17),(0,46,sz*17.5),3,EA,16)
+        tube((0,46,sz*17.5),(0,46,sz*18),2.6,MS,16)
     tube((0, 46, -15), (0, 46, 15), 1.5, MS, 10)
     mk = mark()
     lathe([(4, -11), (9.5, -9), (12, 0), (12.6, 8), (11.8, 8.3), (11.2, 0), (9, -8)], SC, 18, caps=(1, 0))
@@ -640,6 +781,15 @@ def Gantry():
         box(sx * 41, 35, 0, 6, 3, 8, MS); beacon((sx * 41, 37.4, 0), .7)
     truss((-41, 33, 0), (41, 33, 0), 5, MS, 14, .4)
     beam((-40, 30.2, 2.4), (40, 30.2, 2.4), .12, .3, EA)
+    # Inspection lights under the truss and luminous lift rails on the towers.
+    for x in range(-36,37,6):
+        box(x,30,1,3,.65,2,MD)
+        box(x,29.62,1,2.4,.14,1.6,EW)
+    for sx in (-1,1):
+        for y in (0,10,20):
+            x = sx*(42.6-y*.045)
+            box(x,y,4.6,2.8,7.6,2.6,HT)
+            box(x,y,6,.38,6.6,.24,EC)
     return emit('Gantry', 30)
 
 @obj
@@ -721,6 +871,10 @@ def ViaductBreak():
 def TubeRib():
     hoop(15.2, rect(1.4, 1.5, .3), HT, -1, -.08, pi + .08, 20); hoop(14.42, rect(.1, .6), EA, -1, .1, pi - .1, 20)
     for sx in (-1, 1): box(sx * 15.2, .8, 0, 2.2, 4, 2.4, SC)
+    for i in range(10):
+        a = i*pi/10
+        hoop(15.1,rect(.4,1.4,.12),MS,-1,a+.025,a+.29,3,z=.94)
+        hoop(15,rect(.12,.25),EA,-1,a+.07,a+.16,3,z=1.2)
     return emit('TubeRib', 30)
 
 @obj
@@ -800,8 +954,15 @@ def FinishArch():
 
 # ---------------------------------------------------------------- export and review
 make_materials()
-for fn in OBJECTS:
-    if not ONLY or fn.__name__ in ONLY: fn()
+if sys.argv[-2:] == ['--', 'fleet']:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.modules['hekla_kit'] = sys.modules[__name__]
+    import fleet
+    fleet.build()
+    OUT = 'fleet.glb'
+else:
+    for fn in OBJECTS:
+        if not ONLY or fn.__name__ in ONLY: fn()
 os.makedirs(os.path.dirname(os.path.abspath(OUT)), exist_ok=True)
 bpy.ops.export_scene.gltf(filepath=os.path.abspath(OUT), export_format='GLB', export_yup=True, export_apply=True,
                           export_image_format='AUTO', export_vertex_color='NONE', export_cameras=False, export_lights=False, export_animations=False)

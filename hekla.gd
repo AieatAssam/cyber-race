@@ -7,11 +7,14 @@ extends Node3D
 ## Stands in for city.gd under the node name "City" with the same interface as ocean.gd:
 ## track, mats, models, road_material, glass_deck, set_tier(), configure_bounce(), mist(),
 ## atmosphere(), zone() and SHOTS. Kit objects come from hekla/hekla_kit.glb by name.
-const SHOTS=[60,400,800,1040,1150,1600,2100,2330,2420,2500,2750,2880,3000,3300,3700,4100,4500,4900,5100,5180,5215,5260,5400,5800,6200,6300,6400,6460,6700,7100,7600,8000,8300,8700,9200,9700,9950,10200,10300,10450,10560,10640,10720,10800,10900,11100,11500,12000,12500,12900]   # ascending: main.gd takes them in order
-const ZONES=[[-400,"AURORA TUNDRA"],[2300,"CREVASSE DROP"],[2900,"GLACIER INTERIOR"],[5200,"THE FOUNDRY"],[6240,"BROKEN VIADUCT"],[6520,"THE FOUNDRY"],[8200,"MAGMA TUBE"],[9880,"LAUNCH RAIL"],[9990,"VENT CLIMB"],[10600,"ERUPTION"],[10950,"CALDERA RIM"]]
-const KIT_RANGE={"Guard":[420.,false],"MarkerPole":[500.,false],"IceSpire_A":[520.,false],"IceSpire_B":[520.,false],"Icicles":[300.,false],"Crystal_A":[300.,false],"Crystal_B":[260.,false],"Viaduct":[700.,true],"ViaductPier":[900.,false],"Conduit":[600.,false],"Stalactite":[260.,false],"RailGuide":[400.,false],"Boulder_A":[700.,false],"Boulder_B":[700.,false],"SteamVent":[500.,false],"TubeRib":[500.,false],"IceRib":[500.,false],"RailRing":[700.,false]}
+const SHOTS=[60,400,800,1040,1150,1600,2100,2330,2420,2500,2750,2880,3000,3300,3320,3480,3700,3870,4100,4500,4700,4820,4900,5010,5100,5180,5215,5260,5400,5680,5800,5890,5980,6200,6300,6400,6460,6620,6700,7100,7600,8000,8300,8700,9200,9700,9950,10200,10300,10450,10560,10640,10720,10800,10900,11100,11500,12000,12500,12900]   # ascending: main.gd takes them in order
+const ZONES=[[-400,"AURORA TUNDRA"],[2300,"CREVASSE DROP"],[2900,"GLACIER INTERIOR"],[4660,"MELTWATER INTAKE"],[4920,"THERMAL LOCK"],[5200,"THE FOUNDRY"],[6240,"BROKEN VIADUCT"],[6520,"THE FOUNDRY"],[8200,"MAGMA TUBE"],[9880,"LAUNCH RAIL"],[9990,"VENT CLIMB"],[10600,"ERUPTION"],[10950,"CALDERA RIM"]]
+const KIT_RANGE={
+	"BasaltShelf":[520.,false],"IceWell":[340.,true],"SteamTurbine":[600.,true],"FluxCapacitor":[400.,true],
+	"Exchanger":[470.,true],"Guard":[420.,false],"MarkerPole":[500.,false],"IceSpire_A":[520.,false],"IceSpire_B":[520.,false],"Icicles":[300.,false],"Crystal_A":[300.,false],"Crystal_B":[260.,false],"Viaduct":[700.,true],"ViaductPier":[900.,false],"Conduit":[600.,false],"Stalactite":[260.,false],"RailGuide":[400.,false],"Boulder_A":[700.,false],"Boulder_B":[700.,false],"SteamVent":[500.,false],"TubeRib":[500.,false],"IceRib":[500.,false],"RailRing":[700.,false]}
 const CELL=192.
 const MOUTH=2900.      # the crevasse closes over the road
+const WELLS=[3130.,3350.,3510.,3740.,3900.,4070.,4340.,4510.]
 const TUBE=8200.       # foundry narrows into the magma tube
 const RAIL=9880.       # launch rail begins
 const LAKE_DROP=11.5
@@ -40,6 +43,7 @@ var _membrane:ShaderMaterial
 var _snow=[]
 var _embers:CPUParticles3D
 var _fall:CPUParticles3D
+var _impellers=[]
 var _arms=[]          # [node, gantry transform, phase]
 var _ladles=[]        # [node, from, to, phase]
 var _drips:CPUParticles3D
@@ -111,9 +115,18 @@ func _adopt(m:Mesh):
 		var src=m.surface_get_material(i)
 		if not src is BaseMaterial3D: continue
 		var id:String=src.resource_name
-		if id=="ice_clear" or id=="lava_flow":
+		if id=="ice_frost":
+			if not _swap.has(id):
+				var ice=ShaderMaterial.new()
+				ice.shader=load("res://hekla_ice.gdshader")
+				ice.set_shader_parameter("slab",true)
+				ice.set_shader_parameter("rock_a",load("res://surfaces/nature/rock_albedo.png"))
+				_swap[id]=ice
+			m.surface_set_material(i,_swap[id])
+		elif id=="ice_clear" or id=="lava_flow":
 			if not _swap.has(id):
 				var g=ShaderMaterial.new()
+				g.resource_name=id
 				g.shader=load("res://hekla_clear.gdshader" if id=="ice_clear" else "res://hekla_lava.gdshader")
 				if id=="lava_flow":
 					g.set_shader_parameter("scale",.3)
@@ -204,8 +217,15 @@ func summit_h(s:float,d:float)->Array:
 # Glacier cave radius at angle a (0 right, PI/2 up).
 func ice_hall(s:float)->float:
 	return smoothstep(.05,.3,n1(s*.55))*smoothstep(MOUTH+150.,MOUTH+300.,s)*(1.-smoothstep(4850.,5000.,s))
+func well_bay(s:float)->float:
+	for at in WELLS:
+		if absf(s-at)<48.: return 1.-smoothstep(7.,48.,absf(s-at))
+	return 0.
+
 func ice_r(s:float,a:float)->float:
-	return 19.5+18.*ice_hall(s)+2.6*n2(s*2.2+cos(a)*40.,sin(a)*60.)+1.5*n2(s*9.,a*40.)
+	var r:=19.5+18.*ice_hall(s)+2.6*n2(s*2.2+cos(a)*40.,sin(a)*60.)+1.5*n2(s*9.,a*40.)
+	# A bored chamber leaves room for the auger heads and pipe elbows.
+	return lerpf(r,26.5+.25*n2(s,a*10.),well_bay(s))
 func ice_point(s:float,a:float)->Vector3:
 	var r=ice_r(s,a)
 	return Vector3(cos(a)*r,maxf(sin(a)*r*.86+4.,-1.4-.5*absf(n2(s*5.,cos(a)*50.))),0.)
@@ -322,17 +342,18 @@ func structures():
 		if not clear(s,t.origin,12.*sc): continue
 		place(["IceSpire_A","IceSpire_B","Boulder_A"][rng.randi_range(0,2)],t.scaled_local(Vector3.ONE*sc))
 	# Glacier interior.
-	for s in range(int(MOUTH)+60,int(breach)-200,120): place("IceRib",track.frame(s))
-	for s in _halls: place("IceBridge",track.frame(s))
+	for s in range(int(MOUTH)+60,int(breach)-520,120): place("IceRib",track.frame(s))
+	for s in _halls:
+		if s<track.HEKLA_INTAKE: place("IceBridge",track.frame(s))
 	for i in 150:
 		var s=rng.randf_range(MOUTH+20.,breach-40.)
 		var a=rng.randf_range(.3,.7)*PI
-		place("Icicles",(track.frame(s)*Transform3D(Basis(Vector3.UP,rng.randf()*TAU),ice_point(s,a)-Vector3(0,.4,0))).scaled_local(Vector3.ONE*rng.randf_range(.7,1.5)))
+		if s<breach-380.: place("Icicles",(track.frame(s)*Transform3D(Basis(Vector3.UP,rng.randf()*TAU),ice_point(s,a)-Vector3(0,.4,0))).scaled_local(Vector3.ONE*rng.randf_range(.7,1.5)))
 	for i in 260:
 		var s=rng.randf_range(MOUTH+20.,breach-30.)
 		var side=1 if rng.randf()<.5 else -1
 		var wall=absf(ice_point(s,0. if side>0 else PI).x)
-		if wall<23.5: continue
+		if wall<23.5 or well_bay(s)>.6 or s>track.HEKLA_INTAKE: continue
 		var x=side*rng.randf_range(20.,wall-2.5)
 		var big=rng.randf()<.45
 		place("Crystal_A" if big else "Crystal_B",(track.frame(s)*Transform3D(Basis(Vector3.UP,rng.randf()*TAU),Vector3(x,-1.6,0))).scaled_local(Vector3.ONE*rng.randf_range(.8,1.7 if big else 2.2)))
@@ -341,15 +362,33 @@ func structures():
 		var side=1 if i%2==0 else -1
 		var wall=absf(ice_point(s,0. if side>0 else PI).x)
 		if wall<19.: continue
-		place("FrozenFall",(track.frame(s)*Transform3D(Basis(Vector3.UP,-side*PI*.5),Vector3(side*(wall+3.5),-1.8,0))).scaled_local(Vector3.ONE*maxf(1.,wall/26.)))
+		if s<breach-420. and well_bay(s)<.4: place("FrozenFall",(track.frame(s)*Transform3D(Basis(Vector3.UP,-side*PI*.5),Vector3(side*(wall+3.5),-1.8,0))).scaled_local(Vector3.ONE*maxf(1.,wall/26.)))
 	for l in _lamps_ice:
 		var wall=absf(ice_point(l[0],0. if l[1]>0 else PI).x)
-		place("ResearchPod",track.frame(l[0])*Transform3D(Basis(Vector3.UP,PI if l[1]>0 else 0.),Vector3(l[1]*(wall-.6),5.5,0)))
+		if l[0]<track.HEKLA_INTAKE and well_bay(l[0])<.6: place("ResearchPod",track.frame(l[0])*Transform3D(Basis(Vector3.UP,PI if l[1]>0 else 0.),Vector3(l[1]*(wall-.6),5.5,0)))
+	# Melt bores are anchored in the cave floor with their headers entering the wall.
+	for i in WELLS.size():
+		var at:float=WELLS[i]
+		var side:=1 if i%2==0 else -1
+		var bore:Transform3D=track.frame(at).translated_local(Vector3(side*18.4,-1.3,0))
+		_glow(bore*Vector3(-side*4.,9.,6.),Color("a6ecff"),28.,8.,at)
+		place("IceWell",bore.rotated_local(Vector3.UP,PI if side<0 else 0.))
+	# Paired condenser banks flank a clear 26 m bore. Cold feed, then hot return.
+	for i in 9:
+		var at:float=track.HEKLA_INTAKE+24.+60.*i
+		var heat:float=track.hekla_heat(at)
+		var frame:Transform3D=track.frame(at)
+		place("IceRib" if i<4 else "TubeRib",frame)
+		for side in [-1,1]:
+			for dz in [-12.,0.,12.]:
+				var bank:Transform3D=track.frame(at+dz).translated_local(Vector3(side*15.7,0,0))
+				place("Exchanger",bank.rotated_local(Vector3.UP,PI if side<0 else 0.))
+		_glow(frame*Vector3(0,10,0),Color("70eaff").lerp(Color("ff8835"),heat),41.,5.,at)
 	place("BreachGate",track.frame(breach-1.))
 	# The foundry: heat-shielded viaduct over the magma lake.
 	for s in range(int(breach)+4,int(TUBE)-6,12):
 		var e:float=cavern(s)[3]
-		if e>.12 and (s+6<6356 or s+6>6524):
+		if e>.12 and not track.airborne(s+6.) and (s+6<6356 or s+6>6524):
 			place("Viaduct",track.frame(s+6.))
 			if (s-int(breach))%48==4:
 				var top=upright(s)
@@ -370,6 +409,24 @@ func structures():
 		t2.origin.y=_lake_y-6.
 		place("Smelter",t2.rotated_local(Vector3.UP,(PI*.5 if side>0 else -PI*.5)+rng.randf_range(-.4,.4)).scaled_local(Vector3.ONE*rng.randf_range(.9,1.25)))
 		if k%3==1: place("Gantry",track.frame(s+60.))
+	# Closed-loop steam drives the launch grid. Face the intakes towards oncoming traffic.
+	for i in 8:
+		var at:=5450.+i*344.
+		var side:=1 if i%2==0 else -1
+		var turbine:=upright(at,Vector3(side*49.,11.,0))
+		place("SteamTurbine",turbine.rotated_local(Vector3.UP,-side*.62))
+	# Mark each extra Flux takeoff and landing with paired storage stacks.
+	for span in track.flux_spans:
+		for at in [span[0]-18.,span[1]+18.]:
+			for side in [-1,1]:
+				place("FluxCapacitor",upright(at,Vector3(side*21.,-1.,0)))
+	# Cooled crust breaks into columnar shelves above the melt.
+	for i in 17:
+		var at:=5520.+i*149.
+		var side:=1 if i%2==0 else -1
+		var shelf:=upright(at,Vector3(side*(40.+i%4*7.),0,0))
+		shelf.origin.y=_lake_y-2.
+		place("BasaltShelf",shelf.rotated_local(Vector3.UP,1.1+.33*sin(i)).scaled_local(Vector3(1.,.7+.3*cos(i*2.),1.)))
 	# The broken span: torn deck ends either side, the fallen pieces half sunk in the lake.
 	place("ViaductBreak",track.frame(6362.))
 	place("ViaductBreak",track.frame(6518.)*Transform3D(Basis(Vector3.UP,PI),Vector3.ZERO))
@@ -516,15 +573,20 @@ func terrain():
 	_ground(int(track.GAP_START)-40,13304,summit_h,snow)
 	_ice=ShaderMaterial.new()
 	_ice.shader=load("res://hekla_ice.gdshader")
+	_ice.set_shader_parameter("rock_a",load("res://surfaces/nature/rock_albedo.png"))
 	_rock=ShaderMaterial.new()
 	_rock.shader=load("res://hekla_rock.gdshader")
+	var shelf=_rock.duplicate()
+	_tex(shelf)
+	shelf.set_shader_parameter("shelf",true)
+	mesh("BasaltShelf").surface_set_material(0,shelf)
 	_tex(_rock)
 	var breach:float=track.HEKLA_BREACH
 	# Glacier cave: rings square to the road. Buried lamps, aurora through the thin roof near
 	# the mouth and in the high halls, furnace light in the last 250 m.
 	var rows=[]
-	const N=30
-	for s in range(int(MOUTH)-6,int(breach)+1,6):
+	const N=40
+	for s in range(int(MOUTH)-6,int(breach)+1,3):
 		var f:Transform3D=track.frame(s)
 		var row=[]
 		for i in N:
@@ -535,7 +597,7 @@ func terrain():
 				lamp=maxf(lamp,exp(-pow((s-l[0])/26.,2.))*smoothstep(-.2,.6,cos(a)*l[1])*(1.-smoothstep(0.,1.,sin(a))*.5))
 			var roof=smoothstep(.3,.95,sin(a))
 			var sky=roof*maxf(1.-smoothstep(MOUTH,MOUTH+260.,s),.8*ice_hall(s)*smoothstep(.2,.6,n1(s*1.7+30.)))
-			var heat=smoothstep(breach-260.,breach-10.,s)*(.55+.45*n2(s*3.,a*30.))
+			var heat=smoothstep(track.HEKLA_INTAKE,breach-70.,s)
 			var frost=smoothstep(-.2,-.75,sin(a))
 			row.append([f*p,Color(heat,lamp,frost,sky)])
 		rows.append(row)
@@ -554,7 +616,7 @@ func terrain():
 	_skin(wall,_ice,false,true)
 	# Foundry cavern: arches in world X-Y about the smoothed axis.
 	rows=[]
-	const M=26
+	const M=N
 	for s in range(int(breach),int(TUBE)+1,12):
 		var cv=cavern(s)
 		var c:Vector3=cv[0]
@@ -564,6 +626,7 @@ func terrain():
 			var bump=1.+lerpf(.02,.22,cv[3])*n2(s*1.3+cos(a)*90.,sin(a)*120.)+lerpf(0.,.07,cv[3])*n2(s*6.,a*60.)
 			var p=c+Vector3(cos(a)*cv[1]*bump,sin(a)*cv[2]*bump,0.)
 			if cv[3]<.2: p.y=maxf(p.y,track.frame(s).origin.y-1.6)
+			if s==breach: p=track.frame(s)*ice_point(s,a)
 			var low=1.-smoothstep(_lake_y,_lake_y+90.,p.y)
 			row.append([p,Color(.25+.75*low,.35+.65*low,0.)])
 		rows.append(row)
@@ -727,7 +790,9 @@ func vapour():
 	for key in _placed:
 		var id:String=key.get_slice("|",0)
 		for t in _placed[key]:
-			if id=="GeoStation":
+			if id=="SteamTurbine":
+				plumes.append([t.translated_local(Vector3(0,10,-5)),Color(.76,.65,.54,.48)])
+			elif id=="GeoStation":
 				for x in [34.,60.]: plumes.append([Transform3D(Basis.IDENTITY.scaled(Vector3(1.4,1.,1.)),t*Vector3(x,29.,-4.)),Color(.62,.78,.8,.75)])
 			elif id=="SteamVent":
 				var sc:float=t.basis.get_scale().x
@@ -746,10 +811,16 @@ func vapour():
 	_sheets(banks,Vector2(120,14),700.,{"billboard":true,"column":false,"rise":.05,"scale":1.6})
 	# The steam wall behind the membrane: sheets across the road that the car tears through.
 	var breach:float=track.HEKLA_BREACH
+	var jets=[]
+	for i in 9:
+		var at:float=track.HEKLA_INTAKE+24.+60.*i
+		for side in [-1,1]:
+			jets.append([track.frame(at).translated_local(Vector3(side*13.8,1.,6.)),Color(.66,.8,.86,.28+.04*i)])
+	_sheets(jets,Vector2(6,16),360.,{"billboard":true,"rise":.42,"scale":2.4})
 	var wall=[]
 	for i in 7:
 		var s=breach+3.+i*i*2.2
-		wall.append([track.frame(s)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.+i*.5,1.+i*.35,1.)),Vector3(0,9.+i*2.,0)),Color(.8-.07*i,.55-.055*i,.38-.045*i,1.-.08*i)])
+		wall.append([track.frame(s)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.+i*.5,1.+i*.35,1.)),Vector3(0,9.+i*2.,0)),Color(.8-.07*i,.55-.055*i,.38-.045*i,.27-.026*i)])
 	_steam_wall.append(_sheets(wall,Vector2(64,46),500.,{"column":false,"rise":.5,"scale":3.4,"lit":Color(1.,1.,1.)}))
 	# Cloud tops standing round the summit below the rim road: real billows in front of the sky's cloud sea.
 	var puffs=[]
@@ -826,7 +897,7 @@ func effects():
 	_embers=_motes(900,1.6,Vector3(26,10,40),Vector3(.15,1,0),3.,11.,Vector2(.06,.3),Color(4.,1.3,.25,1.),true)
 	_embers.spread=40.
 	_drips=_motes(140,1.1,Vector3(15,.3,60),Vector3(0,-1,0),6.,10.,Vector2(.09,.9),Color(5.,1.6,.3,1.),true,Vector3(0,-22,0))
-	_shards=_motes(700,1.6,Vector3(13,9,2),Vector3(0,.12,-1),80.,200.,Vector2(.42,.42),Color(.8,.95,1.,.95),false,Vector3(0,-9,0),false)
+	_shards=_motes(260,1.1,Vector3(13,9,2),Vector3(0,.12,-1),80.,200.,Vector2(.15,.26),Color(.8,.95,1.,.8),false,Vector3(0,-9,0),false)
 	_fall=_motes(520,1.3,Vector3(15,10,70),Vector3(0,0,1),20.,50.,Vector2(.1,2.4),Color(5.,1.5,.25,1.),true)
 	_shards.local_coords=false
 	_shards.one_shot=true
@@ -836,12 +907,12 @@ func effects():
 	var breach:float=track.HEKLA_BREACH
 	_membrane=ShaderMaterial.new()
 	_membrane.shader=load("res://hekla_membrane.gdshader")
-	_membrane.set_shader_parameter("radius",23.)
+	_membrane.set_shader_parameter("radius",15.2)
 	var mq=MeshInstance3D.new()
 	mq.mesh=QuadMesh.new()
 	mq.mesh.size=Vector2(52,52)
 	mq.material_override=_membrane
-	mq.transform=track.frame(breach).translated_local(Vector3(0,3,0))
+	mq.transform=track.frame(breach).translated_local(Vector3(0,1,0))
 	mq.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(mq)
 	_glow(track.frame(breach-14.)*Vector3(0,6,0),Color(1.,.42,.1),170.,14.,breach-40.)
@@ -994,6 +1065,14 @@ func effects():
 	add_child(hole)
 	# Machinery that moves: gantry arms working along their trusses, ladle cars crossing the cavern.
 	for key in _placed:
+		if key.get_slice("|",0)=="SteamTurbine":
+			for t in _placed[key]:
+				var rotor=MeshInstance3D.new()
+				rotor.mesh=mesh("Impeller")
+				rotor.transform=t.translated_local(Vector3(0,0,2))
+				rotor.visibility_range_end=600.
+				add_child(rotor)
+				_impellers.append(rotor)
 		if key.get_slice("|",0)!="Gantry": continue
 		for t in _placed[key]:
 			var arm=MeshInstance3D.new()
@@ -1023,13 +1102,27 @@ func effects():
 		add_child(rail)
 
 func signs():
-	for pair in [[2250.,"VATNA CREVASSE  //  DESCEND"],[track.HEKLA_BREACH-320.,"THERMAL BOUNDARY  //  1180 C BEYOND"],[5500.,"HEKLA FOUNDRY  //  FUSION SMELT 04"],[TUBE-60.,"MAGMA TUBE  //  LAVA RISING"],[RAIL-90.,"LAUNCH RAIL  //  VENT CLEAR"],[11200.,"CALDERA RIM  //  2 KM TO OBSERVATORY"]]:
+	var markers=[
+		[2250.,"VATNA ICE CAP  //  DESCEND"],
+		[3090.,"GLACIAL MELT WELLS"],
+		[4250.,"GLACIER FEED  //  FOUNDRY COOLING"],
+		[track.HEKLA_INTAKE,"MELTWATER INTAKE"],
+		[4920.,"BASALT LOCK  //  SHIELD ON"],
+		[5500.,"STEAM TURBINES  //  GRID ONLINE"],
+		[7790.,"VENT RAIL  //  POWER STORED"],
+		[TUBE-60.,"MAGMA TUBE  //  LAVA RISING"],
+		[RAIL-90.,"LAUNCH RAIL  //  VENT CLEAR"],
+		[11200.,"CALDERA RIM  //  2 KM TO OBSERVATORY"],
+	]
+	if not track.flux_spans.is_empty():
+		markers.append([track.flux_spans[0][0]-180.,"FLUX CAPACITORS  //  CHARGED"])
+	for pair in markers:
 		var l=Label3D.new()
 		l.text=pair[1]
 		l.font_size=96
 		l.pixel_size=.02
 		l.modulate=Color(.6,1.,.85) if pair[0]<5000. or pair[0]>11000. else Color(1.,.75,.35)
-		l.outline_size=0
+		l.outline_size=12
 		l.shaded=false
 		l.transform=track.frame(pair[0]).translated_local(Vector3(0,7.6,0))
 		add_child(l)
@@ -1084,14 +1177,14 @@ func atmosphere(game,s:float):
 	var breach:float=track.HEKLA_BREACH
 	var gap:float=track.GAP_START
 	var cave:float=smoothstep(MOUTH-80.,MOUTH+40.,s)
-	var fire:float=smoothstep(breach-1.,breach+2.,s)
+	var fire:float=track.hekla_heat(s)
 	var out:float=smoothstep(gap-12.,gap+6.,s)
 	var ice:float=cave*(1.-fire)
 	var tube:float=smoothstep(TUBE-60.,TUBE+80.,s)*(1.-out)
 	var vent:float=smoothstep(RAIL,RAIL+160.,s)*(1.-out)
 	var hot:float=fire*(1.-out)
 	var open:float=1.-cave+out
-	var near:float=smoothstep(breach-260.,breach-5.,s)*(1.-fire)
+	var near:float=smoothstep(track.HEKLA_INTAKE,breach-120.,s)*(1.-fire)
 	var cam=get_viewport().get_camera_3d()
 	if cam: _sky.set_shader_parameter("cam",cam.global_position)
 	_sky.set_shader_parameter("plain_y",lerpf(112.,track._altitude(12000.)-190.,out))
@@ -1155,7 +1248,7 @@ func atmosphere(game,s:float):
 	env.adjustment_contrast=lerpf(1.04,1.1,hot)
 	_haze.visible=hot>0. or blast>0. or near>.2 or out>0. and s<gap+260.
 	_haze_mat.set_shader_parameter("heat",maxf(hot*lerpf(.55,1.,maxf(tube,blast)),near*.5))
-	_haze_mat.set_shader_parameter("blast",blast*blast)
+	_haze_mat.set_shader_parameter("blast",blast*blast*.42)
 	_haze_mat.set_shader_parameter("ash",maxf(smoothstep(10250.,10560.,s)*(1.-out),0.)*.8)
 	_membrane.set_shader_parameter("crack",1. if s>=breach-1. else smoothstep(breach-420.,breach-12.,s)*.85)
 	_ice.set_shader_parameter("lamp",1.+flash)
@@ -1229,6 +1322,8 @@ func _process(dt):
 				b[0].global_basis=Basis.looking_at(vel.normalized(),Vector3.RIGHT)
 	_last_s=s
 	if hot:
+		if race.controls.options.get("Animation",1):
+			for rotor in _impellers: rotor.rotate_object_local(Vector3.BACK,dt*2.4)
 		for m in _arms: m[0].global_transform=m[1]*Transform3D(Basis.IDENTITY,Vector3(26.+9.*sin(_time*.55+m[2]),0,0))
 		for m in _ladles:
 			var u:float=.5+.5*sin(_time*.13+m[3])

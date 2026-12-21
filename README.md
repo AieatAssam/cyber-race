@@ -139,7 +139,9 @@ The bends tighten between the towers of the drowned city. Follow the lights past
 
 ## Hekla Deep
 
-A 40 m crevasse drop takes you from the snowy plateau into a glacier. Grip is lower on the ice, so start turning early through the tight chicanes. When the ice ahead glows orange, the car is about to punch through into the foundry.
+The foundry was built beneath the Vatna ice cap for its cooling water. Snow accumulates on the plateau each winter. Below it, a thick layer of basalt separates the glacier from the magma chamber. Pumps draw meltwater from the base of the ice through heat exchangers along the access tunnel. A refrigerated gate seals the hot end. On the far side, the foundry uses geothermal steam to drive the turbines that power the launch rail. On the Flux route, paired capacitor towers feed the two extra jumps over the lake.
+
+A 40 m crevasse drop takes you into the glacier. Turn early through the icy chicanes. Grip returns over the next 540 m from the meltwater intake to the gate. Look for the amber ribs through the steam as you enter the foundry.
 
 Hold the long bend above the magma lake. An updraft extends your hop over the broken viaduct. A final series of turns feeds into a magnetic rail that fires you up the volcanic vent at 76°. You clear the crater in midair and finish on the rim beneath the aurora.
 
@@ -395,10 +397,11 @@ After importing the project, run these from the repository root with Godot 4.8.
 ```sh
 godot --headless -s tools/flux_check.gd
 godot --headless -s tools/garage_check.gd
+godot --headless -s tools/traffic_check.gd
 godot --headless -s tools/path_check.gd
 ```
 
-The first two checks cover Flux records, touch input and the garage. The path check drives all ten chassis through six fixed layouts at each location (360 runs). For a shorter check, append `-- city` to the last command to run just the 60 City cases.
+The first two checks cover Flux records, touch input and the garage. The traffic check samples the flight paths of patrols and escorts on Campaign and Flux routes for clearance above the racing line and jumps. The path check drives all ten chassis through six fixed layouts at each location (360 runs). For a shorter check, append `-- city` to the last command to run just the 60 City cases.
 
 Run `sh tools/gallery.sh` from the project root on a desktop with Forward+ support to regenerate the 1080p screenshots. Use `python3 tools/captures.py --check` to check dimensions, duplicates and documentation links.
 

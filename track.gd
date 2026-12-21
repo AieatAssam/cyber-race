@@ -31,6 +31,11 @@ const OCEAN_CORKSCREW := [4400., 4760.]
 const CORKSCREW_AXIS = 7.2
 # Hekla: the ice membrane the road punches through into the foundry, and the eruption jump.
 const HEKLA_BREACH = 5200.
+const HEKLA_INTAKE = HEKLA_BREACH - 540.
+# The last heat shield opens onto the lake, past the chilled basalt bore.
+func hekla_heat(s:float) -> float:
+	return smoothstep(HEKLA_INTAKE, HEKLA_BREACH + 100., s)
+
 const HEKLA_APEX = 22.
 var STRIPS = [410,980,1560,2350,2950,3950,4650,5340,6010,6650,7350,8090,8530,9540,10100,10610,11100,11710,12200,12720]
 # Boost pads: [s, lateral centre]. Built from STRIPS per seed; pickup and visuals both read this.

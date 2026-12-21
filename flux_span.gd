@@ -59,9 +59,13 @@ func build(track,h):
 						var q:=Vector3(side*(14.+8.*sin(v*PI)),v*23.-7.,-8.*v)
 						band(f*p,f*q,f.basis.x*2.5*sin(u*PI),f.basis.x*2.5*sin(v*PI),t,2.)
 				"hekla":
-					for k in 3:
-						var rise:=9.+19.*absf(sin(j*37.+k*16.+side))
-						band(f*Vector3(side*(15.+k*4.),-10,0),f*Vector3(side*(17.+k*7.),rise,-7.),f.basis.x*2.,f.basis.x*.03,t,2.)
+					# Two segmented induction rails follow the jump instead of filling the sightline.
+					if j==12: continue
+					var end_s:float=s+length_m/12.
+					var end_f:Transform3D=track.frame(end_s).translated_local(Vector3.UP*(track.air_height(end_s)+2.))
+					for y in [-2.2,-1.4]:
+						var p:=Vector3(side*14.,y,0)
+						band(f*p,end_f*p,f.basis.y*.15,end_f.basis.y*.15,t,2.)
 				"ocean","moon","orbit":
 					for k in 16:
 						var a: float=PI*k/16.

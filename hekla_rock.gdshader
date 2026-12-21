@@ -7,9 +7,12 @@ uniform sampler2D rock_n:hint_normal,repeat_enable,filter_linear_mipmap_anisotro
 uniform vec3 hot:source_color=vec3(1.,.3,.04);
 uniform float surge=1.;
 uniform float strata=0.;   // vent: bedding lines level in the world, so the climb reads as vertical
+uniform bool shelf=false;
 varying vec3 wp;
 varying vec3 wn;
-void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=NORMAL;}
+void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
+ if(shelf) COLOR=vec4(.35,.67,0.,1.)*(1.-smoothstep(0.,15.,VERTEX.y)*.82);
+}
 float h31(vec3 p){return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453);}
 float vn3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
  return mix(mix(mix(h31(i),h31(i+vec3(1,0,0)),f.x),mix(h31(i+vec3(0,1,0)),h31(i+vec3(1,1,0)),f.x),f.y),

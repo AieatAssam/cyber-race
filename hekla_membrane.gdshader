@@ -16,7 +16,7 @@ float edges(vec2 p){
  return d2-d1;
 }
 void fragment(){
- vec2 c=lp-vec2(0.,3.);
+ vec2 c=lp-vec2(0.,-3.);
  float r=length(c)/radius;
  float thick=vn(lp*.12)*.6+vn(lp*.4)*.4;
  float reach=crack*1.5;
@@ -25,6 +25,6 @@ void fragment(){
  float pulse=.85+.15*sin(TIME*5.+r*9.);
  vec3 col=vec3(1.,.3,.03)*through*(1.2+crack*2.)*pulse+vec3(1.,.8,.4)*fr*(4.+8.*crack);
  col+=vec3(1.,.55,.15)*exp(-r*3.)*crack*4.;
- ALBEDO=col;
- ALPHA=smoothstep(1.02,.94,r)*(1.-step(1.,crack)*1.);
+ ALBEDO=col*.53;
+ ALPHA=smoothstep(1.02,.94,r)*(1.-smoothstep(.72,1.,crack));
 }

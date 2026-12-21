@@ -184,10 +184,16 @@ func telemetry():
 	elif race.track.stage == "hekla":
 		var city = race.get_parent().get_node_or_null("City")
 		var zone: String = city.zone(race.distance) if city and city.has_method("zone") else ""
-		if race.distance >= race.track.HEKLA_BREACH and race.distance < race.track.GAP_START:
-			label("HULL %04d C   /   HEAT SHIELD   /   " % roundi(1180. + 240. * smoothstep(8200., 10500., race.distance)) + zone,x,108,16,RED,RIGHT,true)
+		var breach: float = race.track.HEKLA_BREACH
+		if race.distance >= breach and race.distance < race.track.GAP_START:
+			var hull := 1180. * smoothstep(breach - 60., breach + 210., race.distance)
+			hull += 240. * smoothstep(8200., 10500., race.distance)
+			label("HULL %04d C   /   HEAT SHIELD   /   " % roundi(hull) + zone,x,108,16,RED,RIGHT,true)
 		else:
-			label("AIR %+03d C   /   " % (-41 if race.distance < 2900. else (-12 if race.distance < race.track.HEKLA_BREACH else -56)) + zone,x,108,16,ICE,RIGHT)
+			var air := -41 if race.distance < 2900. else -56
+			if race.distance >= 2900. and race.distance < breach:
+				air = roundi(lerpf(-12., 125., race.track.hekla_heat(race.distance)))
+			label("AIR %+03d C   /   " % air + zone,x,108,16,ICE,RIGHT)
 	if race.skill_timer > 0:
 		var punch := 1.-smoothstep(2.76,3.,race.skill_timer)
 		label(race.skill_name.to_upper(),x,152,roundi(36.-punch*8.),WHITE,RIGHT,true)

@@ -791,7 +791,7 @@ func _drive_player(delta: float) -> void:
 	var grip_limit := (105.0 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	if moon: grip_limit = ((105.0 * (0.62 if vac else 0.8)) + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	# Hekla: ice on the deck from the start to the breakthrough costs a little mechanical grip.
-	if track.stage == "hekla" and distance < track.HEKLA_BREACH: grip_limit = (105.0 * 0.86 + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
+	if track.stage == "hekla" and distance < track.HEKLA_BREACH: grip_limit = (105.0 * lerpf(.86, 1., smoothstep(track.HEKLA_INTAKE, track.HEKLA_BREACH, distance)) + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	var lat_accel_req := bend * speed * speed
 	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
 	var lateral_target := speed * sin(_yaw) + understeer_push
