@@ -109,7 +109,7 @@ func configure(tier: int, settings: Dictionary):
 	var refract := float(settings.get("Refraction",tier>0))
 	if game.track.stage=="ocean":
 		var ocean=get_parent()
-		for mat in [ocean._bio_cache.get("glass_tube"),ocean._curtain_mat,ocean._lens_mat]:
+		for mat in [ocean._bio_cache.get("glass_tube"),ocean._lens_mat]:
 			if mat: mat.set_shader_parameter("optics",refract)
 	elif game.track.stage=="hekla":
 		var volcano=get_parent()

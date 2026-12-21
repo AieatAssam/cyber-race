@@ -48,7 +48,7 @@ void fragment(){
  float t=TIME;
  vec2 p=wp.xz;
  vec2 ab=cut_b-cut_a; float h=clamp(dot(p-cut_a,ab)/dot(ab,ab),0.,1.);
- if(length(p-cut_a-ab*h)<9.5) discard;
+ if(length(p-cut_a-ab*h)<14.6) discard;
  float n=vn(p*.18+t*.25)+.5*vn(p*.55-t*.4)+.25*vn(p*1.7+t*.9);
  float n2=vn(p*.06+vec2(t*.05,0.));
  if(FRONT_FACING){
@@ -60,9 +60,9 @@ void fragment(){
   foam+=(1.-storm)*.05*smoothstep(.9,1.3,n);
   float calm=1.-smoothstep(.15,.4,storm);
   float cz=pow(vn(p*.7+t*.4)*vn(p*1.3-t*.5),1.2);
-  vec3 sand=vec3(.55,.78,.72)+vec3(.35,.4,.3)*smoothstep(.25,.6,cz);
+  vec3 sand=vec3(.16,.5,.5)+vec3(.3,.36,.3)*smoothstep(.3,.7,cz);
   float view=pow(clamp(dot(NORMAL,VIEW),0.,1.),.7);
-  b=mix(b,mix(b,sand,.55*view),calm*smoothstep(-40.,-5.,0.)*(.6+.4*sunny));
+  b=mix(b,mix(b,sand,.5*view),calm*smoothstep(-40.,-5.,0.)*(.6+.4*sunny));
   ALBEDO=mix(b,vec3(.86,.9,.92),clamp(foam,0.,1.));
   ROUGHNESS=mix(.03,.5,foam)+.08*storm;
   METALLIC=0.;

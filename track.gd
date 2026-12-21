@@ -22,9 +22,11 @@ const RELAYS = [[4470.,0.],[5810.,-4.],[7080.,3.],[8580.,0.],[9490.,-3.],[10590.
 const MOON_GRAVITY = 1.62
 # Low-g arc over the Copernicus crater: apex for a 1.2 m ramp at ~140 m/s.
 const MOON_APEX = 9.7
-# Ocean: [start, end] of the drowned stretch (pressure curtain to surface breach).
+# Ocean: [start, end] of the drowned stretch (waterline in the dive tunnel to surface breach).
 var SUBMERGED := []
-const OCEAN_CURTAIN = 3600.
+const OCEAN_PORTAL = 3420. # dive tunnel mouth on the sea wall
+const OCEAN_WATERLINE = 3600.
+const OCEAN_GLASS = 3780. # the bore gives way to the glass tube
 const OCEAN_APEX = 16.
 # Ocean corkscrew: the road rolls a full turn round the axis of a round glass tube.
 const OCEAN_CORKSCREW := [4400., 4760.]
@@ -133,7 +135,7 @@ func _altitude(s: float) -> float:
 			+ 70.*smoothstep(9550.,9850.,s) - 85.*smoothstep(10350.,10850.,s)
 			+ 1.2*clampf((s-11170.)/30.,0.,1.) + 10.*smoothstep(12500.,12900.,s))
 	if stage == "ocean":
-		# Sea wall 15 m over the storm, plunge through the curtain at sea level, seabed
+		# Sea wall 15 m over the storm, dive tunnel crossing sea level at 3600, seabed
 		# tube, trench dive, launch shaft, breach jump onto the floating city at +14 m.
 		return (15. + 2.*sin(s*TAU/700.)*smoothstep(200.,500.,s)*(1.-smoothstep(3000.,3300.,s))
 			- 61.*smoothstep(3400.,4000.,s)
@@ -203,12 +205,12 @@ func build(seed_value, stage_name := "city"):
 	if stage == "ocean":
 		GAP_START = 10350
 		GAP_END = 10700
-		SUBMERGED = [[OCEAN_CURTAIN, 10420.]]
+		SUBMERGED = [[OCEAN_WATERLINE, 10420.]]
 		# The storm-wall breach: a short violent hop over the broken wall.
 		HOPS = [[2000., 2100., 6., 0.]]
 		# The launch shaft: 150 m up in 260 m of road, 60 degrees at its steepest.
 		CLIMBS = [[9850.,9990.]]
-		STRIPS = STRIPS.filter(func(x): return (x < GAP_START-60 or x > GAP_END+20) and absf(x-OCEAN_CURTAIN) > 80.)
+		STRIPS = STRIPS.filter(func(x): return (x < GAP_START-60 or x > GAP_END+20) and absf(x-OCEAN_WATERLINE) > 80.)
 	if stage == "hekla":
 		GAP_START = 10600
 		GAP_END = 10950
@@ -348,11 +350,10 @@ func barriers() -> Array:
 	var out := []
 	for w in VACUUM: out.append_array([w[0]+8., w[1]-8.])
 	for c in HABITATS: out.append_array([c[0]-c[1]+12., c[0]+c[1]-12.])
-	if stage == "ocean": out.append(OCEAN_CURTAIN)
 	if stage == "hekla": out.append(HEKLA_BREACH)
 	return out
 
-# Ocean: 1 below the surface (curtain to breach), 0 in air.
+# Ocean: 1 below the surface (waterline to breach), 0 in air.
 func submerged(s: float) -> float:
 	for w in SUBMERGED:
 		if s >= w[0] and s < w[1]: return 1.

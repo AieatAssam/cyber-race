@@ -3,8 +3,8 @@ extends Node3D
 ## (only the ocean does today) and drive `level` (0 off .. 1 full dark) every frame.
 ## Player: two shadowed spot beams that swivel into the corner ahead, soft haze cones with
 ## drifting motes, projected road graphics (racing-line chevrons, a curve arrow before sharp
-## bends, a marker on the next boost pad, a bracket behind the car ahead) and a narrow
-## tracking spot with a bracket on the most interesting thing ahead (rival, then whatever
+## bends, a marker on the next boost pad) and a narrow
+## tracking spot on the most interesting thing ahead (rival, then whatever
 ## the stage offers in `targets`: [course s, world position] pairs). The beams dim while a
 ## rival sits in them. Rivals: one unshadowed spot and a faint cone, nothing else.
 var race
@@ -20,7 +20,6 @@ var _swivel := 0.
 var _chevrons: Array[MeshInstance3D] = []
 var _arrow: MeshInstance3D
 var _pad: MeshInstance3D
-var _bracket: MeshInstance3D
 var _lane: MeshInstance3D
 var _pool: MeshInstance3D
 var _pool_mesh := ImmediateMesh.new()
@@ -29,7 +28,6 @@ var _tgt = null
 var _tgt_t := 0.
 var _rel := Vector3.ZERO
 var _seek: SpotLight3D
-var _mark: Sprite3D
 var _motes: CPUParticles3D
 var _aim := Vector3.ZERO
 const COL := Color(.75, .95, 1.)
@@ -47,7 +45,7 @@ func setup(r, c: Node3D, is_player: bool):
 		b.spot_range = 150. if player else 70.
 		b.spot_angle = 28. if player else 20.
 		b.spot_attenuation = .35
-		b.spot_angle_attenuation = 1.6
+		b.spot_angle_attenuation = 1.6 if player else .5 # rivals: a soft pool, no hard oval on the road
 		# Shadows: both beams on high quality, one on medium, none on low.
 		b.shadow_enabled = player and quality >= (2 if side < 0 else 1)
 		b.light_specular = .6
@@ -85,22 +83,12 @@ func setup(r, c: Node3D, is_player: bool):
 	_arrow = _decal(_glyph("arrow"), Vector3(11., 6., 28.))
 	_pad = _decal(_glyph("diamond"), Vector3(6., 6., 15.))
 	_lane = _decal(_glyph("lane"), Vector3(1., 6., 1.))
-	_bracket = _decal(_glyph("bracket"), Vector3(5., 6., 8.))
 	_seek = SpotLight3D.new()
 	_seek.light_color = Color(.6, 1., .95)
 	_seek.spot_range = 220.
 	_seek.spot_angle = 4.
 	_seek.light_energy = 0.
 	add_child(_seek)
-	_mark = Sprite3D.new()
-	_mark.texture = _glyph("corners")
-	_mark.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_mark.shaded = false
-	_mark.no_depth_test = true
-	_mark.modulate = GLYPH
-	_mark.pixel_size = .05
-	_mark.visible = false
-	add_child(_mark)
 	_motes = CPUParticles3D.new()
 	_motes.amount = [60, 120, 220][clampi(quality, 0, 2)]
 	_motes.lifetime = 1.2
@@ -181,16 +169,9 @@ func _glyph(kind: String) -> ImageTexture:
 				"diamond":
 					var dd := absf(u) + absf(v)
 					a = float(dd < .9 and dd > .66)
-				"bracket":
-					a = float((absf(u) > .78 and absf(u) < .95 and absf(v) < .9) or (absf(v) > .72 and absf(v) < .9 and absf(u) > .5 and absf(u) < .95))
 				"lane":  # dashed guide to the pad, brightening toward it (+v)
 					a = float(absf(u) < .28 and fposmod(v * 3., 1.) < .62) * (.35 + .65 * (v + 1.) * .5)
-				"corners":
-					var cu := absf(u) > .62 and absf(u) < .78
-					var cv := absf(v) > .62 and absf(v) < .78
-					a = float((cu and absf(v) > .3 and absf(v) < .78) or (cv and absf(u) > .3 and absf(u) < .78))
 			img.set_pixel(x, y, Color(a, a, a, a))
-	if kind == "corners": return ImageTexture.create_from_image(img)
 	# Soft glow: a blurred copy (down then up) under the sharp glyph.
 	var halo := img.duplicate()
 	halo.resize(20, 20, Image.INTERPOLATE_BILINEAR)
@@ -205,7 +186,7 @@ func _road(s: float, lane: float, up := .09) -> Transform3D:
 	var f: Transform3D = race.track.frame(s)
 	return f.translated_local(Vector3(lane, up, 0.))
 
-func _process(_dt):
+func _process(dt):
 	if not is_instance_valid(car): return
 	var on := level > .02
 	for b in _beams: b.visible = on
@@ -215,7 +196,6 @@ func _process(_dt):
 		_seek.visible = on
 		_pool.visible = on
 	if not on:
-		if player: _mark.visible = false
 		return
 	var track = race.track
 	var s: float = race.distance if player else _rival_s()
@@ -225,7 +205,7 @@ func _process(_dt):
 	var fwd: Vector3 = (-track.frame(s).basis.z).normalized()
 	var to := (ahead - ct.origin).normalized()
 	var want := clampf(fwd.signed_angle_to(to, Vector3.UP), -.45, .45)
-	_swivel = lerpf(_swivel, want, .15)
+	_swivel = lerpf(_swivel, want, 1. - exp(-dt * 9.75))
 	# Car-relative up, so the beams stay on the road through the corkscrew roll.
 	var up: Vector3 = ct.basis.y.normalized()
 	var dir: Vector3 = fwd.rotated(up, _swivel)
@@ -237,11 +217,18 @@ func _process(_dt):
 			var ds: float = race._ai_s[i] - s
 			if ds > 3. and ds < 45. and absf(race._ai_lane[i] - race._lateral) < 3.:
 				dip = .55
+	else:
+		# Rivals dip for whoever is ahead, or their lamps bleach the car in front.
+		var me: int = race.opponents.find(car)
+		for i in range(-1, race.opponents.size()):
+			if i == me: continue
+			var ds: float = (race.distance if i < 0 else race._ai_s[i]) - s
+			if ds > 0.: dip = minf(dip, lerpf(.04, 1., smoothstep(35., 80., ds)))
 	for b in _beams:
 		var side: float = b.get_meta("side")
 		var p: Vector3 = ct.origin + up * 1.1 + ct.basis.x * side * .8 + fwd * 3.1
 		b.global_transform = Transform3D(Basis.looking_at(dir, up), p)
-		b.light_energy = level * (110. if player else 40.) * dip
+		b.light_energy = level * (110. if player else 22.) * dip
 	_cone_mat.set_shader_parameter("strength", level * (.15 if player else .1) * dip)
 	if not player: return
 	_build_pool(s)
@@ -251,7 +238,7 @@ func _process(_dt):
 
 func _decals() -> Array:
 	var a: Array = _chevrons.duplicate()
-	a.append_array([_arrow, _pad, _lane, _bracket])
+	a.append_array([_arrow, _pad, _lane])
 	return a
 
 func _rival_s() -> float:
@@ -290,15 +277,6 @@ func _projections(s: float):
 				_lane.global_transform = _road(mid, float(p[1]), .085).scaled_local(Vector3(1.6, 1., l))
 				_lane.visible = true
 			break
-	# Distance bracket behind the nearest car ahead.
-	_bracket.visible = false
-	var best := 999.
-	for i in race.opponents.size():
-		var ds: float = race._ai_s[i] - s
-		if ds > 8. and ds < 120. and ds < best:
-			best = ds
-			_bracket.global_transform = _road(race._ai_s[i] - 6., race._ai_lane[i])
-			_bracket.visible = true
 	var pulse := .8 + .2 * sin(Time.get_ticks_msec() * .008)
 	for d in _decals():
 		d.material_override.albedo_color = Color(GLYPH.r * 2.2, GLYPH.g * 3.4, GLYPH.b * 3.4, level * pulse)
@@ -366,19 +344,13 @@ func _track_target(s: float, ct: Transform3D):
 				_tgt_t = 0.
 	if cur == null:
 		_tgt = null
-		_mark.modulate.a = lerpf(_mark.modulate.a, 0., .15)
-		_mark.visible = _mark.modulate.a > .03
 		_seek.light_energy = lerpf(_seek.light_energy, 0., .2)
 		return
 	# Ease between targets in car-relative space (everything moves at 150 m/s).
 	var rel: Vector3 = cur[1] - ct.origin
-	_rel = rel if not _mark.visible else _rel.lerp(rel, .12)
+	_rel = rel if _seek.light_energy < .5 else _rel.lerp(rel, .12)
 	_aim = ct.origin + _rel
 	var from := ct.origin + Vector3(0, 1.2, 0)
 	if from.distance_to(_aim) < 1.: return
 	_seek.global_transform = Transform3D(Basis.looking_at((_aim - from).normalized()), from)
 	_seek.light_energy = lerpf(_seek.light_energy, level * 40., .2)
-	_mark.visible = true
-	_mark.modulate = Color(GLYPH, lerpf(_mark.modulate.a, 1., .15))
-	_mark.global_position = _aim
-	_mark.pixel_size = clampf(from.distance_to(_aim) * .0011, .02, .3)

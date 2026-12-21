@@ -204,7 +204,7 @@ class Deep extends "res://ocean.gd":
 			var a:AABB=mesh(id).get_aabb()
 			if models.has(id+"_glass"): a=a.merge(models[id+"_glass"].get_aabb())
 			for t in _placed[key]:
-				if id in ["Tube","LiftRing","CurtainGate","FinishArch","TubeRing","TubeCollar"]:
+				if id in ["Tube","LiftRing","DivePortal","DiveTunnel","DiveWindow","FinishArch","TubeRing","TubeCollar"]:
 					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.get_center().y,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
 					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
 				else: test(id,t,a.get_center(),a.size)

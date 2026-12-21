@@ -72,7 +72,7 @@ void fragment(){
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
  vec2 ground=UV*vec2(.46,.34);
  float wetness=(weather>.5 && weather<1.5)?0.:(weather>1.5?1.:1.-smoothstep(4200.,4750.,s));
- // Water drains away at the pressure curtain. The sealed tube stays dry.
+ // Water drains away at the tunnel mouth. The sealed tube stays dry.
  if(storm_coast>.5 && weather<.5) wetness=1.-smoothstep(3270.,3450.,s);
  float basin=0.;
  if(wetness>0.) basin=max(0.,puddle_fbm(ground)+.105*rut+.075*x/10.-.065)*wetness;
@@ -113,7 +113,8 @@ void fragment(){
  tar*=1.-(.19*repair+.58*fracture)*(1.-line)*focus;
  tar*=(1.-.105*rut-.47*joint)*(1.-.52*skid-.24*oil);
  AO=mix(micro_map.a,1.,pool)*clamp(1.-joint*.58-drain*slots*.35-abs(aggregate)*.23*(1.-pool),.2,1.);
- tar+=oil*vec3(.021,.006,.038);
+ // Oil only shows its colour where the surface is wet; on dry asphalt it is just a darker stain.
+ tar+=oil*damp*vec3(.021,.006,.038);
  ALBEDO=mix(tar,vec3(.14-.136*slots),drain);
  float base_rough=.78-.36*damp-.074*rut-.035*oil+.075*line+(.017*fine+.06*(sheen-.5))*(1.-film);
  base_rough=mix(base_rough,.16,film);

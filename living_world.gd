@@ -30,8 +30,8 @@ const FRAME = Color(.18,.24,.32,0)
 const LIGHT = Color(1,.94,.74,1)
 const SHELL = Color(.76,.88,.96,.34)
 
-func bloom(jelly: bool):
-	# Two whorls of swept petals or a scalloped bell with trailing filaments.
+func bloom():
+	# Two whorls of swept petals round a spray of filaments.
 	for i in 24:
 		var ang := TAU*i/24.
 		var out := Vector3(cos(ang),0,sin(ang))
@@ -39,24 +39,21 @@ func bloom(jelly: bool):
 		var rows := []
 		for j in 17:
 			var t := j/16.
-			var r := 7.*sin(t*1.85) if jelly else (9.-3.*(i%2))*t
-			var h := 5.*cos(t*1.85) if jelly else 6.*sin(t*2.6)+t*(i%2)*4.
+			var r := (9.-3.*(i%2))*t
+			var h := 6.*sin(t*2.6)+t*(i%2)*4.
 			var p := out*r+Vector3.UP*h
-			var w := r*.132 if jelly else 1.25*sin(PI*t)
+			var w := 1.25*sin(PI*t)
 			var wing := axis*w
 			rows.append([p-wing,p+wing,t*.42])
 		strip(rows,Color(.55,.26,.7,.52) if i%2 else SHELL,ang)
-		if jelly and i%2: continue
 		rows=[]
 		for j in 21:
 			var t := j/20.
-			var p := out*(5.-t*3.)+axis*sin(t*9.+ang)+Vector3.DOWN*t*(11.+5.*sin(ang*3.))
-			if not jelly: p=out*(.3+t*t*2.)+Vector3.UP*t*(6.+sin(ang*3.))
+			var p := out*(.3+t*t*2.)+Vector3.UP*t*(6.+sin(ang*3.))
 			var w := Vector3.RIGHT*(.1-.06*t)
-			rows.append([p-w,p+w,t*1.2 if jelly else t*.2])
+			rows.append([p-w,p+w,t*.2])
 		strip(rows,LIGHT,ang)
-	if not jelly:
-		beam(Vector3.DOWN*78.,Vector3.ZERO,.63,Color(.09,.27,.12,.08))
+	beam(Vector3.DOWN*78.,Vector3.ZERO,.63,Color(.09,.27,.12,.08))
 
 func array_mesh(dish: bool):
 	# Parabolic receiver or rotating segmented flywheel.
@@ -100,7 +97,7 @@ func swarm():
 	for i in 180:
 		var p := Vector3(scatter.randf_range(-4.,4.),scatter.randf_range(-5.,7.),scatter.randf_range(-42.,42.))
 		p.y+=2.*sin(.21*p.z)
-		var r := scatter.randf_range(.023,.105)
+		var r := scatter.randf_range(.015,.05)
 		for axis in [Vector3.RIGHT,Vector3.BACK]:
 			var tip := Vector3.UP*r*1.6
 			strip([[p-tip,p-tip,1.],[p-axis*r,p+axis*r,1.],[p+tip,p+tip,1.]],LIGHT,i*2.4)
@@ -110,7 +107,10 @@ func model(kind: String):
 		surface=SurfaceTool.new()
 		surface.begin(Mesh.PRIMITIVE_TRIANGLES)
 		match kind:
-			"bloom","bell": bloom(kind=="bell")
+			"bell":
+				library[kind]=preload("res://jellyfish.gd").mesh(5.5)
+				return library[kind]
+			"bloom": bloom()
 			"swarm": swarm()
 			"glider","ray","probe": flyers(kind)
 			_: array_mesh(kind=="dish")

@@ -3,7 +3,7 @@
 Run from the project root:  blender -b --factory-startup --python tools/ocean_kit.py
 Dev knobs (env): ONLY=Name1,Name2 builds a subset, OUT=path redirects the GLB, RENDER=dir writes a review still per object.
 
-Original designs: sea-wall highway sections, tidal turbines, wave buoys, the pressure-curtain gate, seabed glass tube,
+Original designs: sea-wall highway sections, tidal turbines, wave buoys, the dive tunnel and its portal, seabed glass tube,
 saddles and launch-shaft rings, kelp cards, corals and reef rock, drowned old-world towers and a broken overpass,
 hydrothermal chimneys, a whale and fish, and the Halcyon floating arcology (terraces, spire, solar sails, garden
 pontoons, crown ring, ring-road pylons and rails). All textures are synthesised with numpy (512 px).
@@ -410,6 +410,7 @@ def make_materials():
     material('glass_band', color=(.4, .6, .7), rough=.05, alpha=.4)
     material('emit_cyan', color=(.3, 1, .95), emit=(.3, 1, .95), estr=12)
     material('emit_white', color=(1, .97, .9), emit=(1, .96, .9), estr=10)
+    material('emit_dive', color=(.3, 1, .95), emit=(.3, 1, .95), estr=8)
     material('emit_blink', color=(1, .2, .1), emit=(1, .1, .04), estr=30)
     material('emit_lava', color=(1, .4, .1), emit=(1, .35, .08), estr=18)
     material('emit_amber', color=(1, .7, .3), emit=(1, .65, .25), estr=8)
@@ -417,12 +418,13 @@ def make_materials():
     material('bio_fan', color=(.55, .2, .7), rough=.7)
     material('bio_glow', color=(.2, .9, .9), rough=.5)
     material('bio_moss', color=(.1, .3, .25), rough=.8)
+    material('kelp_stipe', color=(.16, .15, .04), rough=.7)
     material('kelp_frond', atex='kelp_a', mask=True, two=True, rough=.7)
 
 CW, MW, MM, GW, MS, CP, RF = 'concrete_wall', 'metal_white', 'metal_mirror', 'garden_wall', 'metal_steel', 'concrete_pad', 'ruin_facade'
 MD, FR, HZ, RR, GT, GB = 'metal_dark', 'metal_frame', 'paint_hazard', 'rock_reef', 'glass_tube', 'glass_band'
 EC, EW, EB, EL, EA = 'emit_cyan', 'emit_white', 'emit_blink', 'emit_lava', 'emit_amber'
-BC, BF, BG, BM, KF = 'bio_coral', 'bio_fan', 'bio_glow', 'bio_moss', 'kelp_frond'
+BC, BF, BG, BM, KF, KS = 'bio_coral', 'bio_fan', 'bio_glow', 'bio_moss', 'kelp_frond', 'kelp_stipe'
 
 def slab(sec, z0, z1, m, caps=(0, 0)):
     """Extrude a closed (x, y) section between z0 and z1 (a straight wall segment)."""
@@ -503,17 +505,88 @@ def WaveBuoy():
     sphere((0, 4.5, 0), .3, EB, 8, 4)
     return emit('WaveBuoy', 30)
 
-@obj
-def CurtainGate():
-    # Portal pylons either side of the road where it meets the sea, lattice crown and emitter rings.
+def vault(w, wall, h, n=14):
+    """Half-outline of a bore: upright walls to `wall`, then an elliptical crown to `h` (right to left)."""
+    return [(w, -.6)] + ellipse(w, h - wall, n, wall, 0, pi) + [(-w, -.6)]
+
+def liner(sec, z0, z1, m, inward=True):
+    """Open strip between z0 and z1, facing into the bore (or out of it)."""
+    s = sec if inward else sec[::-1]
+    grid([[(x, y, z1) for x, y in s], [(x, y, z0) for x, y in s]], m, False, orient=False)
+
+def rib(outer, inner, z, d, m, face_m=None):
+    """A solid frame between two outlines, d deep, centred on z."""
+    liner(inner, z - d / 2, z + d / 2, face_m or m)
+    for zz, k in ((z + d / 2, 1), (z - d / 2, -1)):
+        for i in range(len(outer) - 1):
+            q = [(*outer[i], zz), (*outer[i + 1], zz), (*inner[i + 1], zz), (*inner[i], zz)]
+            face(q if k > 0 else q[::-1], m)
+
+def bore_floor():
+    slab([(-14.2, -.05), (14.2, -.05), (14.2, -3.2), (-14.2, -3.2)], 6, -6, MD)
     for sx in (-1, 1):
-        box(sx * 17, -6, 0, 4, 64, 5, MW)
-        for k in range(8): box(sx * 14.85, -30 + k * 7.5, 0, .3, 5.5, .35, EC)
-    box(0, 27, 0, 38, 4, 5, MW)
-    box(0, 24.85, 0, 30, .3, .35, EC)
-    for k in range(6):
-        x = -12 + k * 4.8; tube((x, 25, 2.6), (x, 25, -2.6), .4, MD, 6)
-    return emit('CurtainGate', 30)
+        slab([(sx * 11.9, 0), (sx * 13.3, 0), (sx * 13.3, .9), (sx * 12.5, .9)], 6, -6, CP)
+        slab([(sx * 12.32, .62), (sx * 12.46, .62), (sx * 12.56, .78), (sx * 12.42, .78)], 6, -6, 'emit_dive')
+
+@obj
+def DivePortal():
+    # Mouth of the dive tunnel on the crest of the sea wall. Origin at road level, the bore runs
+    # towards -z. A raked ceramic hood, splayed cheeks and two breakwater towers.
+    inner = vault(13.3, 3.4, 11.)
+    for k, (grow, z, m) in enumerate(((0, 0, MW), (1.5, 3.2, MD), (2.4, 6.4, MW), (4.2, 9.6, MD))):
+        i_ = vault(13.3 + grow, 3.4, 11. + grow * .8); o = vault(17.2 + grow * 1.25, 3.4, 15. + grow)
+        rib(o, i_, z - .1, 3.2, m, 'emit_dive' if k in (0, 2) else MD)
+        liner(o, z - 1.7, z + 1.5, m, False)
+    # Headwall behind the hood, stepped down to the wave line either side.
+    top = vault(17.2, 3.4, 15.)
+    for sx in (-1, 1):
+        slab([(sx * 16.6, -24), (sx * 30, -24), (sx * 28.5, 4), (sx * 24, 9.5), (sx * 16.6, 12.5)], -1.5, -9, CW, (1, 1))
+        mk = mark()
+        box(29, -6, -4, 7, 44, 9, CW); box(29, 17.4, -4, 5.4, 3, 7, MW); box(29, 19.2, -4, 7, .6, 9, MD)
+        for k in range(5): box(29, 1.2 + k * 3., .62, 4.6, .22, .3, 'emit_dive')
+        tube((29, 19.4, -4), (29, 26, -4), .16, FR, 6); sphere((29, 26.2, -4), .35, EB, 8, 4)
+        # Storm shutter arm folded back against the tower.
+        beam((25.2, 1, 1.2), (21.6, 13, 3.4), .8, 1.1, HZ, c=.2); tube((25.2, 1, 0), (25.2, 1, 2.4), .9, MS, 12)
+        if sx < 0: xform(mk, Matrix.Diagonal((-1, 1, 1, 1)))
+    slab([(-16.6, 12.), (16.6, 12.), (14, 17.2), (-14, 17.2)], -1.5, -9, CW, (1, 1))
+    box(0, 14.6, -1.35, 20, 2.6, .4, MD)
+    return emit('DivePortal', 30)
+
+@obj
+def DiveTunnel():
+    # 12 m of enclosed bore through the wall and under the waves: ribbed ceramic lining, service
+    # pipes, a chasing light rail at shoulder height and a pair of crown lights.
+    sec = vault(13.3, 3.4, 11.)
+    liner(sec, -6, 6, CP)
+    out = vault(16., 3.4, 13.6)
+    liner(out[1:-1], -6, 6, CW, False)
+    slab([(-16., 3.4), (16., 3.4), (18.5, -10), (21., -30), (-21., -30), (-18.5, -10)], 6, -6, CW)
+    for z in (-3, 3): rib(vault(13.32, 3.4, 11.02), vault(12.75, 3.4, 10.4), z, .9, MW)
+    rib(vault(13.32, 3.4, 11.02), vault(12.95, 3.4, 10.6), 0, .36, MD, 'emit_dive')
+    for sx in (-1, 1):
+        for y, r in ((4.7, .26), (5.35, .16), (5.75, .16)):
+            x = 13.3 * sqrt(max(0, 1 - ((y - 3.4) / 7.6) ** 2)) - .45
+            tube((sx * x, y, 6), (sx * x, y, -6), r, MS if r > .2 else HZ, 8, caps=(0, 0))
+        slab([(sx * 13.32, 1.5), (sx * 13.05, 1.5), (sx * 13.05, 2.9), (sx * 13.32, 2.9)], 2.4, -2.4, MD, (1, 1))
+        slab([(sx * 13.06, 2.02), (sx * 12.96, 2.02), (sx * 12.96, 2.38), (sx * 13.06, 2.38)], 6, -6, 'emit_dive')
+        slab([(sx * 3.1, 10.72), (sx * 3.7, 10.68), (sx * 3.66, 10.5), (sx * 3.14, 10.54)], 1.9, -1.9, EW, (1, 1))
+    bore_floor()
+    return emit('DiveTunnel', 30)
+
+@obj
+def DiveWindow():
+    # Last stretch of the bore: the lining opens into tall bays, so the sea arrives in flashes.
+    sec = vault(13.6, 3.4, 11.); n = len(sec)
+    glass = [p for p in sec if p[1] >= 1.]
+    liner(glass, -6, 6, GT); liner(glass, -6, 6, GT, False)
+    for z in (-6, 0, 6): rib(vault(14.6, 3.4, 12.), vault(12.9, 3.4, 10.3), z * .87, 1.5, MW, 'emit_dive' if z == 0 else MD)
+    for z in (-6, 0, 6): liner(vault(14.6, 3.4, 12.), z * .87 - .75, z * .87 + .75, MW, False)
+    for sx in (-1, 1):
+        slab([(sx * 13.0, -.6), (sx * 14.4, -.6), (sx * 14.4, 1.6), (sx * 13.0, 1.6)], 6, -6, CP)
+        slab([(sx * 12.97, 1.0), (sx * 13.05, 1.0), (sx * 13.05, 1.3), (sx * 12.97, 1.3)], 6, -6, 'emit_dive')
+        beam((sx * 7.4, 10.0, 6), (sx * 7.4, 10.0, -6), .5, .5, MW)
+    bore_floor()
+    return emit('DiveWindow', 30)
 
 # ---------------------------------------------------------------- the deep
 @obj
@@ -555,18 +628,25 @@ def LiftRing():
     return emit('LiftRing', 20)
 
 def kelp(name, h, n):
-    # Giant kelp: a few wavy stipes, each with alternating long blades and gas bladders.
+    # Giant kelp: thin wavy stipes hung with long drooping blades, a gas bladder at the root of each
+    # third one, thickest in the canopy.
     r_ = np.random.default_rng(len(name) + n)
     for k in range(n):
         a0 = tau * k / n; base = Vector((cos(a0) * 1.2, 0, sin(a0) * 1.2))
-        ph = r_.random() * tau
-        pts = [base + Vector((sin(y * .18 + ph) * .5, y, cos(y * .13 + ph) * .4)) for y in np.linspace(0, h * (.75 + .25 * r_.random()), 14)]
-        for i in range(0, len(pts) - 2, 2): tube(pts[i], pts[i + 2], .09, BM, 3, caps=(0, 0))
-        for i, y in enumerate(np.arange(1.5, pts[-1].y, 1.6)):
-            j = min(int(y / pts[-1].y * 13), 12); c = pts[j].lerp(pts[j + 1], .5)
-            a = ph + i * 2.4; o = Vector((cos(a), .9, sin(a))).normalized(); s = Vector((-sin(a), 0, cos(a))) * .32
-            tip = c + o * 2.8
-            face([c - s, c + s, tip + s * .6, tip - s * .6], KF, [(0, 0), (1, 0), (1, 1), (0, 1)])
+        ph = r_.random() * tau; top = h * (.75 + .25 * r_.random())
+        at = lambda y: base + Vector((sin(y * .18 + ph) * .5, y, cos(y * .13 + ph) * .4))
+        pts = [at(y) for y in np.linspace(0, top, 10)]
+        sweep(pts, circ(1, 3), KS, scale=[.07] * 10, caps=(0, 0))
+        y, i = 1.5, 0
+        while y < top:
+            t = y / top; c = at(y); a = ph + i * 2.4 + r_.random() * .7
+            out = Vector((cos(a), 0, sin(a))); L = (2.2 + 2.4 * r_.random()) * (.7 + .5 * t); w = L * .17
+            s = Vector((-sin(a), 0, cos(a))) * w
+            mid = c + out * L * .5 + Y * L * .22; tip = c + out * L * .95 - Y * L * .12
+            face([c - s * .5, c + s * .5, mid + s, mid - s], KF, [(0, 0), (1, 0), (1, .5), (0, .5)])
+            face([mid - s, mid + s, tip + s * .5, tip - s * .5], KF, [(0, .5), (1, .5), (1, 1), (0, 1)])
+            if i % 3 == 0: sphere(c + out * .22, .13, BG, 5, 3)
+            y += 1.35 - .6 * t; i += 1
     return emit(name, 80)
 
 @obj
@@ -803,14 +883,33 @@ def RingRail():
     box(0, -1.1, 0, 27, 2, 12, MW)
     return emit('RingRail', 30)
 
+def bough(x, y, z, r, drop=0.):
+    """A clump of planting spilling over an edge; `drop` hangs a trailing curtain below it."""
+    sphere((x, y, z), r, 'foliage', 7, 4)
+    if drop:
+        a = atan2(z, x); t = Vector((-sin(a), 0, cos(a))) * r * .8; o = Vector((cos(a), 0, sin(a)))
+        c = Vector((x, y, z)) + o * r * .55
+        face([c - t, c + t, c + t * .5 - Y * drop, c - t * .6 - Y * drop * .8], 'foliage')
+
 def terraces(levels, r0, step, h, x=0.0, z=0.0, n=24):
-    y = 0.
+    # Every storey: a thin white deck flying out over set-back glazing, slim fins between the
+    # bays, a parapet planter and gardens hanging over it.
+    r_ = np.random.default_rng(levels * 31 + int(r0)); y = 0.
     for k in range(levels):
         r = r0 - k * step
-        lathe([(r, y), (r, y + h), (r - 1.5, y + h)], MW if k % 2 == 0 else MM, n, cx=x, cz=z, caps=(0, 0))
-        lathe([(r - 1.5, y + h), (r - step + 1, y + h + .8), (0, y + h + .8)], GW, n, cx=x, cz=z, caps=(0, 0))
-        collar(y + h - 1.2, r - .2, r + .15, .5, EW, n, x, z)
+        lathe([(r - 3.2, y), (r - 3.2, y + h - 1.)], MM, n, cx=x, cz=z, caps=(0, 0))
+        lathe([(r - 3.2, y + h - 1.), (r + .9, y + h - .7), (r + 1.1, y + h + .5), (r + .5, y + h + .5), (r - .1, y + h - .1)], MW, n, cx=x, cz=z, caps=(0, 0))
+        lathe([(r - .1, y + h - .1), (r - 1.9, y + h + .25)], GW, n, cx=x, cz=z, caps=(0, 0))
+        lathe([(r - 1.9, y + h + .25), (r - step - 3.2, y + h)], CP, n, cx=x, cz=z, caps=(0, 0))
+        m = int(r * .9)
+        for i in range(m):
+            a = tau * i / m; c = Vector((x + (r - 2.2) * cos(a), 0, z + (r - 2.2) * sin(a))); o = Vector((cos(a), 0, sin(a))) * .95; t = Vector((-sin(a), 0, cos(a))) * .12
+            for q in (t, -t): face([c - o + q + Y * y, c + o + q + Y * y, c + o + q + Y * (y + h - .9), c - o + q + Y * (y + h - .9)][::1 if q is t else -1], MW)
+        for i in range(int(r * .55)):
+            a = r_.random() * tau; q = r - .3
+            bough(x + q * cos(a), y + h + .3, z + q * sin(a), .7 + r_.random() * 1.1, 1.5 + r_.random() * 3. if r_.random() < .6 else 0.)
         y += h
+    lathe([(r0 - levels * step + 1, y), (0, y + .8)], CP, n, cx=x, cz=z, caps=(0, 0))
     return y
 
 @obj
@@ -819,6 +918,7 @@ def Arcology_T():
     lathe([(48, -6), (48, 2), (46, 3)], CP, 24, caps=(0, 0))
     top = terraces(7, 44, 5.4, 9)
     lathe([(8, top), (6, top + 30), (0, top + 34)], GB, 12)
+    for k in range(8): beam((8.2 * cos(tau * k / 8), top, 8.2 * sin(tau * k / 8)), (1.2 * cos(tau * k / 8 + .8), top + 36, 1.2 * sin(tau * k / 8 + .8)), .5, .5, MW)
     tube((0, top, 0), (0, top + 60, 0), .5, FR, 6); beacon((0, top + 61, 0), 1.2)
     for k in range(10):
         a = tau * k / 10; sphere((40 * cos(a), 11, 40 * sin(a)), 2.4, 'foliage', 8, 4)
@@ -838,10 +938,18 @@ def Arcology_Spire():
 @obj
 def SolarSail():
     lathe([(10, -3), (10, 1.5), (8, 2)], MW, 14, caps=(0, 1))
-    tube((0, 2, 0), (0, 70, 0), .8, MW, 8)
+    tube((0, 2, 0), (0, 74, 0), .8, MW, 8)
+    # Two cambered wing sails of framed cells, raked back from the mast, with a boom and stays.
     for sx in (-1, 1):
-        P = [(0, 8, 0), (0, 68, 0), (sx * 34, 20, -6)]
-        face([Vector(p) for p in (P if sx > 0 else P[::-1])], 'solar_sail'); face([Vector(p) + Vector((0, 0, -.1)) for p in (P[::-1] if sx > 0 else P)], 'solar_sail')
+        def at(u, v):
+            w = (32 - 22 * v ** 1.6) * u
+            return Vector((sx * (1.4 + w), 9 + 60 * v - 5 * u * v, -7 * sin(u * pi * .62) - w * .22))
+        g = [[at(u, v) for u in np.linspace(0, 1, 7)] for v in np.linspace(0, 1, 11)]
+        grid(g, 'solar_sail', False, orient=False); grid([row[::-1] for row in g], 'solar_sail', False, orient=False)
+        for v in np.linspace(0, 1, 6):
+            for u in (0, .33, .66): beam(at(u, v), at(min(u + .34, 1), v), .28, .5, MW)
+        for v in np.linspace(0, .9, 10): beam(at(1, v), at(1, v + .1), .3, .4, MW)
+        beam((0, 8, 0), at(1, 0), .7, .9, MD); tube((0, 73, 0), at(1, .45), .07, FR, 3)
     beacon((0, 71, 0), .8)
     return emit('SolarSail', 30)
 
@@ -954,52 +1062,6 @@ def TubeCollar():
         face([(ro[i][0], ro[i][1], 1.5), (ro[j][0], ro[j][1], 1.5), (ro[j][0], ro[j][1], -1.5), (ro[i][0], ro[i][1], -1.5)][::-1], MD)
         face([(ri[j][0], ri[j][1], 1.5), (ri[i][0], ri[i][1], 1.5), (ri[i][0], ri[i][1], -1.5), (ri[j][0], ri[j][1], -1.5)][::-1], EC if i % 6 == 0 else MD)
     return emit('TubeCollar', 30)
-
-@obj
-def Breaker():
-    # A 60 m plunging breaker moving toward -x. Body (rock_reef slot) is re-shaded in Godot by a
-    # shader keyed on UV.y = position along the profile: 0 back slope, .4 crest, .6 lip tip,
-    # .6-.75 under the lip / barrel roof, .75-1 the concave face. UV.x = along the wave (0..1).
-    # The foam (metal_white slot) is a continuous lumpy ribbon over the crest and lip:
-    # UV.x = across the ribbon (0 behind the crest .. 1 at the lip tip), UV.y = along (0..1).
-    prof = [(26, -4, 0), (17, 2.5, .15), (11, 8, .28), (6, 11.2, .36), (2.5, 12.4, .42), (-1, 11.8, .47),
-            (-4, 9.6, .53), (-5.6, 6.8, .58), (-5.4, 5, .6), (-3.8, 5.8, .63), (-1.5, 8, .67), (1.2, 9, .71),
-            (3.6, 8, .75), (5, 5.6, .8), (5.2, 2.5, .86), (4, -.5, .92), (1, -3, .97), (-3, -4, 1)]
-    prof = [tuple(p) for p in cr(prof, 3)]
-    def at(x, y, u):
-        e = sin(pi * u) ** .6
-        return Vector((x * (.6 + .4 * e), -4 + (y + 4) * e, (u - .5) * 60))
-    NZ = 41
-    rows = [[at(x, y, k / (NZ - 1)) for x, y, _ in prof] for k in range(NZ)]
-    for k in range(NZ - 1):
-        for i in range(len(prof) - 1):
-            u0, u1 = k / (NZ - 1), (k + 1) / (NZ - 1); t0, t1 = prof[i][2], prof[i + 1][2]
-            face([rows[k][i], rows[k][i + 1], rows[k + 1][i + 1], rows[k + 1][i]], RR,
-                 [(u0, t0), (u0, t1), (u1, t1), (u1, t0)])
-    # Foam ribbon: two layers following the curl from behind the crest to the lip tip, pushed out
-    # along the profile normal and lumped with noise so the silhouette breaks up.
-    r_ = np.random.default_rng(7)
-    seg = [p for p in prof if .3 <= p[2] <= .6]
-    for off, amp, lo in ((.25, .35, 0), (.9, .7, .35)):
-        part = seg[int(lo * (len(seg) - 1)):]
-        lump = r_.random((NZ, len(part)))
-        R = []
-        for k in range(NZ):
-            u = k / (NZ - 1); row = []
-            for i, (x, y, _) in enumerate(part):
-                a = part[max(i - 1, 0)]; b = part[min(i + 1, len(part) - 1)]
-                tx, ty = b[0] - a[0], b[1] - a[1]; l = (tx * tx + ty * ty) ** .5 or 1
-                nx, ny = ty / l, -tx / l  # outward (profile runs clockwise over the top)
-                d = off + amp * lump[k, i]
-                row.append(at(x + nx * d, y + ny * d, u))
-            R.append(row)
-        m = len(part)
-        for k in range(NZ - 1):
-            for i in range(m - 1):
-                c0, c1 = (lo + (1 - lo) * i / (m - 1)), (lo + (1 - lo) * (i + 1) / (m - 1))
-                u0, u1 = k / (NZ - 1), (k + 1) / (NZ - 1)
-                face([R[k][i], R[k][i + 1], R[k + 1][i + 1], R[k + 1][i]], MW, [(c0, u0), (c1, u0), (c1, u1), (c0, u1)])
-    return emit('Breaker', 50)
 
 @obj
 def WallBreach():
