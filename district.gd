@@ -136,14 +136,18 @@ func build(city,driver):
 			11230:
 				for j in 6: mesh(node,c.models.Train,"",Vector3((j-2)*16,0,0),Vector3.ONE).rotation.y=PI*.5
 			12890:
-				for i in 5:
-					var burst=Node3D.new()
+				# Shells over the line and the run-off, so they still fill the sky behind the results.
+				var shell=_shell()
+				for i in 11:
+					var burst=MeshInstance3D.new()
+					burst.mesh=shell
+					burst.position=Vector3([-34,30,-12,48,-52,14,-28,40,-6,-46,26][i],[24,34,44,20,31,27,46,38,33,22,42][i],-i*21)
+					burst.rotation=Vector3(i,i*2.3,0)
+					burst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					burst.extra_cull_margin=60.
 					node.add_child(burst)
-					burst.position=Vector3((i-2)*13,12+i%2*6,6-i*5)
-					for j in 32:
-						var ray=block(burst,["amber","ice","pink"][i%3],Vector3.ZERO,Vector3(.14,2.3,.14))
-						ray.rotation.z=j*TAU/32.
-						ray.position=ray.basis.y.normalized()*(7+sin(j*23)*1.8)
+					burst.set_instance_shader_parameter("tint",[Color("ffb03a"),Color("4fe3ff"),Color("ff4fa0"),Color("fff0c8"),Color("7dff9a")][i%5])
+					burst.set_instance_shader_parameter("reach",22.+i%3*6.)
 	for s in [310,1880,3660,4900,6440,7050,8830,8990,9950,12100,12810]:
 		stands(s)
 	for s in range(400,13000,600):
@@ -234,7 +238,7 @@ func _process(dt):
 	for anchor in shows:
 		var performance=shows[anchor]
 		var phase=(s-anchor)/95.
-		performance.visible=phase> -4 and phase<1.3
+		performance.visible=phase> -4 and (phase<1.3 or anchor==12890)
 		if not performance.visible: continue
 		if absf(phase)<1.: active=SHOWS[anchor]
 		var base=track.frame(anchor+47)
@@ -268,9 +272,9 @@ func _process(dt):
 			11230: performance.transform=base.translated_local(Vector3(phase*69,16+phase*4,13)).rotated_local(Vector3.BACK,-phase*.24)
 			12890:
 				for burst in performance.get_children():
-					var p=fposmod(phase*.87+burst.get_index()*.23+.5,1.)
-					burst.scale=Vector3.ONE*maxf(.01,p*1.74)
-					burst.visible=p<.98 and not reduced
+					var p=fposmod(clock*.42+burst.get_index()*.37,1.35)
+					burst.set_instance_shader_parameter("age",p)
+					burst.visible=p<.99 and not reduced
 	sounds[0].position=race.player.position+Vector3.UP*8
 	sounds[0].volume_db=-31+14*s/13000.
 	sounds[1].position=fleet[6].position
@@ -467,23 +471,33 @@ func vistas():
 			c.box("ice",t,Vector3(12.4*d,5,0),Vector3(.33,8,.53))
 	c.flush_batches()
 	# Reflecting plaza, orbital sculpture and fans of water.
+	var jets=SurfaceTool.new()
+	jets.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in 6:
 		var t=track.frame(11630+j*17)
 		for d in [-1,1]:
 			c.box("water",t,Vector3(d*21,.62,0),Vector3(17,1,17.2))
 			c.batch("Garden",t.translated_local(Vector3(d*29,1,0)))
 			for k in range(-3,4):
-				var a=t*Vector3(d*24,1,k*1.4)
-				for h in range(1,14):
-					var u=h/13.
-					var b=t*Vector3(d*(24-10*u),1+(33-k*k*2)*u*(1-u),k*1.4)
-					c.beam("spill",a,b,.39,.36)
-					a=b
+				var arc=[]
+				for h in 19:
+					var u=h/18.
+					arc.append(t*Vector3(d*(24-10*u),1+(33-k*k*2)*u*(1-u),k*1.4))
+				_jet(jets,arc,j*.37+k*.13+d*.5)
+			c.mist(t.translated_local(Vector3(d*14.5,1.5,0)),Vector3(6,5,15),.05)
 		var crown=t.translated_local(Vector3(0,18,0))
 		var ring=TorusMesh.new()
 		ring.inner_radius=8.2
 		ring.outer_radius=9
 		sculpture.append([mesh(self,ring,"amber" if j%2 else "ice",Vector3.ZERO,Vector3.ONE),crown,j])
+	var fans=MeshInstance3D.new()
+	fans.mesh=jets.commit()
+	fans.material_override=ShaderMaterial.new()
+	fans.material_override.shader=preload("res://fountain.gdshader")
+	fans.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fans.extra_cull_margin=2.
+	fans.visibility_range_end=420.
+	add_child(fans)
 	c.flush_batches()
 	for cue in [[632,"crowd",.82],[1540,"drive",.86],[2780,"crowd",1.24],[3920,"plasma",.39],[10960,"air",.75],[12210,"air",.69],[1410,"air",1.72],[3260,"crowd",1.02],[4870,"drive",1.5],[6390,"plasma",.52],[10000,"drive",.68],[11670,"air",2.1]]:
 		var sound=AudioStreamPlayer3D.new()
@@ -542,6 +556,34 @@ func quays():
 
 # Approach strobes converge on the high docks. The front of each storm
 # lies hundreds of metres beyond the foreground crossing.
+# A firework shell: 150 sparks spread evenly over a sphere, drawn by firework.gdshader.
+func _shell()->ArrayMesh:
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 150:
+		var y=1.-(i+.5)/75.
+		var a=i*2.39996
+		st.set_normal(Vector3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y)))
+		st.set_uv2(Vector2(fposmod(i*.618,1.),fposmod(i*.755,1.)))
+		for uv in [Vector2(-1,0),Vector2(1,0),Vector2(-1,1),Vector2(-1,1),Vector2(1,0),Vector2(1,1)]:
+			st.set_uv(uv)
+			st.add_vertex(Vector3.ZERO)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://firework.gdshader")
+	st.set_material(mat)
+	return st.commit()
+
+# One ribbon along a jet's arc; fountain.gdshader turns it to the camera.
+func _jet(st:SurfaceTool,arc:Array,seed_value:float):
+	var last=arc.size()-1
+	for i in last:
+		for k in [[0,-1],[0,1],[1,-1],[1,-1],[0,1],[1,1]]:
+			var at=i+k[0]
+			st.set_normal((arc[mini(at+1,last)]-arc[maxi(at-1,0)]).normalized())
+			st.set_uv(Vector2(k[1],float(at)/last))
+			st.set_uv2(Vector2(seed_value,0))
+			st.add_vertex(arc[at])
+
 func horizon():
 	for at in [1190,3960,5580,8340,9710,11900]:
 		var t=track.frame(at)

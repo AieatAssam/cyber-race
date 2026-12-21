@@ -70,8 +70,8 @@ void fragment(){
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
  }
  if(boost*mask>.001){
-  col.r=mix(col.r,texture(screen_texture,uv+v*.0009).r,boost*mask);
-  col.b=mix(col.b,texture(screen_texture,uv-v*.0009).b,boost*mask);
+  col.r=mix(col.r,texture(screen_texture,uv+v*.0004).r,boost*mask);
+  col.b=mix(col.b,texture(screen_texture,uv-v*.0004).b,boost*mask);
  }
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);
