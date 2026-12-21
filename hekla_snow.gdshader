@@ -28,7 +28,10 @@ void fragment(){
  float rockw=clamp(COLOR.r*1.6+steep*(.35+COLOR.r)-(1.-COLOR.r)*.25+(drift-.5)*.7*COLOR.r,0.,1.);
  rockw=smoothstep(.35,.65,rockw);
  float ice=COLOR.g*smoothstep(.15,.5,1.-n.y+COLOR.g*.3);
- vec3 icec=mix(vec3(.05,.24,.4),vec3(.3,.62,.78),vn(wuv*3.+vec2(0.,wp.y*.4)))*(.5+.5*vn(vec2(wp.y*1.7,wp.x*.05)));
+ // Two turned noise scales and warped strata. Axis-aligned cells crossed with flat layers
+ // tiled the crevasse walls like brickwork.
+ float iv=vn(mat2(vec2(.8,.6),vec2(-.6,.8))*wuv*1.3)*.6+vn(mat2(vec2(.6,-.8),vec2(.8,.6))*wuv*3.1+4.)*.4;
+ vec3 icec=mix(vec3(.05,.24,.4),vec3(.3,.62,.78),iv)*(.72+.28*sin(wp.y*.9+iv*3.5+(wp.x+wp.z)*.04));
  vec3 col=mix(sn*vec3(.86,.93,1.)*(.8+.3*drift),rk,rockw);
  col=mix(col,icec,ice)*mix(.08,1.,COLOR.a);
  ALBEDO=col;

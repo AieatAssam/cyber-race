@@ -21,7 +21,7 @@ var pages={
 	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
-	"Audio":["Race intro","Announcer","Copilot","Master","Music","Engine","SFX","Back"],
+	"Audio":["Race intro","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Aero test","Buy / equip","Back"],
 	"Career":["Location","Start stage","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
@@ -33,6 +33,7 @@ const SAVE="user://display.cfg"
 const CYAN=Color("4ff5fc")
 const INK=Color("050e20ed")
 var mobile=OS.has_feature("mobile") or (OS.has_feature("web") and DisplayServer.is_touchscreen_available()) or OS.has_feature("web_android") or OS.has_feature("web_ios")
+var screen_dpi=DisplayServer.screen_get_dpi() # once: iOS logs the model name on every call for a device it has no DPI for
 var playback_test="--playback-test" in OS.get_cmdline_user_args() and "--demo" in OS.get_cmdline_user_args()
 var testing="--ui-test" in OS.get_cmdline_user_args()
 var frame=0
@@ -447,7 +448,7 @@ func _draw():
 		draw_string(hud.body,Vector2(0,area.get_center().y),"LOADING COURSE",HORIZONTAL_ALIGNMENT_CENTER,w,32,CYAN)
 		return
 	if page in ["","Customise layout"] and (pad.touch or page or not pad.layout):
-		var dpi=DisplayServer.screen_get_dpi()*5./screen.y if mobile else 1.
+		var dpi=screen_dpi*5./screen.y if mobile else 1.
 		pad.arrange(area,dpi)
 		if page:
 			draw_rect(Rect2(Vector2.ZERO,size/k),Color("03132793"))
@@ -529,7 +530,7 @@ func _draw():
 		if active: card(self,rect,CYAN,29)
 		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
 		symbol(a,Vector2(x+43,y+row_h*.5),INK if active else CYAN)
-		var caption={"Announcer":"City landmarks","Race intro":"Race announcer","Campaign":"Campaign   /   6 races","Flux Tour":"Flux Tour   /   6 alternate routes"}.get(a,a)
+		var caption={"Race intro":"Race announcer","Campaign":"Campaign   /   6 races","Flux Tour":"Flux Tour   /   6 alternate routes"}.get(a,a)
 		if a in ["Campaign","Flux Tour"]:
 			var best=r.tour_best(game.track.FLUX_SEED if a=="Flux Tour" else 2062)
 			if best>0.: caption=a+"   /   BEST  "+hud.clock(best)
@@ -635,6 +636,14 @@ func setup():
 		opt.Resolution=2
 		opt.Upscaler=1
 		opt.Planar=1 # the mirror tower is the stage's signature surface
+	# Measured on an iPad Pro M1 (GPU ms a frame): High 32, Medium 22 to 24, Mobile 12.3.
+	# Mobile with reflections and road detail, SMAA in place of MSAA: city 14.9, Hekla 17.4.
+	if mobile and opt.Preset==5 and RenderingServer.get_video_adapter_name().begins_with("Apple M"):
+		opt.SSR=1
+		opt.Probes=1
+		opt.Detail=1 # wet film and ice on the road: without it SSR has nothing glossy to show on
+		opt.MSAA=0
+	if mobile: opt["FPS limit"]=2 # 60: divides a 120 Hz panel evenly and halves the heat of running uncapped
 	if not r._demo and not testing and config.load(SAVE)==OK:
 		pad.custom=config.get_value("touch","layout",{})
 		if config.get_value("options","Tilt steering",0): opt.Steering=2
@@ -657,14 +666,15 @@ func setup():
 		# Device tuning knob: --opt=Upscaler=1 sets one option by choice index after the preset.
 		if arg.begins_with("--opt=") and arg.get_slice("=",1) in opt: opt[arg.get_slice("=",1)]=clampi(int(arg.get_slice("=",2)),0,choices[arg.get_slice("=",1)].size()-1)
 	if mobile or not forward: game.auto_quality=false
-# Starting preset for an unsaved profile on a phone or tablet: 2 High, 1 Medium, 5 Mobile.
-# ponytail: GPU-name thresholds are guesses until measured on hardware; replace with a boot benchmark if the list grows.
+# Starting preset for an unsaved profile on a phone or tablet: 1 Medium, 5 Mobile.
+# Apple chips start on Mobile: an M1 measured 22 ms a frame on Medium, and A-series are slower.
+# ponytail: Android thresholds are guesses until measured on hardware; replace with a boot benchmark if the list grows.
 static func device_preset(gpu:String,ram_gb:float)->int:
 	var r=RegEx.create_from_string("Apple M\\d|Apple A(\\d+)|Adreno \\(TM\\) (\\d+)|Xclipse (\\d+)|Immortalis")
 	var m=r.search(gpu)
 	if not m or (ram_gb>0 and ram_gb<5.5): return 5 # Android reports no RAM figure: unknown passes
-	if m.get_string().begins_with("Apple M"): return 2
-	for g in [[1,17],[2,740],[3,940]]:
+	if m.get_string().begins_with("Apple"): return 5
+	for g in [[2,740],[3,940]]:
 		if m.get_string(g[0]): return 1 if int(m.get_string(g[0]))>=g[1] else 5
 	return 1
 func preset(p):
@@ -702,7 +712,7 @@ func apply():
 	var city=game.get_node("City")
 	if not game.auto_quality:
 		game.tier=[0,1,1,2,2,0][opt.Preset]
-		var metal=RenderingServer.get_current_rendering_driver_name()=="metal"
+		var metal=RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS" # iOS has no MetalFX here and falls back to FSR with a warning
 		var next_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
 		if opt.Upscaler==2:
 			vp.msaa_3d=0

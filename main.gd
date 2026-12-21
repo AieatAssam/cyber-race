@@ -462,7 +462,7 @@ func _process(delta):
 		sample_time=0.
 		samples=0
 	if capture and Engine.get_process_frames() in [45,78,295,680,1240,1800,2460,3180,3850,4190,182,371,570,805,1005,1105]:
-		snapshot("/tmp/strata%d.png"%Engine.get_process_frames())
+		snapshot(("user://" if OS.has_feature("mobile") else "/tmp/")+"strata%d.png"%Engine.get_process_frames())
 	if verify and race:
 		if race.finished:
 			verification_frames.sort()

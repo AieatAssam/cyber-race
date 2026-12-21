@@ -366,9 +366,6 @@ func animate_industry(s):
 		if s>point-175 and s<point+65: line=SHOWS[point]+" ahead"
 	if line!=announcement:
 		announcement=line
-		if line!="" and race.controls.options.get("Announcer",0) and not race._demo and DisplayServer.has_feature(DisplayServer.FEATURE_TEXT_TO_SPEECH):
-			var voices=DisplayServer.tts_get_voices_for_language("en")
-			if voices.size()>0: DisplayServer.tts_speak(line,voices[0],race.controls.options.Master*6,1.,1.12)
 
 var pods=[]
 var carrier

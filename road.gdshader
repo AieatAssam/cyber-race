@@ -126,10 +126,11 @@ void fragment(){
  SPECULAR+=.14*seal;
  if(alpine>.5 && detail>.5){
   float cold=1.-smoothstep(4930.,5180.,s)+smoothstep(10950.,11250.,s);
-  float ice=cold*(1.-line)*smoothstep(.37,.72,.52*coarse+.48*sheen+.14*smoothstep(6.,10.,x));
+  float ice=cold*(1.-line)*smoothstep(.28,.6,.52*coarse+.48*sheen+.14*smoothstep(6.,10.,x));
   ALBEDO=mix(ALBEDO,vec3(.26,.42,.55),ice*(.48-.31*rut));
-  base_rough=mix(base_rough,.205+.15*coarse,ice);
-  SPECULAR=mix(SPECULAR,.52,ice);
+  // Black ice: glossy enough to carry the aurora, the lamps and tail lights.
+  base_rough=mix(base_rough,.06+.1*coarse,ice);
+  SPECULAR=mix(SPECULAR,.62,ice);
  }
  float micro_atten=(1.-.75*film)*(1.-pool);
  NORMAL_MAP=vec3(.5+(.017*fine+.012*(coarse-.5))*micro_atten,.5+((n-.5)*.021+.009*aggregate+joint*.044)*micro_atten+drain*slots*.2,1.);

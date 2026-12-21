@@ -24,11 +24,13 @@ float curtain(vec2 p,float t){
  float patch=smoothstep(.3,.62,vn(p*.11+vec2(t*.006,3.)));
  return d*rays*patch;
 }
-vec3 aurora(vec3 d,float t,int n){
+// jit offsets the height samples per pixel and per frame: fixed heights draw each curtain as
+// n separate stripes near the horizon, where neighbouring samples land far apart.
+vec3 aurora(vec3 d,float t,int n,float jit){
  vec3 c=vec3(0.);
  float inv=1./max(d.y,.04);
  for(int i=0;i<n;i++){
-  float f=(float(i)+.5)/float(n);
+  float f=(float(i)+jit)/float(n);
   vec2 p=d.xz*inv*mix(1.,2.3,f)+vec2(4.,-2.);
   float a=curtain(p,t);
   // Oxygen green at the foot, cyan above, a violet-red fringe at the top.
@@ -73,7 +75,7 @@ void sky(){
   vec2 su=vec2(atan(d.x,-d.z)/6.2832+.5,acos(d.y)/3.1416);
   vec3 s=texture(stars,su*vec2(2.,1.)).rgb;
   col=vec3(.004,.008,.02)+vec3(.012,.03,.045)*pow(1.-d.y,5.)+s*s*1.6*smoothstep(.0,.25,d.y);
-  col+=aurora(d,t,AT_CUBEMAP_PASS?6:14)*power;
+  col+=aurora(d,t,AT_CUBEMAP_PASS?6:14,AT_CUBEMAP_PASS?.5:fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*floor(t*60.),vec2(.06711056,.00583715)))))*power;
   // Far ranges on the horizon: black rock and pale snowfields under the aurora.
   float az=atan(d.x,-d.z);
   float ridge=.012+.05*vn(vec2(az*5.,1.))+.022*vn(vec2(az*17.,4.))+.008*vn(vec2(az*53.,7.));
