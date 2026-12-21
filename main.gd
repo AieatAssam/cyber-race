@@ -44,7 +44,8 @@ const LOCATIONS={"city":"STRATA CITY","preserve":"THE PRESERVE","moon":"MARE TRA
 static var tour_index := -1
 static var tour_time := 0.
 static var tour_points := 0
-var shot_path="/tmp/strata-s%d.png"
+var capture_dir="user://" if OS.has_feature("mobile") else "/tmp/"
+var shot_path=capture_dir+"strata-s%d.png"
 var _loading_label:Label
 var _loading_bar:ColorRect
 # One drawn frame per build step, so the loading screen shows where it is.
@@ -386,11 +387,11 @@ func _process(delta):
 		return
 	if race and sweep>=0 and race.countdown<=0:
 		if sweep<=13000 and (race.distance>=sweep or race.finished):
-			snapshot("/tmp/b7-%05d.png"%sweep)
+			snapshot(capture_dir+"b7-%05d.png"%sweep)
 			if district:
 				print("Courier ",sweep," ",roundi(courier_pixel.x)," ",roundi(courier_pixel.y))
 			sweep+=250
-		if Engine.get_process_frames() in range(179,187): snapshot("/tmp/motion7-%d.png"%Engine.get_process_frames())
+		if Engine.get_process_frames() in range(179,187): snapshot(capture_dir+"motion7-%d.png"%Engine.get_process_frames())
 	if gallery_pad and race and race._demo:
 		if not pad_approach_saved and race.distance >= gallery_pad - 28:
 			snapshot("res://captures/pad-%s.png" % stage)
@@ -462,7 +463,7 @@ func _process(delta):
 		sample_time=0.
 		samples=0
 	if capture and Engine.get_process_frames() in [45,78,295,680,1240,1800,2460,3180,3850,4190,182,371,570,805,1005,1105]:
-		snapshot(("user://" if OS.has_feature("mobile") else "/tmp/")+"strata%d.png"%Engine.get_process_frames())
+		snapshot(capture_dir+"strata%d.png"%Engine.get_process_frames())
 	if verify and race:
 		if race.finished:
 			verification_frames.sort()

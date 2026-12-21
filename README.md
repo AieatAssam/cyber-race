@@ -282,7 +282,7 @@ On the [results screen](captures/results.png), **Bank** moves your earnings into
 
 In a tour, choose **Next race** or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
 
-The **Race announcer** introduces each location with a recorded broadcast and stops at GO. Restarts use a shorter countdown. Under **Settings → Audio**, toggle **Race announcer**, **City landmarks** and **Copilot** independently.
+The **Race announcer** introduces each location with a recorded broadcast and stops at GO. Restarts use a shorter countdown. Under **Settings → Audio**, toggle **Race announcer** and **Copilot** independently. Turn on **Settings → Accessibility → Subtitles** to see upcoming City landmarks.
 
 More Strata City views include an [opening overtake](captures/intercept.png), [drone formation](captures/strata-fleet.png), [storm](captures/storm.png), [freight district](captures/freight.png), [holographic flock](captures/aviary.png), [arena](captures/arena.png), [FLY / 62 sign](captures/aurora.png), [train crossing the jump](captures/express.png) and [finish fireworks](captures/fireworks.png).
 
