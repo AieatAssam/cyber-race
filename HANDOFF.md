@@ -3,6 +3,17 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Motion, Drowned Coast and menus · 21 Dec 2026
+
+Supersedes the older notes below on the pressure curtain, `Breaker` and `wave_sheet`.
+
+- **Motion.** `race.gd` still simulates at a fixed 60 Hz; `_draw_between` interpolates the drawn poses, and `_restore_tick` puts the simulated ones back before the next tick. `physics_jitter_fix` is 0. `godot --headless --audio-driver Dummy --fixed-fps 144 -s tools/motion_check.gd -- --demo` fails if the car's step varies between frames.
+- **Dive tunnel.** `DivePortal`, `DiveTunnel` and `DiveWindow` (`tools/ocean_kit.py`) replace the pressure curtain. Portal 3420 m, waterline 3600 m, glass 3780 m (`track.gd`). `dive_light.gdshader` draws the chase lights. The new callout has a subtitle only; `vo_oc_curtain.wav` is now unused.
+- **Storm waves.** `spray.gdshader` marches a volume of spray inside a box, so there is no shell to see from inside. `_bursts[0]` is the big strike and the wall-gap wave; 1 and 2 are the smaller crashes. 20 steps on High and above, 12 below. `lens.gdshader` `hit` runs water over the camera and `wet` leaves the drops. Modelled on footage of storm waves at the Dawlish sea wall.
+- **Reference rule.** When unsure how something should look, study photos or video of the real event first. View only: never copy footage into the project.
+- **One-shot sounds** play through one `AudioStreamPolyphonic`; the scripted mixer is gone.
+- **Menus.** Any connected pad drives, and unplugging it pauses. `--phone` previews phone menus on a Mac. `--ui-test` and `--playback-test` need a window and `--demo`, and they overwrite files in `captures/`, so run them on a copy.
+
 ## Mobile on Forward+ · 19–20 Dec 2026
 
 Targets are macOS, iOS and Android on the one Forward+ pipeline (`rendering_method.mobile="forward_plus"`). Web stays dropped. All three app identifiers are `net.aieat.strata2062`.
