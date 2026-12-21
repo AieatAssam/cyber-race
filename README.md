@@ -29,7 +29,7 @@ Choose **Campaign** for the original six routes or **Flux Tour** for mirrored be
 | [Strata City](#strata-city) | 3 | **Skyline Sling** sends you through suspended neon arches above the clouds. |
 | [The Preserve](#the-preserve) | 5 | **Lotus Skips** links three increasingly long jumps across the lake. |
 | [The Drowned Coast](#the-drowned-coast) | 3 | Clear a second sea wall breach in **Storm Surge**, then tackle the corkscrew in the opposite direction. |
-| [Hekla Deep](#hekla-deep) | 5 | **Magma Cascade** adds a jump on either side of the lava lake crossing. |
+| [Hekla Deep](#hekla-deep) | 5 | **Magma Cascade** puts two extra jumps around the broken viaduct. Watch for paired capacitor towers at each takeoff. |
 | [Mare Tranquillitatis](#mare-tranquillitatis) | 6 | **Eclipse Run** splits the approach to the mass driver into two low-gravity hops. |
 | [Orbital Relay](#orbital-relay) | 3 | **Gravity Spiral** rolls the car in opposite directions on two flight sections. The horizon stays steady. |
 
@@ -72,7 +72,7 @@ Start on rain-slick streets beneath the neon towers of the Undercity. The road c
 
 ## The Preserve
 
-Quick changes of direction through the sequoias open onto a long causeway across the lake. Look across the water for the spaceport as a rocket lifts off. Beyond the meadows, the road drops 35 m beside a waterfall and doubles back up the canyon in a series of climbing switchbacks.
+Follow the seed drones through the sequoias to the lake causeway. Heavy transports cross above the road here. Look across the water for the rocket lifting off from the spaceport. Beyond the meadows, the road drops 35 m beside a waterfall and doubles back up the canyon in a series of climbing switchbacks.
 
 The magnetic rail carries you up the alpine headwall. Line up for the 200 m gorge jump before the last bends on the glacier.
 
@@ -91,8 +91,8 @@ The magnetic rail carries you up the alpine headwall. Line up for the 200 m gorg
 | ![Timber eco-bridge carrying a wildlife crossing over the road](captures/preserve-eco-bridge.png) | ![Sandstone outcrops along the canyon rim](captures/preserve-canyon.png) |
 | ![Seed vault portal between scanned rock faces](captures/preserve-seed-vault.png) | ![Two rivals approach the gorge on the snowbound plateau](captures/preserve-headwall.png) |
 | ![Glacier monitoring arrays under the snow peaks](captures/preserve-glacier.png) | ![A glowing ring encircles a tower beside the road](captures/preserve-launch.png) |
-| ![Elevated guideway above the canyon exit](captures/preserve-orbital-ring.png) | ![Aircraft crossing the snowy plateau beside the elevator tether](captures/preserve-elevator.png) |
-| ![The road follows the canyon rim under the elevated guideway](captures/preserve-rim-processors.png) | ![Two rivals on the forested approach to the alpine ridge](captures/preserve-weather-mast.png) |
+| ![Elevated guideway above the canyon exit](captures/preserve-orbital-ring.png) | ![Seed drones above the snowy plateau on the way to the space elevator](captures/preserve-elevator.png) |
+| ![The road follows the canyon rim under the elevated guideway](captures/preserve-rim-processors.png) | ![A seed drone flies just above two rivals on the approach to the alpine ridge](captures/preserve-weather-mast.png) |
 | ![A hillside house above the pastures on the right](captures/preserve-deer-herd.png) | ![The road ends at the cliff lip and drops to the lower road beside a big fall](captures/preserve-falls-drop.png) |
 | ![Mag-rail climb up the headwall, adhesion rails glowing either side](captures/preserve-headwall-climb.png) | |
 
@@ -100,7 +100,7 @@ The magnetic rail carries you up the alpine headwall. Line up for the 200 m gorg
 
 ## Mare Tranquillitatis
 
-Long turns follow crater rims between two pressurised colonies. The first airlock opens onto three short jumps across lunar fissures. Later, the road dives into a crater and climbs back out on a magnetic rail.
+Long turns follow crater rims between two pressurised colonies. Survey hoppers bound along the surface while cargo tugs pass overhead. The first airlock opens onto three short jumps across lunar fissures. Later, the road dives into a crater and climbs back out on a magnetic rail.
 
 In vacuum, wind and tyre noise disappear and the score fades to a drone. You lose aerodynamic downforce, drag and slipstream. Set up your line before the final airlock for the 960 m leap over Copernicus.
 
@@ -117,21 +117,21 @@ In vacuum, wind and tyre noise disappear and the score fades to a drone. You los
 | ![The colony dome gate](captures/moon-colony-gate.png) | ![Crop rows inside the Highland Farm](captures/moon-farm.png) |
 | ![Glass tube across the dune sea](captures/moon-dunes.png) | ![Diving into the crater bowl](captures/moon-plunge.png) |
 | ![Mass driver crossing and dish antenna beside the road](captures/moon-mass-driver.png) | ![Rille chain: three low-g hops over sinuous trenches on the mare](captures/moon-rille-hops.png) |
-| ![Mag-rail climb up the crater wall](captures/moon-crater-climb.png) | |
+| ![Mag-rail climb up the crater wall](captures/moon-crater-climb.png) | ![Two solar-panelled craft cross above the airlock beyond the mass driver](captures/moon-crossing.png) |
 
 </details>
 
 ## The Drowned Coast
 
-Sweep along a storm wall 15 m above the ocean, jump a broken span and plunge through a pressure curtain. The soundtrack muffles as the glass tube rolls through a full turn above the kelp forest.
+Race beneath twin-rotor transports along a storm wall 15 m above the ocean. Jump the broken span and plunge through a pressure curtain. The soundtrack muffles as the glass tube rolls through a full turn above the kelp forest.
 
-The bends tighten between the towers of the drowned city. Follow the lights past jellyfish and hydrothermal vents in the trench, then ride the launch shaft through the surface. The last sweeping turn takes you around Halcyon, a floating city of white terraces and solar sails.
+Watch for the running lights of survey submarines beyond the glass. The bends tighten between the towers of the drowned city. Follow the lights past jellyfish and hydrothermal vents in the trench, then ride the launch shaft through the surface. The last sweeping turn takes you around Halcyon, a floating city of white terraces and solar sails.
 
 | | |
 |---|---|
-| ![A rival draws alongside on the storm wall in driving rain](captures/ocean-storm-wall.png) | ![Waves breaking across the illuminated pressure curtain](captures/ocean-curtain-plunge.png) |
+| ![A twin-rotor transport flies beside the storm wall as a wave breaks ahead](captures/ocean-storm-wall.png) | ![Waves breaking across the illuminated pressure curtain](captures/ocean-curtain-plunge.png) |
 | ![Violet and turquoise kelp rising beside the glass tube](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
-| ![Jellyfish and lit windows beside the road in the drowned city](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
+| ![Survey submarines and jellyfish outside the tube in the drowned city](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
 | ![Spray over the water on the final leap towards Halcyon](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
 | ![Underwater light rippling across the car and the road](captures/ocean-caustics-car.png) | ![Two cars light up the road inside the glass tube](captures/ocean-headlights.png) |
 | ![Jumping the broken sea wall beside a turbine](captures/ocean-wall-gap.png) | ![Cyan tyre arcs during the underwater corkscrew](captures/ocean-corkscrew.png) |
@@ -139,27 +139,35 @@ The bends tighten between the towers of the drowned city. Follow the lights past
 
 ## Hekla Deep
 
-The foundry was built beneath the Vatna ice cap for its cooling water. Snow accumulates on the plateau each winter. Below it, a thick layer of basalt separates the glacier from the magma chamber. Pumps draw meltwater from the base of the ice through heat exchangers along the access tunnel. A refrigerated gate seals the hot end. On the far side, the foundry uses geothermal steam to drive the turbines that power the launch rail. On the Flux route, paired capacitor towers feed the two extra jumps over the lake.
+The Vatna ice cap supplies the foundry’s cooling water. A thick layer of basalt separates the ice from the magma chamber. The road follows the water from the glacier wells through a 540 m tunnel lined with heat exchangers. A refrigerated gate seals the far end.
 
-A 40 m crevasse drop takes you into the glacier. Turn early through the icy chicanes. Grip returns over the next 540 m from the meltwater intake to the gate. Look for the amber ribs through the steam as you enter the foundry.
+**On ice, turn early.** After the 40 m drop into the crevasse, the deck stays slick through the glacier chicanes. Grip returns gradually from the meltwater intake as blue ice gives way to wet rock. The ribs turn amber just before you break through the gate.
 
-Hold the long bend above the magma lake. An updraft extends your hop over the broken viaduct. A final series of turns feeds into a magnetic rail that fires you up the volcanic vent at 76°. You clear the crater in midair and finish on the rim beneath the aurora.
-
-| | |
+| Glacier wells | Meltwater intake |
 |---|---|
-| ![Polar-night snowfield highway under the aurora](captures/hekla-aurora-tundra.png) | ![A hall of the glacier interior with crystals and buried light](captures/hekla-glacier-hall.png) |
-| ![The breakthrough: steam and ice shards as the car bursts into the foundry](captures/hekla-breakthrough.png) | ![Airborne above lava and black rock at the crater rim](captures/hekla-eruption-leap.png) |
+| ![A lit meltwater well set into the blue glacier wall beneath icicles](captures/hekla-glacier-hall.png) | ![Steam rises between banks of heat exchangers at the tunnel entrance](captures/hekla-intake.png) |
+| **Thermal lock** | **The foundry** |
+| ![Amber ribs frame the gate at the hot end of the basalt tunnel](captures/hekla-lock.png) | ![Lava pours into the lake beside the elevated foundry road](captures/hekla-foundry.png) |
+
+**Over the lake, line up before takeoff.** An updraft extends the jump across the broken viaduct. On Flux, two more gaps flank it. Follow the illuminated rails between the capacitor towers to spot the landing.
+
+Geothermal steam drives the turbines beside the viaduct. They power the magnetic rail that fires you up the volcanic vent at 76°. Clear the crater in midair and follow the rim to the observatory.
+
+| Campaign · Broken viaduct | Flux · Magma Cascade |
+|---|---|
+| ![Airborne above the magma lake between two lava falls](captures/hekla-viaduct-hop.png) | ![Illuminated rails and capacitor towers mark the landing across a Flux gap](captures/flux-magma.png) |
 
 <details>
-<summary>More of Hekla Deep</summary>
+<summary>From the tundra to the caldera rim</summary>
 
 | | |
 |---|---|
-| ![The collider gate over the tundra highway](captures/hekla-collider-gate.png) | ![Diving into the crevasse between ice walls](captures/hekla-crevasse.png) |
-| ![The crevasse drop: off the lip of the glacier into the chasm](captures/hekla-crevasse-drop.png) | ![Hopping the broken viaduct over the magma lake](captures/hekla-viaduct-hop.png) |
-| ![The near-vertical rail climb up the vent](captures/hekla-vent-climb.png) | ![Launch stators at the foot of the vent](captures/hekla-launch-rail.png) |
-| ![The glowing ice membrane at the thermal boundary](captures/hekla-ice-membrane.png) | ![Orange light and cooling crystals along the foundry road](captures/hekla-crucibles.png) |
-| ![A glowing arch at the magma tube entrance](captures/hekla-magma-tube.png) | ![The caldera rim road above the clouds](captures/hekla-caldera-rim.png) |
+| ![Aurora over the reflective tundra highway](captures/hekla-aurora-tundra.png) | ![The collider gate on the tundra](captures/hekla-collider-gate.png) |
+| ![The drop into the crevasse](captures/hekla-crevasse-drop.png) | ![Racing between ice walls towards the glacier tunnel](captures/hekla-crevasse.png) |
+| ![Cracks spread across the ice membrane](captures/hekla-ice-membrane.png) | ![The foundry comes into view through steam and shards of ice](captures/hekla-breakthrough.png) |
+| ![A turbine vents steam beside the foundry road](captures/hekla-crucibles.png) | ![Illuminated ribs inside the magma tube](captures/hekla-magma-tube.png) |
+| ![Launch coils at the foot of the vent](captures/hekla-launch-rail.png) | ![Climbing the vent on the magnetic rail](captures/hekla-vent-climb.png) |
+| ![Airborne above lava and black rock at the crater rim](captures/hekla-eruption-leap.png) | ![The caldera rim road above the clouds](captures/hekla-caldera-rim.png) |
 
 </details>
 
@@ -181,7 +189,7 @@ Two thruster pods fly alongside and lock onto the car. Listen for the latches an
 
 ### Flying the relay
 
-Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold solar sail marks the approach to Hubble. Beyond the station, the course banks into darkness and the lights of coastal cities come into view. Two habitat wheels spin in opposite directions around the final docking corridor.
+Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold solar sail marks the approach to Hubble. Beyond the station, the course banks into darkness. Watch for the four bright engines of each cargo tug as you overtake them above the aurora. Two habitat wheels spin in opposite directions around the final docking corridor.
 
 **Hold Hop to climb and release to descend.** Use **E** on the keyboard, **X** on a gamepad or the **double chevron** on touch. Steer through the seven elevated amber rings for charge and a burst of thrust. Drop back to the lower lane for boost pads. They glow green on the original route and gold and magenta on Flux. Steering, braking and boost stay active in flight.
 
@@ -193,7 +201,7 @@ Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold
 | **Hubble Space Telescope** | **Space station wreckage** |
 | ![The telescope and its solar panels pass to the left of the car](captures/orbit-hubble.png) | ![A damaged station truss and solar arrays span the flight corridor](captures/orbit-station.png) |
 | **Experimental solar sail** | **Night crossing** |
-| ![A gold sail suspended between four booms](captures/orbit-sail.png) | ![A satellite passes beneath the crescent Moon above the aurora](captures/orbit-night.png) |
+| ![A gold sail suspended between four booms](captures/orbit-sail.png) | ![A pair of cargo tugs flank the car above the aurora](captures/orbit-night.png) |
 | **Eclipse over Earth** | **Orbital terminal** |
 | ![The car crosses the relay gap beneath a green aurora](captures/orbit-aurora.png) | ![Concentric illuminated docking rings surround the finish line](captures/orbit-terminal.png) |
 
@@ -214,7 +222,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 - **Active aero.** Watch the wings and fins move under braking and through corners. Cyan arcs tighten around the tyres when magnetic adhesion engages on walls, climbs and the underwater corkscrew.
 - **Boost and skill chains.** Start with one full segment. Overtake or chain three different skills to expand capacity up to three segments. A crash reduces capacity by one segment, down to a minimum of one. Boost becomes available at 25% charge.
 - **Personal records.** Compare 25 sector splits against your ghost and chase course medals from Bronze to Author. Repeated contact with the same rival makes them your nemesis.
-- **Six locations.** Choose Strata City, The Preserve, Mare Tranquillitatis, The Drowned Coast, Hekla Deep or Orbital Relay on the title screen. Each has a distinct route, sound mix and race records.
+- **Moving traffic.** Outside Strata City, patrols circle their work sites and you can catch slower craft alongside the course. Use **Settings → World → Animation** to toggle these flights. **Surfaces → Detail** adds more craft to the formations.
 - **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([The Preserve](captures/pad-preserve.png), [Moon](captures/pad-moon.png)).
 - **World and sound.** Scripts generate the tracks, cities and vehicle models, including assets built in Blender. The Preserve uses [Poly Haven](https://polyhaven.com) CC0 scans listed in [nature/CREDITS.md](nature/CREDITS.md). [Audio production notes](tools/audio_assets/README.md) cover the generated music, ambience and recorded calls.
 
@@ -237,14 +245,16 @@ Compare the chase camera just past 510 m in Strata City on seed 2062. All five p
 
 | Preset | What changes |
 | --- | --- |
-| Mobile | 55% internal scale, 2× MSAA on Forward+, light traffic and no temporal filtering |
+| Mobile | 55% internal scale, light traffic and no temporal filtering. Forward+ normally uses 2× MSAA. |
 | [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
 | [Medium](captures/preset-medium.png) | 86% internal scale, temporal filtering, bloom, rain and busier traffic |
 | [High · Balanced](captures/preset-high.png) | 100% native scale, full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
 | [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog shafts, lateral track lights and extended LOD range |
 | [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI bounce lighting, dense 64³ volumetric fog, shadowed hero spotlights, film grain and shadows out to 480 m |
 
-High is the desktop default for a new profile. Use `-- --auto` to try adaptive quality. On phones and tablets, the first launch selects a preset based on the GPU and available memory. Devices starting on Medium or High use 62% internal resolution and FSR upscaling. Saved graphics settings take precedence.
+High is the desktop default for a new profile. Use `-- --auto` to try adaptive quality. To see the patrols on Low or Mobile, turn on **Settings → World → Animation**.
+
+Phones and tablets start with a 60 FPS limit. iPhones and iPads start on Mobile. On M-series iPads the game enables road detail, screen-space reflections and reflection probes, and switches off MSAA. Android devices that start on Medium use 62% internal resolution and FSR upscaling. Saved settings take precedence.
 
 ## Edge quality
 

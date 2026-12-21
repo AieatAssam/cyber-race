@@ -30,7 +30,7 @@ preserve_shots = {
     "canopy-walk": 500, "old-growth": 1500, "wetlands": 3400, "rewild": 5000,
     "eco-bridge": 7240, "canyon": 7800, "seed-vault": 9550, "headwall": 11150,
     "leap": 11260, "glacier": 12700,
-    "launch": 4200, "orbital-ring": 8600, "elevator": 12300,
+    "launch": 4200, "orbital-ring": 8600, "elevator": 11900,
     "forest-arcology": 800, "spaceport": 3800, "liftoff": 4600,
     "rim-processors": 8400, "weather-mast": 9200, "ground-station": 12850,
     "deer-herd": 4690, "falls-drop": 7690, "headwall-climb": 10440,
@@ -40,7 +40,7 @@ preserve_shots = {
 moon_shots = {
     "colony-gate": 355, "colony": 450, "forcefield": 2005, "mare": 2560, "plunge": 3400,
     "rille-hops": 2210, "crater-climb": 3870,
-    "dunes": 5300, "mass-driver": 7100, "farm-gate": 8435, "farm": 8700, "leap": 11500,
+    "dunes": 5300, "mass-driver": 7100, "crossing": 7400, "farm-gate": 8435, "farm": 8700, "leap": 11500,
 }
 
 # OCEAN: --stage=ocean --capture --shots=DIR saves DIR/s<metres>.png.
@@ -53,7 +53,8 @@ ocean_shots = {
 
 # HEKLA: --stage=hekla --capture --shots=DIR saves DIR/s<metres>.png.
 hekla_shots = {
-    "aurora-tundra": 800, "collider-gate": 1040, "crevasse-drop": 2500, "crevasse": 2750, "glacier-hall": 3700,
+    "aurora-tundra": 800, "collider-gate": 1040, "crevasse-drop": 2500, "crevasse": 2750, "glacier-hall": 3480,
+    "intake": 4700, "lock": 5100,
     "ice-membrane": 5180, "breakthrough": 5215, "foundry": 7600, "viaduct-hop": 6400, "crucibles": 7100,
     "magma-tube": 8700, "launch-rail": 9950, "vent-climb": 10300, "eruption-leap": 10800, "caldera-rim": 12000,
 }
@@ -83,7 +84,7 @@ def check_gallery(since=0):
     screens = {"aa-before", "aa-after", "aa-settings", "grid", "cockpit", "title",
                "settings", "mobile", "touch", "paddles", "tilt", "layout", "photo",
                "driving", "garage", "pause", "results", "replay",
-               "start-grid", "garage-flight", "touch-race", "flux-lotus"}
+               "start-grid", "garage-flight", "touch-race", "flux-lotus", "flux-magma"}
     screens.update("preset-" + key for key in "low medium high ultra cinematic".split())
     screens.update("detail-" + key for key in "beacon drone cars craft furniture people rear ribbons trees wing".split())
     screens.update("preserve-" + key for key in preserve_shots)

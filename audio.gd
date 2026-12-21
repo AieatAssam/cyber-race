@@ -85,7 +85,7 @@ const INTRO={
 	"city": "Welcome to Strata City. Those towers went up after the blackout of twenty forty-nine.",
 	"preserve": "You're racing through the Preserve. Thirty years ago, this whole valley was ash.",
 	"ocean": "The Drowned Coast. That road beneath the waves was still open in twenty fifty-two.",
-	"hekla": "Welcome to Hekla Deep. Last winter, this circuit was a working foundry.",
+	"hekla": "Welcome to Hekla Deep. Beneath this glacier, a volcanic foundry turns ice and fire into power.",
 	"moon": "Mare Tranquillitatis. For one night, the lunar freight line belongs to the racers.",
 	"orbit": "Orbital Relay. Clear the launch tower, and your next stop is low Earth orbit."
 }

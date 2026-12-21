@@ -12,14 +12,14 @@
  },
  "intro_hekla": {
   "channels": 1,
-  "hash": "b15b7d5b5068",
+  "hash": "ceecb243c0c8",
   "kind": "voice",
   "loop": false,
-  "lufs": -16.2,
-  "seconds": 6.476,
+  "lufs": -16.1,
+  "seconds": 8.396,
   "source": "elevenlabs",
   "stage": "hekla",
-  "true_peak_db": -1.9
+  "true_peak_db": -2.0
  },
  "intro_moon": {
   "channels": 1,

@@ -23,7 +23,7 @@
     {"id": "intro_city", "stage": "city", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Welcome to Strata City. Those towers went up after the blackout of twenty forty-nine."},
     {"id": "intro_preserve", "stage": "preserve", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "You're racing through the Preserve. Thirty years ago, this whole valley was ash."},
     {"id": "intro_ocean", "stage": "ocean", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "The Drowned Coast. That road beneath the waves was still open in twenty fifty-two."},
-    {"id": "intro_hekla", "stage": "hekla", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Welcome to Hekla Deep. Last winter, this circuit was a working foundry."},
+    {"id": "intro_hekla", "stage": "hekla", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Welcome to Hekla Deep. Beneath this glacier, a volcanic foundry turns ice and fire into power."},
     {"id": "intro_moon", "stage": "moon", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Mare Tranquillitatis. For one night, the lunar freight line belongs to the racers."},
     {"id": "intro_orbit", "stage": "orbit", "kind": "voice", "speaker": "announcer", "seed": 2062, "text": "Orbital Relay. Clear the launch tower, and your next stop is low Earth orbit."},
     {"id": "vo_online", "stage": "shared", "kind": "voice", "keep": true, "text": "Systems online. Copilot active."},

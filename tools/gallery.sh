@@ -48,6 +48,10 @@ rm -rf /tmp/strata-hekla && mkdir -p /tmp/strata-hekla
 native --fixed-fps 30 -- --stage=hekla --demo --balanced --capture --verify --shots=/tmp/strata-hekla
 grep -q '^FINISH' "$log"
 python3 tools/captures.py --hekla /tmp/strata-hekla --since "$start"
+magma=$(mktemp -d /tmp/strata-magma.XXXXXX)
+native --fixed-fps 30 -- --stage=hekla --seed=206207 --demo --balanced --capture --verify --shots="$magma"
+grep -q '^FINISH' "$log"
+cp "$magma/s5980.png" captures/flux-magma.png
 orbit=$(mktemp -d /tmp/strata-orbit.XXXXXX)
 native --fixed-fps 30 -- --stage=orbit --demo --balanced --capture --verify --shots="$orbit"
 grep -q '^FINISH .*position 1' "$log"
