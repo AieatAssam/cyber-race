@@ -45,8 +45,8 @@ func _ready():
 		f.font_italic = f == display
 	daily = race.track.course_seed == Time.get_date_string_from_system().hash()
 	shade.gradient = Gradient.new()
-	shade.gradient.offsets = PackedFloat32Array([0.,.45,.72,1.])
-	shade.gradient.colors = PackedColorArray([Color(BLACK,1.),Color(BLACK,.72),Color(BLACK,.28),Color(BLACK,0.)])
+	shade.gradient.offsets = PackedFloat32Array([0.,.25,.5,.75,1.])
+	shade.gradient.colors = PackedColorArray([Color(BLACK,1.),Color(BLACK,.85),Color(BLACK,.5),Color(BLACK,.15),Color(BLACK,0.)])
 	shade.fill = GradientTexture2D.FILL_RADIAL
 	shade.fill_from = Vector2(.5,.5)
 	shade.fill_to = Vector2(1.,.5)
@@ -84,10 +84,8 @@ func label(text:String, x:float, y:float, px:int, color:=WHITE, align:=HORIZONTA
 	if align != HORIZONTAL_ALIGNMENT_LEFT:
 		pos.x -= f.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x * (.5 if align == CENTER else 1.)
 	if px <= 30:
-		# A soft pad the size of the words, so the sky and sun around them stay clean.
-		var words := f.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
-		scrim(pos.x+words*.5,y-px*.35,words*.62+px*1.6,px*1.5,.42*color.a)
-		draw_string_outline(f,pos+Vector2(0,1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,8,Color(BLACK,.22*color.a))
+		# A shadow that hugs the letters: a pad behind the words shows as a smudge on a bright sky.
+		for edge in [14,9,6]: draw_string_outline(f,pos+Vector2(0,1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,edge,Color(BLACK,.13*color.a))
 	draw_string_outline(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,3,Color(BLACK,.65*color.a))
 	draw_string(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
@@ -178,8 +176,8 @@ func telemetry():
 		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,184,23,VOLT,RIGHT,true)
 		_place_cue(268,66)
 		return
-	scrim(0,0,420,270,.34)
-	scrim(width,0,460,280,.34)
+	scrim(0,0,640,430,.46)
+	scrim(width,0,700,430,.46)
 	scrim(width*.5,0,460,110,.3)
 	logo(48,57)
 	label("%02d" % race.place,44,135,_place_size(72),_place_tint(),HORIZONTAL_ALIGNMENT_LEFT,true)
@@ -263,7 +261,7 @@ func progress():
 		race.get_parent().console.card(self,Rect2(cx-234,25,468,84),Color("031124b8"),26,Color.TRANSPARENT)
 	var stride := 420./n
 	# A dark bed keeps the bar readable when it crosses a lit sign or the sun.
-	draw_rect(Rect2(cx-216,41,432,13),Color(.01,.03,.05,.5))
+	draw_rect(Rect2(cx-216,41,432,13),Color(.01,.03,.05,.78))
 	for i in n:
 		var x := cx-210+i*stride
 		slash(x,45,stride-2.,5,LINE)
