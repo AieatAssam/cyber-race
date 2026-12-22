@@ -375,7 +375,7 @@ Tap the scene to bring back hidden controls. [Photo mode preview](captures/photo
 Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/latest) for available builds. This README describes the source on `main`. To try changes that have not shipped yet, [run from source](#run-from-source).
 
 - **macOS** builds come in a ZIP archive. The release workflow does not notarise the app.
-- **iOS** builds are unsigned `.ipa` files for sideloading. They require signing before installation.
+- **iOS** builds are unsigned `.ipa` files for sideloading. They require signing before installation. With an Apple Development certificate in your keychain, `sh tools/ios_signed.sh` makes a signed build.
 - **Android** builds are debug-signed APKs when available. Play in landscape for touch controls.
 
 ## Run from source
