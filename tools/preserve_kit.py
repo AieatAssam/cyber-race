@@ -234,10 +234,10 @@ def make_materials():
     material('frit_dots', atex='frit', mask=True, rough=.6, ts=.1, two=True)
     material('fabric_net', atex='net', rough=.8, ts=1.0, two=True)
     material('fabric_blanket', color=(.93, .94, .95), rough=.32, metal=.55, two=True)
-    for f in ('fur_deer', 'fur_bison', 'feather_crane'): material(f, 'fauna', rough=.9, albedo_only=True)
+    for f in ('fur_deer', 'fur_bison', 'feather_crane'): material(f, 'fauna')
     material('emit_status', color=(.2, .5, .35), emit=(.45, 1, .7), estr=4)
     material('emit_warm', color=(.6, .45, .25), emit=(1, .72, .38), estr=4)
-    material('emit_banner', color=(.9, .9, .9), emit=(1, 1, 1), estr=1.5)
+    material('emit_banner', color=(.02, .06, .045), rough=.35, emit=(.05, .16, .11), estr=.5)      # preserve.gd letters it
     material('emit_slit', color=(.7, .8, .8), emit=(.75, .95, 1), estr=6)
 
 # ---------------------------------------------------------------- mesh builder
@@ -298,7 +298,9 @@ def sweep(path, sec, m, up=Y, scale=None, caps=(1, 1), closed=False, **kw):
     if closed: rows.append(rows[0])
     grid(rows, m, True, (0, 0) if closed else caps, **kw)
 
-def circ(r=1, n=8, r2=None): return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
+def circ(r=1, n=8, r2=None):
+    n = n if n < 8 else max(n, 18)                             # thin rods stay cheap, everything else reads as round
+    return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
 def rect(w, h, c=0):
     w /= 2; h /= 2
     if not c: return [(-w, -h), (w, -h), (w, h), (-w, h)]
@@ -357,6 +359,27 @@ def RZ(a): return Matrix.Rotation(a, 4, 'Z')
 
 def clear(): V.clear(); F.clear(); FM.clear(); FU.clear(); FP.clear()
 
+TILED = {"Subdeck": 2, "Baffle": 2, "StoneWall": 2, "ViaductDeck": 50}         # half length of the pieces that repeat along Z
+def bevel(me, cap):
+    """Round every hard edge of the solid parts: the bevel follows the local size, so small parts keep their shape.
+    The ends of repeating pieces stay square, or every joint would show a notch."""
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); lay = bm.edges.layers.float.new('bevel_weight_edge')
+    solid = [not m.name.startswith(('glass_', 'frit', 'fabric', 'emit_', 'garden', 'fur', 'feather')) for m in me.materials]
+    end = TILED.get(me.name.split('.')[0], 1e9)
+    for e in bm.edges:
+        if all(abs(abs(v.co.y) - end) < .06 for v in e.verts): continue
+        if len(e.link_faces) != 2 or e.calc_face_angle(0) < radians(40): continue
+        if not all(solid[f.material_index] for f in e.link_faces): continue
+        near = [o.calc_length() for f in e.link_faces for v in e.verts for o in v.link_edges if o in f.edges and o is not e]
+        e[lay] = min(1, .14 * min(near, default=0) / cap)
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+    b = ob.modifiers.new('b', 'BEVEL'); b.limit_method = 'WEIGHT'; b.width = cap; b.segments = 1; b.use_clamp_overlap = True
+    bpy.ops.object.modifier_apply(modifier='b')
+    a = me.attributes.get('bevel_weight_edge')
+    if a: me.attributes.remove(a)
+    bpy.data.objects.remove(ob)
+
 def emit(name, angle=38, shade=None):
     """shade(position, normal, material name) -> rgb bakes a 'Col' corner attribute that multiplies the albedo."""
     # Orient each part outward from its centroid.
@@ -386,8 +409,12 @@ def emit(name, angle=38, shade=None):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
     bm.to_mesh(me); bm.free()
+    if angle < 90: bevel(me, .06); angle = max(angle, 50)
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     me.set_sharp_from_angle(angle=radians(angle)); me.update()
+    if angle < 90:                                              # flat faces stay flat and the bevels carry the highlight
+        ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+        w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='w'); bpy.data.objects.remove(ob)
     if shade:
         ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data
         for p in me.polygons:
@@ -465,11 +492,8 @@ def PylonCap():
 @obj
 def PylonShaft():
     # Unit segment: top at y=0 (r 1.1, meets the cap socket), bottom at y=-1 (r 0.8). Scale in Y.
-    n = 24
-    rows = [[(r * (1 - .035 * (i % 2)) * cos(tau * i / n), y, r * (1 - .035 * (i % 2)) * sin(tau * i / n)) for i in range(n)]
-            for r, y in ((1.1, 0), (.8, -1))]
-    grid(rows, CER, caps=(0, 0), uvk=(36, 1))
-    return emit('PylonShaft', 20)
+    lathe([(1.1, 0), (.8, -1)], CER, 40, caps=(0, 0), uvk=(36, 1))
+    return emit('PylonShaft')
 
 @obj
 def PylonFoot():
@@ -1146,7 +1170,9 @@ def tex_fauna():
         sl = (slice(qy * h, (qy + 1) * h), slice(qx * h, (qx + 1) * h))
         img[sl] = PAINT[name](a, y) * (.84 + .32 * fur[sl][:, :, None]) * (.9 + .2 * clump[sl][:, :, None])
         for i, cc in enumerate(PALC): img[qy * h + int(.44 * N):(qy + 1) * h, qx * h + i * N // 16:qx * h + (i + 1) * N // 16] = cc
-    save_img('fauna_a', img)
+    # Coat relief: short strands lying back along the body, in clumps; swatches stay smooth.
+    pile = .55 * fbm(130, 420, 2) + .45 * fbm(70, 90, 3); pile[(Vv % .5) > .43] = .5
+    pbr('fauna', img * (.88 + .24 * pile)[:, :, None], pile, .92, 0.0, .8 + .2 * pile, 1.3)
 
 def a3(a, y, x=0.0): return Vector((x, y, -a))
 def limb(st, m='x', n=10, side=0.0, k=3):
@@ -1194,7 +1220,7 @@ def deer(name, doe):
     else:
         limb([(.36, .98, .24, .17), (.56, 1.2, .18, .125), (.70, 1.4, .135, .10), (.79, 1.57, .11, .09)])
         limb([(.74, 1.62, .095, .08), (.84, 1.64, .105, .085), (.96, 1.60, .078, .066), (1.06, 1.55, .052, .046), (1.12, 1.525, .034, .034)])
-    organic(.016, 1900)
+    organic(.014, 3200)
     for s in (-1, 1):
         leg([(.41, .86, .085, .048), (.4, .72, .068, .05), (.41, .44, .04), (.41, .39, .036), (.41, .14, .023), (.415, .085, .03), (.44, .0, .036)], s * .12, offs[1, s])
         leg([(-.47, .87, .12, .062), (-.5, .74, .1, .062), (-.66, .52, .044), (-.68, .47, .039), (-.63, .14, .024), (-.62, .085, .03), (-.59, .0, .036)], s * .13, offs[-1, s])
@@ -1228,7 +1254,7 @@ def Bison_A():
     for s in (-1, 1):
         limb([(.72, .95, .24, .14), (.74, .65, .19, .13), (.75, .42, .12, .1)], side=s * .25, n=8)
         limb([(-.75, 1.0, .26, .14), (-.84, .78, .19, .11), (-.9, .6, .1, .08)], side=s * .23, n=8)
-    organic(.024, 2600)
+    organic(.02, 4600)
     for i, p in enumerate(V):   # woolly forequarters: displace along a rough body normal
         a = -p.z
         if a > -.1 and p.y > .45:
@@ -1237,6 +1263,12 @@ def Bison_A():
     for s in (-1, 1):
         leg([(.745, .64, .15, .105), (.75, .45, .128, .106), (.75, .32, .062), (.75, .27, .058), (.75, .11, .048), (.755, .08, .06), (.78, 0, .072)], s * .25, .04 * s)
         leg([(-.85, .76, .15, .09), (-.9, .62, .115, .088), (-1.02, .46, .06), (-1.03, .41, .055), (-.98, .12, .045), (-.975, .08, .058), (-.95, 0, .068)], s * .23, -.05 * s)
+    r = np.random.default_rng(5)                                # hanging locks: cape, beard, chaps
+    for i in range(420):
+        s = 1 if i % 2 else -1; a, y = float(r.uniform(.2, 1.3)), float(r.uniform(.72, 1.55)); x = .43 * sqrt(max(.05, 1 - ((y - 1.12) / .68) ** 2)) * (1 - .25 * S(a, .9, 1.3))
+        if i >= 340: a, y, x = float(r.uniform(1.22, 1.5)), float(r.uniform(.5, .75)), float(r.uniform(0, .12))
+        l = float(r.uniform(.1, .26)); w = float(r.uniform(.014, .03))
+        sweep([a3(a, y, s * (x - .03)), a3(a - .02, y - l * .5, s * (x + .02)), a3(a - .05, y - l, s * (x + .01))], circ(1, 4), 'x', up=X, scale=[(w, w * .6), (w * .8, w * .5), (.004, .004)], caps=(0, 0))
     limb([(-1.24, 1.32, .04), (-1.34, 1.15, .03), (-1.36, .85, .024), (-1.35, .72, .05), (-1.34, .6, .01)], n=6)
     pals = []; f0 = len(F)
     branch([(1.3, 1.16, .22), (1.32, 1.2, .38), (1.34, 1.34, .45), (1.33, 1.47, .41)], .055, .01, 6)

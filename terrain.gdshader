@@ -84,7 +84,7 @@ void fragment(){
  float wm=smoothstep(.35,.65,COLOR.g+(mv2-.5)*.55+(lum-.3)*.4);
  // Leaf litter gives way to bare soil in patches; meadow dries out on the crowns.
  vec3 alb=mix(gravel,forest*mix(vec3(.8,.84,.78),vec3(1.12,1.05,.92),mv3),wf);
- alb=mix(alb,meadow*mix(vec3(1.14,1.02,.7),vec3(.84,1.04,.88),mv)*mix(.86,1.1,mv3),wm);
+ alb=mix(alb,meadow*mix(vec3(1.14,1.02,.7),vec3(.84,1.04,.88),mv)*mix(.7,1.16,mv3)*mix(vec3(1.),vec3(1.35,1.02,.86),smoothstep(.45,.75,mv2)),wm); // tussocks, dry grass on the rises
  float wmud=smoothstep(.25,.75,wet+(mv3-.5)*.5);
  alb=mix(alb,mud*vec3(.8,.76,.7),wmud*.9);
  float wr=smoothstep(.2,.4,slope+(mv2-.5)*.14+(mv3-.5)*.06);
@@ -94,7 +94,7 @@ void fragment(){
  alb=mix(alb,gravel*mix(vec3(.85),vec3(1.1),mv3),scree*.85);
  // Snow lies longer and steeper on faces turned from the sun.
  float shade=clamp(-dot(normalize(n.xz+1e-4),normalize(sun_dir.xz+1e-4)),-1.,1.)*length(n.xz)*2.;
- float ws=clamp(COLOR.a*1.3+(wp.y-snowline)/55.+(mv-.5)*.9+shade*.25,0.,1.)*smoothstep(.62+.12*shade,.3,slope);
+ float ws=clamp(COLOR.a*1.3+(wp.y-snowline)/55.+(mv-.5)*.9+shade*.25,0.,1.)*smoothstep(.62+.12*shade,.3,slope+(mv3-.5)*.5+(mv2-.5)*.3);
  ws=smoothstep(.3,.7,ws);
  alb*=mix(vec3(.74,.8,.72),vec3(1.2,1.12,1.02),mv);
  alb=mix(alb,snow*mix(vec3(.8,.87,.98),vec3(1.),smoothstep(-.5,.5,big.x*sun_dir.x+big.y*sun_dir.z+(mv2-.5))),ws);

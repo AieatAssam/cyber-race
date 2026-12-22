@@ -1205,12 +1205,13 @@ func _falls(mid:Transform3D):
 					var v:float=(j+c[1])/12.
 					var a:float=side*PI*.5+(u-.5)*.62
 					var r:=33.4+1.8*sqrt(v)
-					st.set_uv(Vector2(u,v*2.2))
-					st.set_uv2(Vector2(v,0))
+					st.set_uv(Vector2(side*30.+u*21.,u*2.-1.))
+					st.set_uv2(Vector2(v,44.6))
 					st.set_normal(Vector3(sin(a),0,cos(a)))
 					st.add_vertex(Vector3(sin(a)*r,45.-44.6*v,cos(a)*r))
 	var noise:=NoiseTexture2D.new()
 	noise.seamless=true
+	noise.generate_mipmaps=true
 	noise.noise=FastNoiseLite.new()
 	noise.noise.frequency=.02
 	var water:=_smat("falls.gdshader")

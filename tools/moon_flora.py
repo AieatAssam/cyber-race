@@ -1,6 +1,7 @@
 """Cut the plants the moon domes use out of nature/flora.glb -> moon/moon_flora.glb, so the stage does not load all 81 MB.
 
 Run from the project root:  blender -b --factory-startup --python tools/moon_flora.py
+The _mid trees come from the flora.glb of commit e0d151f; later ones have no _mid meshes, so check that file out first.
 Sources and licences are listed in nature/CREDITS.md (Poly Haven, CC0).
 """
 import bpy, os

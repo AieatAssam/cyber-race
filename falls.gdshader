@@ -1,12 +1,11 @@
 shader_type spatial;
 render_mode cull_disabled,depth_draw_never;
-// Falling water. Sheet: UV.y runs down the fall in widths, UV2.x is 0 at the lip
-// and 1 at the foot. Three layers of streaks fall at different speeds, the sheet
-// tears into strands as it drops and turns to white water at the foot.
+// Falling water. Sheet: UV.x across in metres, UV2.x is 0 at the lip and 1 at the foot,
+// UV2.y the drop in metres. The pattern rides on fall time, so it stretches and speeds up as the
+// water does; the sheet frays into strands and comets on the way down.
 // Spray: soft billboards that rise, drift and fade; COLOR.a carries their life.
 uniform sampler2D streaks:repeat_enable,filter_linear_mipmap;
 uniform bool spray=false;
-uniform float layer=0.;
 uniform float dense=0.;
 varying vec2 seed;
 void vertex(){
@@ -29,16 +28,23 @@ void fragment(){
   SPECULAR=0.;
   ALPHA=body*streak*COLOR.a*mix(.42,.9,dense);
  }else{
-  // Translucent body behind the falling clumps: broad soft white masses, no strands.
   float drop=UV2.x;
-  float x=abs(UV.x-.5)*2.;
-  float m1=texture(streaks,vec2(UV.x*1.4+layer*.3,UV.y*.35-TIME*.9)).r;
-  float m2=texture(streaks,vec2(UV.x*3.1+.4,UV.y*.8-TIME*1.7)).r;
-  float m=smoothstep(.3,.75,m1*.65+m2*.45);
-  float edge=smoothstep(1.,.6,x+(m2-.5)*.4);
-  ALBEDO=mix(vec3(.72,.8,.82),vec3(.97,.98,1.),clamp(m+drop,0.,1.));
+  float t=sqrt(drop*UV2.y/4.9);
+  float x=UV.x, side=UV.y;
+  float bend=(texture(streaks,vec2(x*.011,t*.09-TIME*.09)).r-.5)*5.;
+  // Strands hold their place on the lip and wander as they fall; comets ride down them.
+  float strand=texture(streaks,vec2((x+bend*t*.3)*.034,t*.05-TIME*.012)).r;
+  float fall=texture(streaks,vec2((x+bend*.5)*.047+.3,(t-TIME)*.17)).r;
+  float comet=texture(streaks,vec2((x+bend*.3)*.10,(t-TIME)*.34+strand)).r;
+  float fine=texture(streaks,vec2(x*.27+bend*.03,(t-TIME)*.71)).r;
+  float m=strand*.5+fall*.55+comet*.35+fine*.18-.79;
+  float fray=smoothstep(0.,.5,drop);
+  float body=smoothstep(-.3-.1*(1.-fray),.32,m);
+  float edge=smoothstep(1.,.55,abs(side)+(strand-.5)*.9+(comet-.5)*.35*fray);
+  // Thin water is grey-green and see-through, broken water white, lit from above by its own folds.
+  ALBEDO=mix(vec3(.50,.60,.62),vec3(.93,.96,.98),smoothstep(.1,.85,body*(.7+.6*(comet*.6+fine*.4))));
   ROUGHNESS=.8;
   SPECULAR=.3;
-  ALPHA=edge*(.25+.55*m)*smoothstep(0.,.015,drop);
+  ALPHA=edge*mix(.16,.93,body)*smoothstep(0.,.012,drop);
  }
 }

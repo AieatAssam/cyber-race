@@ -9,6 +9,7 @@ uniform float snowline=440.;
 uniform float lift=1.;
 uniform float rough=.88;
 uniform float bump=1.;
+uniform bool bark=false; // trees: sways with its foliage
 uniform float alpine=0.; // rock only: high ground weathers to cold grey
 uniform vec4 wet_top[8];
 uniform vec4 wet_bot[8];
@@ -25,12 +26,19 @@ float soak(vec3 p){
 }
 varying vec3 wpos;
 varying float up;
+varying vec3 tone;
 #include "res://tree_lod.gdshaderinc"
 void vertex(){
  tree_coverage=tree_band(MODEL_MATRIX[3].xyz,CAMERA_POSITION_WORLD);
  // A batch can straddle two LOD boundaries. Collapse fully hidden instances
  // before rasterization, preserving the complementary per-pixel crossfade.
  if(tree_coverage.x>=tree_coverage.y) VERTEX=vec3(0.);
+ tone=vec3(1.);
+ if(bark && tree_coverage.x<tree_coverage.y){
+  mat3 m=mat3(MODEL_MATRIX);
+  VERTEX+=(tree_sway(MODEL_MATRIX[3].xyz,max(VERTEX.y,0.)*length(m[1]),UV2)*m)/dot(m[0],m[0]);
+  tone=mix(vec3(1.),tree_tone(MODEL_MATRIX[3].xyz),.5);
+ }
  wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  up=normalize(mat3(MODEL_MATRIX)*NORMAL).y;
 }
@@ -38,7 +46,8 @@ void fragment(){
  if(tree_ranges.w>0. && hidden_tree_pixel(FRAGCOORD.xy)) discard;
  vec3 t=texture(albedo_tex,UV).rgb;
  float mv=texture(macro,wpos.xz*.011+wpos.y*.007).r;
- vec3 c=t*COLOR.rgb*lift*mix(vec3(.78,.8,.84),vec3(1.16,1.12,1.04),mv);
+ vec3 c=t*COLOR.rgb*tone*lift*mix(vec3(.78,.8,.84),vec3(1.16,1.12,1.04),mv);
+ if(bark) c=mix(c,vec3(dot(c,vec3(.4))),.4); // weathered bark is grey, not red
  c=mix(c,vec3(dot(c,vec3(.36)))*vec3(.93,.97,1.05),alpine*smoothstep(300.,420.,wpos.y));
  float cap=smoothstep(.45,.8,up+(t.g-.3)*.4)*smoothstep(snowline-30.,snowline+10.,wpos.y);
  float sk=soak(wpos)*(1.-cap);

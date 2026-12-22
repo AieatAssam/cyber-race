@@ -8,13 +8,13 @@ extends Node3D
 const SHOTS=[60,400,500,800,900,1500,2100,2700,3000,3400,3800,4200,4600,4690,5000,5340,5400,5900,6300,6800,7240,7450,7600,7690,7800,8000,8200,8400,8600,8800,9200,9550,9700,9900,10100,10400,10440,10900,11000,11150,11260,11330,11450,11900,12300,12700,12850,12950]
 const CELL=192.
 const REACH=1450.
-const NEAR_TREES=156.
-const MID_TREES=264.
+const NEAR_TREES=130.
+# Understorey hands over to its card much sooner.
+const NEAR_UNDER=66.
 const FADE=30.
-const TREE_BLEND=44.
+const TREE_BLEND=30.
 # The camera stays on the road, so only trees this close to the centreline are ever drawn in full.
-# The render-to-card impostors beyond read soft inside about 150 m, hence the wide band.
-const HERO_BAND=126.
+const HERO_BAND=104.
 const TUNNEL=[9600.,9850.]
 const ECO=7250.
 # Far rocket launches light at these distances; audio.gd plays the rumble RUMBLE m later.
@@ -25,9 +25,6 @@ const RUMBLE=900.
 const ELEVATOR=Vector2(600,-13900)
 const PORT=Vector2(-500,-6000)
 const ARCOLOGY=[[Vector2(800,-2000),"Arcology_A",.8],[Vector2(1150,-3350),"Arcology_C",1.9],[Vector2(-450,-4200),"Arcology_A",0.],[Vector2(-610,-4420),"Arcology_C",.6],[Vector2(20,-4560),"Arcology_B",1.2],[Vector2(1010,-6500),"Arcology_B",2.],[Vector2(1180,-6260),"Arcology_A",.4],[Vector2(-450,-9600),"Arcology_A",2.4]]
-# Big pieces draw no nearer than this: beyond it they shrink towards the eye, so every point keeps
-# its true direction (correct parallax and size) while staying inside the 950 m Balanced far plane.
-const PULL=700.
 # Maglev viaducts: two ends in world x, z and the deck height at each end. The east line runs
 # past the meadows and the canyon's outside bends; the west one crosses the river gap.
 const VIADUCT=[[Vector2(980,-4500),Vector2(900,-9300),290.,345.],[Vector2(-520,-6900),Vector2(-430,-8900),330.,330.]]
@@ -45,13 +42,16 @@ const CAP_SLOPE=[[-400,1.2],[7195,1.2],[7215,5],[7285,5],[7305,1.2],[9570,1.2],[
 const BIOME=[[[-400,1],[2550,1],[2950,0]],[[2600,0],[2900,1],[4100,1],[4350,0]],[[4150,0],[4450,1],[7400,1],[7560,0]],[[7450,0],[7600,1],[8650,1],[8800,0]],[[8650,0],[8900,1],[11500,1],[12100,0]],[[11500,0],[12100,1]]]
 # names, spacing, min and max metres from the centreline, biome weights, scale range, kind
 const RULES=[
-	[["Sequoia_A","Sequoia_B"],17.,0.,330.,[.8,0,0,0,0,0],.85,1.2,"tree"],
-	[["Sequoia_A","Sequoia_B"],15.,15.,32.,[1.,0,0,0,0,0],1.25,1.6,"tree"],
-	[["Sequoia_A_far","Sequoia_B_far"],30.,330.,1150.,[.85,.2,0,0,0,0],.85,1.2,"far"],
-	[["Pine_A","Pine_B"],15.,0.,260.,[.2,0,0,.25,.55,0],.8,1.3,"tree"],
-	[["Pine_A_far","Pine_B_far"],28.,260.,1050.,[.1,.3,.1,.35,.6,0],.8,1.4,"far"],
-	[["Birch_A","Birch_B","Oak_A"],12.,0.,330.,[0,.2,.9,0,0,0],.8,1.25,"copse"],
-	[["Birch_A_far","Birch_B_far","Oak_A_far"],24.,330.,1050.,[0,.3,.9,0,0,0],.8,1.3,"copsefar"],
+	# Old growth: a few giants, many young redwoods in the gaps between them, hemlock under both.
+	[["Sequoia_A","Sequoia_B"],19.,0.,330.,[.62,0,0,0,0,0],.72,1.22,"tree"],
+	[["Sequoia_C"],11.,0.,330.,[.5,0,0,0,0,0],.45,1.2,"tree"],
+	[["Sequoia_A_far","Sequoia_B_far","Sequoia_C_far"],26.,330.,1150.,[.9,.2,0,0,0,0],.7,1.2,"far"],
+	[["Hemlock_A"],8.,0.,115.,[.5,.05,.03,.12,.3,0],.3,1.3,"under"],
+	[["Snag_A"],46.,0.,220.,[.5,.12,0,.2,.35,.15],.5,1.25,"tree"],
+	[["Pine_A","Pine_A","Pine_B"],12.5,0.,260.,[.1,.03,.05,.28,.6,.03],.45,1.35,"tree"],
+	[["Pine_A_far","Pine_B_far"],26.,260.,1050.,[.1,.3,.1,.35,.65,0],.6,1.4,"far"],
+	[["Birch_A","Birch_B","Oak_A","Oak_B"],11.,0.,330.,[.12,.2,.9,.05,0,0],.55,1.25,"copse"],
+	[["Birch_A_far","Birch_B_far","Oak_A_far","Oak_B_far"],24.,330.,1050.,[0,.3,.9,0,0,0],.7,1.3,"copsefar"],
 	[["Willow_A"],13.,0.,420.,[0,.9,0,0,0,0],.8,1.2,"shoretree"],
 	[["Fern_A","Fern_B"],3.6,0.,64.,[.7,0,0,0,0,0],.7,1.5,"small"],
 	[["Bush_A","Bush_B"],7.,0.,130.,[.3,.25,.14,.2,.2,0],.7,1.5,"small"],
@@ -100,7 +100,7 @@ const FALLBACK={
 	"Deer_B":[Vector3(.5,1.25,1.4),"animal","8a6a48"],"Bison_A":[Vector3(1.3,1.9,3.),"animal","3d2c22"],
 	"Crane_A":[Vector3(.35,1.5,.9),"animal","e9e9e4"]}
 # Visibility by object family: [range end, casts shadow, cell size]
-const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
+const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"under":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
 const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
 
 var track
@@ -112,12 +112,12 @@ var tier=1
 var corridor_rejects=0
 var _fix={}
 var _mat_cache={}
-var _radius={}
-var _height={}
-var _noise=FastNoiseLite.new()
-var _hills=FastNoiseLite.new()
-var _ridge=FastNoiseLite.new()
-var _patch=FastNoiseLite.new()
+var _radius:={}
+var _height:={}
+var _noise:=FastNoiseLite.new()
+var _hills:=FastNoiseLite.new()
+var _ridge:=FastNoiseLite.new()
+var _patch:=FastNoiseLite.new()
 # Per track frame, the same index as track.frames.
 var _n:int
 var _start:=60.
@@ -132,8 +132,9 @@ var _biome:Array[PackedFloat32Array]=[]
 var _level:=PackedFloat32Array()
 var _zs:=PackedInt32Array()
 var _z0:float
-var _chunks=[]
-var _results=[]
+var _mesa:=0.   # height of the plateau the space elevator stands on
+var _chunks:=[]
+var _results:=[]
 var _placed={}
 var _look=[]
 var _look_wait=0
@@ -143,17 +144,20 @@ var _vo_spots:=[]
 var _vo_biome=-2
 var _lit=-1.
 var _next_launch=0
-var _far=[]
+var _far_mats:Array[ShaderMaterial]=[]
+var _far_plane:=0.
+var _bands=[]   # backdrop terrain: node, its far edge in world z
+var _anchor:Transform3D
 var _trains=[]
 var _climbers=[]
 var _rocket=[]
 var _tech:=not "--no-tech" in OS.get_cmdline_user_args()
-var _rules=[]
-var _spots=[]
+var _rules:=[]
+var _spots:=[]
 var _wild={}
 var _herds=[]
-var _herd_xz=PackedVector2Array()
-var _herd_road=PackedVector2Array()
+var _herd_xz:=PackedVector2Array()
+var _herd_road:=PackedVector2Array()
 
 static func curve(points:Array,s:float)->float:
 	if s<=points[0][0]: return points[0][1]
@@ -211,19 +215,24 @@ func _adopt(m:Mesh):
 		var src=m.surface_get_material(i)
 		if not src is BaseMaterial3D: continue
 		var id=src.resource_name
-		if id.begins_with("leaf_") or id.begins_with("flower_"):
+		if id=="leaf_far":
+			if not _mat_cache.has(id):
+				var card=ShaderMaterial.new()
+				card.shader=load("res://impostor.gdshader")
+				card.set_shader_parameter("albedo_tex",src.albedo_texture)
+				card.set_shader_parameter("normal_tex",src.normal_texture)
+				_mat_cache[id]=card
+			m.surface_set_material(i,_mat_cache[id])
+		elif id.begins_with("leaf_") or id.begins_with("flower_"):
 			var leaf=ShaderMaterial.new()
 			leaf.resource_name=id
 			leaf.shader=load("res://flora.gdshader")
 			if src.albedo_texture: leaf.set_shader_parameter("albedo_tex",src.albedo_texture)
 			if src.normal_texture: leaf.set_shader_parameter("normal_tex",src.normal_texture)
-			# The impostor atlas renders darker than the lit crowns it replaces: lift it to match.
-			leaf.set_shader_parameter("tint",src.albedo_color*(Color(1.18,1.18,1.12) if id=="leaf_far" else Color.WHITE))
+			leaf.set_shader_parameter("tint",src.albedo_color*(Color(.8,.78,.8) if id in ["leaf_oak","leaf_birch"] else Color.WHITE)) # the scans are spring green
 			leaf.set_shader_parameter("tall",tall)
-			# Impostor cards carry the trunk: no flutter, and only the crown leans.
-			var card=id=="leaf_far"
-			leaf.set_shader_parameter("sway",clampf(tall*.12,.05,.45)*(.5 if card else 1.))
-			leaf.set_shader_parameter("card",card)
+			leaf.set_shader_parameter("tree",bool(m.surface_get_format(i)&Mesh.ARRAY_FORMAT_TEX_UV2))
+			leaf.set_shader_parameter("sway",clampf(tall*.12,.05,.45))
 			leaf.set_shader_parameter("cut",src.alpha_scissor_threshold if src.transparency==BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR else (0. if src.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED else .4))
 			m.surface_set_material(i,leaf)
 		elif id.begins_with("rock_") or id.begins_with("bark_"):
@@ -235,6 +244,7 @@ func _adopt(m:Mesh):
 				rock.set_shader_parameter("albedo_tex",src.albedo_texture)
 				rock.set_shader_parameter("normal_tex",src.normal_texture)
 				rock.set_shader_parameter("rough",src.roughness)
+				rock.set_shader_parameter("bark",id.begins_with("bark_"))
 				rock.set_shader_parameter("macro",_macro())
 				# Scanned albedo needs no lift. The 40 m cliff tile wants a deeper normal.
 				rock.set_shader_parameter("bump",1.6 if id.begins_with("rock_cliff") else 1.)
@@ -281,7 +291,8 @@ func _adopt(m:Mesh):
 func _reach(id:String,sc:float,below:float)->float:
 	var bands:Array=_radius[id]
 	var h:=below/sc
-	return bands[0 if h<=BANDS[0] else (1 if h<=BANDS[1] else (2 if h<=BANDS[2] else 3))]*sc
+	var r:float=bands[0 if h<=12. else (1 if h<=30. else (2 if h<=60. else 3))]   # BANDS
+	return r*sc
 
 func mesh(id:String)->Mesh:
 	if not models.has(id): models[id]=_placeholder(id)
@@ -500,6 +511,7 @@ func _tables():
 	_patch.seed=track.course_seed+3
 	_patch.frequency=.0042
 	_patch.fractal_octaves=2
+	_mesa=height(ELEVATOR.x,ELEVATOR.y)+25.
 
 # Frame index (fractional) and signed metres right of the centreline.
 func locate(x:float,z:float)->Vector2:
@@ -544,18 +556,24 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	if s>11100. and s<11520.:
 		# Box gorge under the jump: open to the left. On the right a headwall climbs
 		# well above the road so its falls show from the approach.
-		h-=172.*smoothstep(11188.,11216.,s)*(1.-smoothstep(11384.,11412.,s))*(1.-smoothstep(150.,220.,d))
+		# Both lips are bitten back unevenly, never a ruled edge.
+		var bite:=11.+16.*_hills.get_noise_2d(x*6.,z*6.)+7.*_patch.get_noise_2d(x*9.,z*9.)
+		h-=172.*smoothstep(11188.,11212.,s-maxf(bite,0.))*(1.-smoothstep(11388.,11412.,s+maxf(bite,0.)))*(1.-smoothstep(150.,220.,d))
 		h+=115.*smoothstep(11100.,11210.,s)*(1.-smoothstep(11400.,11520.,s))*smoothstep(226.,292.,d)
 	if s>11400. and s<11820.:
 		var near:=1e9
 		for i in RIVER.size()-1:
-			var q:=Geometry2D.get_closest_point_to_segment(Vector2(s,d),RIVER[i],RIVER[i+1])
+			var from:Vector2=RIVER[i]
+			var to:Vector2=RIVER[i+1]
+			var q:=Geometry2D.get_closest_point_to_segment(Vector2(s,d),from,to)
 			near=minf(near,q.distance_to(Vector2(s,d)))
 		h-=4.*(1.-smoothstep(6.,16.,near))
 	if not ((s>2400. and s<4520.) or (s>7380. and s<8880.) or (s>9500. and s<9950.) or (s>11050. and s<11560.) or absf(s-ECO)<90.):
 		# Knolls and banks lift the ground into view beside the road, each side on its own.
 		var kn:=smoothstep(.02,.4,_patch.get_noise_2d(x*.5+signf(d)*700.,z*.5))*smoothstep(17.,34.,ad)*(1.-smoothstep(60.,150.,ad))
 		if kn>0.: h=maxf(h,lerpf(h,lerpf(_deck[j],_deck[j+1],f)+4.+5.*_noise.get_noise_2d(x*1.7,z*1.7),kn))
+	if _mesa>0. and z<ELEVATOR.y+950.:
+		h=lerpf(_mesa,h,smoothstep(420.,950.,Vector2(x,z).distance_to(ELEVATOR)))
 	# Keep clear of the deck: a bank no steeper than the cap slope, eased in so it is never a flat cut.
 	var k:=_capk[j]
 	if k<2.: k*=.62+.3*_patch.get_noise_2d(x*1.3,z*1.3)
@@ -573,19 +591,27 @@ func _plan_chunks():
 				var cc=c+Vector2i(dx,dz)
 				var dd=Vector2((cc.x+.5)*CELL,(cc.y+.5)*CELL).distance_to(Vector2(p.x,p.z))
 				if dd<REACH: nearest[cc]=minf(nearest.get(cc,1e9),dd)
+	# Bare ground out to the space elevator and round it, beyond the course's own reach.
+	for x in range(-1300,1301,int(CELL)):
+		for z in range(-1300,3401,int(CELL)):
+			var cc=Vector2i(floori((ELEVATOR.x+x)/CELL),floori((ELEVATOR.y+z)/CELL))
+			if not nearest.has(cc): nearest[cc]=REACH
 	for cc in nearest:
 		var dd:float=nearest[cc]
 		_chunks.append([cc.x,cc.y,4 if dd<200. else (8 if dd<620. else (16 if dd<1150. else 32)),dd])
 	_results.resize(_chunks.size())
 
 # Runs on worker threads: heights, normals, biome colours, water and scatter.
+# GDScript patches untyped operators in place the first time they run, which crashes when two threads
+# do it together, so every operand in _chunk and in what it calls is typed.
 func _chunk(index:int):
-	var c=_chunks[index]
+	var c:Array=_chunks[index]
 	var step:int=c[2]
+	var reach:float=c[3]
 	var n:int=int(float(int(CELL))/step)
 	var m:=n+3
-	var x0:float=c[0]*CELL-step
-	var z0:float=c[1]*CELL-step
+	var x0:float=float(c[0])*CELL-step
+	var z0:float=float(c[1])*CELL-step
 	var hs:=PackedFloat32Array()
 	var fis:=PackedFloat32Array()
 	var ds:=PackedFloat32Array()
@@ -639,7 +665,8 @@ func _chunk(index:int):
 			indices[q]=a; indices[q+1]=a+1; indices[q+2]=a+m
 			indices[q+3]=a+1; indices[q+4]=a+m+1; indices[q+5]=a+m
 			q+=6
-	var out={"verts":verts,"normals":normals,"colors":colors,"uvs":uvs,"indices":indices,"scatter":{}}
+	var scatter:={}
+	var out:={"verts":verts,"normals":normals,"colors":colors,"uvs":uvs,"indices":indices,"scatter":scatter}
 	if low<level:
 		# Flat sheet with baked depth, kept only where the bed is below it.
 		var w:=maxi(1,int(8./step))
@@ -653,8 +680,10 @@ func _chunk(index:int):
 				wv.append(Vector3(x0+(ix*w+1)*step,level,z0+(iz*w+1)*step))
 				var wp:=Vector3(x0+(ix*w+1)*step,level,z0+(iz*w+1)*step)
 				var foam:=0.
-				for f in _spots:
-					if absf(f[1].y-level)<2.: foam=maxf(foam,1.-smoothstep(f[2]*.25,f[2]*.9+12.,Vector2(wp.x-f[1].x,wp.z-f[1].z).length()))
+				for f:Array in _spots:
+					var pool:Vector3=f[1]
+					var width:float=f[2]
+					if absf(pool.y-level)<2.: foam=maxf(foam,1.-smoothstep(width*.25,width*.9+12.,Vector2(wp.x-pool.x,wp.z-pool.z).length()))
 				wc.append(Color(clampf((level-hs[k])/6.,0.,1.),foam,0))
 		for iz in wm-1:
 			for ix in wm-1:
@@ -662,18 +691,25 @@ func _chunk(index:int):
 				if wc[a].r+wc[a+1].r+wc[a+wm].r+wc[a+wm+1].r<=0.: continue
 				wi.append_array(PackedInt32Array([a,a+1,a+wm,a+1,a+wm+1,a+wm]))
 		if wi.size(): out.water=[wv,wc,wi]
-	if c[3]<1300.: out.rejects=_scatter(c,m,step,x0,z0,hs,fis,ds,level,out.scatter)
+	if reach<1300.: out.rejects=_scatter(c,m,step,x0,z0,hs,fis,ds,level,scatter)
 	_results[index]=out
 
-func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,level:float,out:Dictionary)->int:
+func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,level:float,out:Dictionary)->int:
 	var rejected:=0
-	var rng=RandomNumberGenerator.new()
+	var rng:=RandomNumberGenerator.new()
 	rng.seed=hash([c[0],c[1],track.course_seed])
 	var centre:=int(fis[(m*m)>>1])
 	var wide:=int(170./4.)
-	for rule in _rules:
-		if c[3]>rule[3]+140. or c[3]<rule[2]-140.: continue
-		var weights:Array=rule[4]
+	var cx:float=c[0]
+	var cz:float=c[1]
+	var reach:float=c[3]
+	for rule:Array in _rules:
+		var nearest:float=rule[2]
+		var furthest:float=rule[3]
+		if reach>furthest+140. or reach<nearest-140.: continue
+		var small:float=rule[5]
+		var large:float=rule[6]
+		var weights:=PackedFloat64Array(rule[4])
 		var any:=0.
 		for b in 6:
 			if weights[b]>0.: any+=_biome[b][clampi(centre-wide,0,_n-1)]+_biome[b][centre]+_biome[b][clampi(centre+wide,0,_n-1)]
@@ -683,11 +719,11 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 		var spacing:float=rule[1]
 		var cell:float=RANGE[kind][2]
 		var count:=int(CELL/spacing)
-		var tree:=kind in ["tree","copse","shoretree","far","copsefar"]
+		var tree:=kind in ["tree","under","copse","shoretree","far","copsefar"]
 		for gz in count:
 			for gx in count:
-				var px:float=c[0]*CELL+(gx+rng.randf())*spacing
-				var pz:float=c[1]*CELL+(gz+rng.randf())*spacing
+				var px:float=cx*CELL+(gx+rng.randf())*spacing
+				var pz:float=cz*CELL+(gz+rng.randf())*spacing
 				var roll:=rng.randf()
 				var u:=(px-x0)/step
 				var v:=(pz-z0)/step
@@ -695,11 +731,16 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 				var iz:=int(v)
 				var k:=iz*m+ix
 				var ad:=absf(ds[k])
-				if ad>rule[3] or ad<rule[2]: continue
+				if ad>furthest or ad<nearest: continue
 				var j:=int(fis[k])
 				var p:=0.
 				for b in 6: p+=weights[b]*_biome[b][j]
-				if tree: p*=1.-.35*smoothstep(120.,330.,ad)
+				if tree:
+					p*=1.-.35*smoothstep(120.,330.,ad)
+					# Groves and glades: the big trees stand in groups and the understorey takes the light between.
+					var grove:=smoothstep(-.32,.22,_patch.get_noise_2d(px*2.1,pz*2.1))
+					if kind=="tree" or kind=="far": p*=.3+1.*grove
+					elif kind=="under": p*=1.25-.8*grove
 				elif kind=="grass": p*=1.-smoothstep(28.,44.,ad)
 				# The sward thins with distance; past it the terrain's meadow colour carries the lawn.
 				elif kind=="patch": p*=1.-.85*smoothstep(26.,78.,ad)
@@ -712,20 +753,24 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 				var steep:=slope.length()
 				var depth:=level-h
 				var id:String=names[rng.randi()%names.size()]
-				var sc:=rng.randf_range(rule[5],rule[6])
+				# Forests hold many small trees and few great ones.
+				var sc:=lerpf(small,large,pow(rng.randf(),1.5) if tree else rng.randf())
+				var tall:float=_height[id]
 				var y:=h
-				match kind:
-					"reed":
-						if depth<-.25 or depth>.8: continue
-					"lily":
-						if depth<.3 or depth>2.6 or _patch.get_noise_2d(px*4.,pz*4.)<.05: continue
-						y=level+.02
-					"shoretree":
-						if depth>-.2 or depth<-4.5 or steep>.5: continue
-					"cliff":
-						if steep<.62: continue
-					_:
-						if depth>-.15: continue
+				if kind=="reed":
+					if depth<-.25 or depth>.8: continue
+				elif kind=="lily":
+					if depth<.3 or depth>2.6 or _patch.get_noise_2d(px*4.,pz*4.)<.05: continue
+					y=level+.02
+				elif kind=="shoretree":
+					if depth>-.2 or depth<-4.5 or steep>.5: continue
+				elif kind=="cliff":
+					# The gorge is dressed by gorge_ledges; a slab on its lip stands up like a box.
+					if steep<.62 or absf((fis[k]-_start)*4.-11300.)<170.: continue
+					# The slope must go on above it, or the slab overhangs the crest like a blade.
+					var up:=slope.normalized()*tall*sc*.7
+					if height(px+up.x,pz+up.y)<h+up.length()*steep*.6: continue
+				elif depth>-.15: continue
 				if tree or kind=="small":
 					var open:=false
 					# Clearing round each herd plus a sight-line wedge back to the road.
@@ -738,15 +783,17 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 					if steep>.65: continue
 					if _biome[4][j]>.5 and rng.randf()<smoothstep(390.,455.,h): continue
 					if kind.begins_with("copse") and _patch.get_noise_2d(px,pz)<.12: continue
+				# No meadow on bare rock or above the snowline.
+				if kind in ["small","grass","flower","patch","drift"] and (h>rng.randf_range(400.,440.) or steep>(1.1 if kind=="small" else .75)): continue
 				if kind=="flower" and _patch.get_noise_2d(px*3.,pz*3.)<.1: continue
 				# Nothing reaches into the driving corridor. Low growth may sit under the deck.
-				if y+_height[id]*sc>_deck[j]-2.5 and ad<(20. if kind=="cliff" else 13.)+_reach(id,sc,_deck[j]+6.-y):
+				if y+tall*sc>_deck[j]-2.5 and ad<(20. if kind=="cliff" else 13.)+_reach(id,sc,_deck[j]+6.-y):
 					rejected+=1
 					continue
 				var orientation:=Basis(Vector3.UP,rng.randf()*TAU)
 				if kind=="rock":
 					orientation=Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU)
-					y-=_height[id]*sc*.18
+					y-=tall*sc*.18
 				elif kind=="cliff":
 					# Local +Z faces out of the slope.
 					# The slab lies back along the slope, a little more upright than the ground, and is sunk
@@ -754,7 +801,7 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 					var face:=(Vector3(-slope.x,1.,-slope.y).normalized()+Vector3(-slope.x,0.,-slope.y).normalized()*.3).normalized()
 					var across:=Vector3.UP.cross(face).normalized()
 					orientation=Basis(across,face.cross(across),face).rotated(face,rng.randf_range(-.2,.2))
-					var sink:Vector3=orientation.y*-_height[id]*sc*.5-face*2.4*sc
+					var sink:Vector3=orientation.y*-tall*sc*.5-face*2.4*sc
 					px+=sink.x
 					y+=sink.y
 					pz+=sink.z
@@ -762,17 +809,18 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 				elif id.begins_with("Log"):
 					# Lie along the ground, not propped on it: tilt to the slope and sink a third.
 					orientation=Basis(Quaternion(Vector3.UP,Vector3(-slope.x,1.,-slope.y).normalized()))*orientation
-					y-=_height[id]*sc*.35
+					y-=tall*sc*.35
 				var tag:=kind
 				var grid:=cell
-				if kind in ["tree","copse","shoretree"]:
+				if kind in ["tree","under","copse","shoretree"]:
 					if ad<HERO_BAND: grid=48.
 					else:
-						tag="mid"
+						tag="card"
 						grid=96.
 				var key:=id+"|"+tag+"|"+str(floori(px/grid))+"|"+str(floori(pz/grid))
 				if not out.has(key): out[key]=[]
-				out[key].append(Transform3D(orientation.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
+				var batch:Array=out[key]
+				batch.append(Transform3D(orientation.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
 
 	return rejected
 
@@ -831,6 +879,7 @@ func _assemble():
 	relief.noise.fractal_octaves=4
 	ground.set_shader_parameter("macro_n",relief)
 	mats.terrain=ground
+	_backdrop(ground)
 	var ripples=NoiseTexture2D.new()
 	ripples.seamless=true
 	ripples.as_normal_map=true
@@ -892,16 +941,11 @@ func _assemble():
 			var kind:String=key.get_slice("|",1)
 			var items:Array=r.scatter[key]
 			instances+=items.size()
-			if kind in ["tree","copse","shoretree","mid"]:
-				var mid:=models.has(id+"_mid")
+			if kind in ["tree","under","copse","shoretree","card"]:
 				var start:=0.
-				if kind!="mid":
-					var full:=_tree_batch(id,items,0.,NEAR_TREES)
-					full.lod_bias=3.
-					start=NEAR_TREES
-				if mid:
-					_tree_batch(id+"_mid",_mid_fit(id,items),start,MID_TREES)
-					start=MID_TREES
+				if kind!="card":
+					start=NEAR_UNDER if kind=="under" else NEAR_TREES
+					_tree_batch(id,items,0.,start).lod_bias=3.
 				var group := id+"|"+str(start)
 				if not crowns.has(group): crowns[group]=[]
 				crowns[group].append_array(items)
@@ -911,6 +955,7 @@ func _assemble():
 					batch.layers=16 # Omit ground clutter from cubemap captures.
 		for group in crowns:
 			var cards:=_tree_batch(group.get_slice("|",0)+"_far",crowns[group],float(group.get_slice("|",1)),1600.)
+			cards.extra_cull_margin=12. # the quad turns in the shader
 			_shade(cards)
 	_results.clear()
 	for key in _placed:
@@ -925,21 +970,12 @@ func _assemble():
 	print("Preserve wildlife ",_wild)
 	print("Preserve chunks ",_chunks.size()," instances ",instances," corridor rejects ",corridor_rejects)
 
-# flora.glb's _mid crowns are 25-30 % wider than the hero tree: squeeze them to the hero's footprint
-# at placement (keeps the imported LODs), so the hand-over over the near blend does not swell the crown.
-func _mid_fit(id:String,items:Array)->Array:
-	var a:=mesh(id).get_aabb().size
-	var b:=mesh(id+"_mid").get_aabb().size
-	var fix:=Basis.from_scale(Vector3(a.x/b.x,1.,a.z/b.z))
-	var out=[]
-	for t in items: out.append(Transform3D(t.basis*fix,t.origin))
-	return out
-
 func _shade(cards:MultiMeshInstance3D):
 	var shade=MultiMeshInstance3D.new()
 	shade.multimesh=cards.multimesh
 	shade.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	shade.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	shade.extra_cull_margin=12.
 	shade.visibility_range_end=170.+cards.multimesh.get_aabb().size.length()*.25
 	shade.visibility_range_end_margin=40.
 	shade.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
@@ -1025,9 +1061,11 @@ func road():
 	n.mesh=st.commit()
 	n.layers=4
 	road_material=ShaderMaterial.new()
-	# Same surface as the city without the electro-adhesion rails at 7.5 km.
+	# Same surface as the city without the electro-adhesion rails at 7.5 km, in neutral grey stone rather than wet blue tar.
 	var shader=Shader.new()
-	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
+	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")\
+		.replace("vec3(.053,.064,.092)","vec3(.067,.067,.068)").replace("oil*vec3(.021,.006,.038)","oil*vec3(.008,.008,.009)")\
+		.replace("base_rough-=.19*seal","base_rough-=.06*seal").replace("SPECULAR+=.14*seal","SPECULAR+=.04*seal")
 	road_material.shader=shader
 	road_material.set_shader_parameter("guide_light", Vector3(.16,.84,.46))
 	var noise=FastNoiseLite.new()
@@ -1162,12 +1200,10 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		streaks.generate_mipmaps=true
 		streaks.noise=FastNoiseLite.new()
 		streaks.noise.frequency=.02
-		for key in ["falls","falls1","falls2","spray"]:
+		for key in ["falls","spray"]:
 			mats[key]=ShaderMaterial.new()
 			mats[key].shader=load("res://falls.gdshader")
 			mats[key].set_shader_parameter("streaks",streaks)
-		mats.falls1.set_shader_parameter("layer",1.)
-		mats.falls2.set_shader_parameter("layer",2.)
 		mats.spray.set_shader_parameter("spray",true)
 	var rows=[]
 	var run=0.
@@ -1178,29 +1214,26 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		p+=away*9.*smoothstep(top.y-2.,top.y-30.,p.y)
 		if i: run+=p.distance_to(rows[-1][0])
 		rows.append([p,run])
-	# One translucent body sheet; the visible water is the falling clumps and spray below.
-	for layer in 1:
-		var st=SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var half=width*[.5,.36,.26][layer]
-		for i in 32:
-			for c in 6:
-				for k in [[i,c],[i,c+1],[i+1,c],[i,c+1],[i+1,c+1],[i+1,c]]:
-					var u=k[1]/6.
-					var row=rows[k[0]]
-					st.set_uv(Vector2(u,row[1]/width))
-					st.set_uv2(Vector2(row[1]/run,0))
-					# The middle of the sheet bellies out from the wall.
-					st.add_vertex(row[0]+side*(u*2.-1.)*half+away*(sin(u*PI)*width*.05+layer*(.6+width*.02)))
-		st.generate_normals()
-		var sheet=MeshInstance3D.new()
-		sheet.mesh=st.commit()
-		sheet.material_override=[mats.falls,mats.falls1,mats.falls2][layer]
-		sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		sheet.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
-		add_child(sheet)
-	# Falling water as broken white clumps: soft billboards dropped from the lip under gravity,
-	# spreading and thinning as they fall, so the fall reads white and broken, not striped.
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 32:
+		for c in 6:
+			for k in [[i,c],[i,c+1],[i+1,c],[i,c+1],[i+1,c+1],[i+1,c]]:
+				var u=k[1]/3.-1.
+				var row=rows[k[0]]
+				st.set_uv(Vector2(u*width*.5+top.x,u))
+				st.set_uv2(Vector2(row[1]/run,run))
+				# The middle of the sheet bellies out from the wall.
+				st.add_vertex(row[0]+side*u*width*.5+away*cos(u*PI*.5)*width*.05)
+	st.generate_normals()
+	var sheet=MeshInstance3D.new()
+	sheet.mesh=st.commit()
+	sheet.material_override=mats.falls
+	sheet.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	sheet.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	add_child(sheet)
+	# Loose water thrown clear of the sheet: soft billboards dropped from the lip under gravity,
+	# spreading and thinning as they fall.
 	var drop_h=top.y-bottom.y
 	var fall_t=sqrt(2.*maxf(drop_h,10.)/9.8)
 	# Several strands of uneven width and density across the lip, not one uniform curtain.
@@ -1217,7 +1250,7 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		var dens:float=st_[2]
 		var ox:float=(st_[0]-.5)*width
 		var clumps=GPUParticles3D.new()
-		clumps.amount=clampi(int(width*24.*sw*dens),60,900)
+		clumps.amount=clampi(int(width*7.*sw*dens),20,260)
 		clumps.lifetime=fall_t
 		clumps.preprocess=fall_t
 		clumps.randomness=.5
@@ -1342,7 +1375,24 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 func structures():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=track.course_seed+77
-	for s in [0,track.MID,track.HIGH,int(track.length_m)]: place("Gate",track.frame(s))
+	var lettering:=SystemFont.new()
+	lettering.font_names=PackedStringArray(["Avenir Next","Helvetica Neue","Arial"])
+	lettering.font_weight=800
+	lettering.font_italic=true
+	for gate in [[0,"OLD GROWTH"],[track.MID,"REWILD"],[track.HIGH,"ALPINE"],[int(track.length_m),"FINISH"]]:
+		var frame:Transform3D=track.frame(gate[0])
+		place("Gate",frame)
+		var l:=Label3D.new()
+		l.text=gate[1]
+		l.font=lettering
+		l.font_size=150
+		l.pixel_size=.0125
+		l.modulate=Color("e9f3df")
+		l.outline_size=0
+		l.double_sided=false
+		l.visibility_range_end=700.
+		l.transform=frame.translated_local(Vector3(0,10.85,.09))
+		add_child(l)
 	# Old growth: ringed giants flank the road, some joined by a canopy walk overhead.
 	for i in 3: stand("MistHarvester",420+i*900,[52,-64,58][i],rng.randf()*TAU)
 	for i in 6:
@@ -1524,27 +1574,94 @@ void fragment(){ float on=step(.6,fract(TIME*.75+beat)); ALBEDO=vec3(1.,.13,.05)
 func _ground(p:Vector2)->Vector3:
 	return Vector3(p.x,height(p.x,p.y),p.y)
 
-# A big piece drawn through the PULL rule. group is the world point its scale is taken from,
-# so the parts of one site keep their order in depth.
-func _far_add(id:String,t:Transform3D,group:Vector3)->MeshInstance3D:
+# A big piece beyond the reserve. It stands at its true place; far.gdshader keeps it inside the view range.
+func _far_add(id:String,t:Transform3D)->MeshInstance3D:
 	var n=MeshInstance3D.new()
 	n.mesh=mesh(id)
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+	n.extra_cull_margin=16384.   # past the far plane, where the engine would drop it
+	n.transform=t
 	add_child(n)
-	# Own copies of the lit materials, so _animate_tech can add the haze of the true distance (fog only sees
-	# the pulled-in one). No alpha: the albedo fades and the fog colour comes back as emission.
-	var hazed=[]
 	for i in n.mesh.get_surface_count():
-		var src=n.mesh.surface_get_material(i)
-		if src is BaseMaterial3D and not src.emission_enabled:
-			var m:BaseMaterial3D=src.duplicate()
-			m.emission_enabled=true
-			m.emission=Color.BLACK
-			n.set_surface_override_material(i,m)
-			hazed.append([m,src.albedo_color])
-	_far.append([n,t,group,hazed])
+		n.set_surface_override_material(i,_far_material(n.mesh.surface_get_material(i)))
 	return n
+
+func _far_material(src:Material)->ShaderMaterial:
+	if not _mat_cache.has(src.get_rid()):
+		var m:=ShaderMaterial.new()
+		m.shader=load("res://far.gdshader")
+		if src is BaseMaterial3D:
+			m.set_shader_parameter("albedo",src.albedo_color)
+			if src.albedo_texture: m.set_shader_parameter("albedo_tex",src.albedo_texture)
+			if src.normal_texture: m.set_shader_parameter("normal_tex",src.normal_texture)
+			if src.roughness_texture: m.set_shader_parameter("orm_tex",src.roughness_texture)
+			m.set_shader_parameter("roughness",src.roughness)
+			m.set_shader_parameter("metallic",src.metallic)
+			if src.emission_enabled:
+				m.set_shader_parameter("emission",src.emission)
+				m.set_shader_parameter("energy",src.emission_energy_multiplier)
+		else:
+			m.set_shader_parameter("blink",true)
+			m.set_shader_parameter("albedo",Color.BLACK)
+			m.set_shader_parameter("emission",Color(1.,.4,.25))
+			m.set_shader_parameter("energy",12.)
+		_mat_cache[src.get_rid()]=m
+		_far_mats.append(m)
+	return _mat_cache[src.get_rid()]
+
+# The land past the view range, on a 32 m grid taken from the finished chunks, so far landmarks stand on ground
+# instead of in the haze. The engine drops a whole chunk that meets the far plane, so this starts one chunk sooner,
+# a little behind the real ground.
+func _backdrop(ground:ShaderMaterial):
+	var far:ShaderMaterial=ground.duplicate()
+	far.shader=Shader.new()
+	far.shader.code=ground.shader.code.replace("shader_type spatial;","shader_type spatial;\nrender_mode skip_vertex_transform;\n#include \"res://far_depth.gdshaderinc\"\nvarying float depth;")\
+		.replace("canyon=UV.x;}","canyon=UV.x;vec3 view=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;depth=-view.z;POSITION=far_clip(PROJECTION_MATRIX,view,4.);VERTEX=far_haze(view,far_plane);}")\
+		.replace("void fragment(){","void fragment(){\n if(depth<far_plane-280.) discard;")\
+		.replace("+nxy(macro_n,wp.xz*.0131+.3)*.6","")   # its 76 m tile repeats visibly on a whole mountain
+	mats.backdrop=far
+	_far_mats.append(far)
+	var bands:={}
+	for i in _chunks.size():
+		var band:int=floori(_chunks[i][1]/8.)
+		if not bands.has(band):
+			var empty:=[]
+			empty.resize(Mesh.ARRAY_MAX)
+			empty[Mesh.ARRAY_VERTEX]=PackedVector3Array()
+			empty[Mesh.ARRAY_NORMAL]=PackedVector3Array()
+			empty[Mesh.ARRAY_COLOR]=PackedColorArray()
+			empty[Mesh.ARRAY_TEX_UV]=PackedVector2Array()
+			empty[Mesh.ARRAY_INDEX]=PackedInt32Array()
+			bands[band]=empty
+		var a:Array=bands[band]
+		var r:Dictionary=_results[i]
+		var step:int=_chunks[i][2]
+		var m:=int(CELL)/step+3
+		var level:float=r.water[0][0].y if r.has("water") else -1e9
+		var first:int=a[Mesh.ARRAY_VERTEX].size()
+		for iz in 7:
+			for ix in 7:
+				var k:=(1+iz*32/step)*m+1+ix*32/step
+				var v:Vector3=r.verts[k]
+				a[Mesh.ARRAY_NORMAL].append(r.normals[k] if v.y>level else Vector3.UP)
+				v.y=maxf(v.y,level)
+				a[Mesh.ARRAY_VERTEX].append(v)
+				a[Mesh.ARRAY_COLOR].append(r.colors[k])
+				a[Mesh.ARRAY_TEX_UV].append(r.uvs[k])
+				if ix<6 and iz<6:
+					var q:=first+iz*7+ix
+					a[Mesh.ARRAY_INDEX].append_array(PackedInt32Array([q,q+1,q+7,q+1,q+8,q+7]))
+	for band in bands:
+		var land:=MeshInstance3D.new()
+		land.mesh=ArrayMesh.new()
+		land.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,bands[band])
+		land.material_override=far
+		land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		land.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
+		land.extra_cull_margin=16384.
+		add_child(land)
+		_bands.append([land,band*8.*CELL])
 
 # Highest ground in a band beside the course, for ridge pylons and cliff-edge outposts.
 func _ridge_spot(s0:float,s1:float,side:int,d0:float,d1:float)->Vector3:
@@ -1563,29 +1680,25 @@ func tech():
 	if not _tech: return
 	var rng=RandomNumberGenerator.new()
 	rng.seed=track.course_seed+2101
-	# Space elevator ground station past the glacier; the painted tether rises out of it.
-	var e=_ground(ELEVATOR)
-	var anchor=Transform3D(Basis(Vector3.UP,.3).scaled(Vector3.ONE*1.8),e)
-	_far_add("ElevatorAnchor",anchor,e)
-	_far_add("Tether3D",anchor,e)
-	for i in 3: _climbers.append([_far_add("Climber",anchor,e),i])
+	# Space elevator ground station on its plateau past the glacier; the painted tether rises out of it.
+	_anchor=Transform3D(Basis(Vector3.UP,.3).scaled(Vector3.ONE*1.8),_ground(ELEVATOR)+Vector3(0,14,0))
+	_far_add("ElevatorAnchor",_anchor)
+	_far_add("Tether3D",_anchor)
+	for i in 3: _climbers.append(_far_add("Climber",_anchor))
 	# Spaceport on the western shelf: tower, mount and rocket, a sister pad, tank farm and landing pads.
-	var p=_ground(PORT)
-	var port=Transform3D(Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.5),p)
-	_far_add("LaunchTower",port,p)
-	_far_add("LaunchMount",port.translated_local(Vector3(30,0,0)),p)
+	var port=Transform3D(Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.5),_ground(PORT))
+	_far_add("LaunchTower",port)
+	_far_add("LaunchMount",port.translated_local(Vector3(30,0,0)))
 	var rocket=port.translated_local(Vector3(30,24,0))
-	_rocket=[_far_add("Rocket",rocket,p),_far_add("Plume",rocket,p),rocket,p]
+	_rocket=[_far_add("Rocket",rocket),_far_add("Plume",rocket),rocket]
 	_rocket[1].visible=false
-	_far_add("LaunchTower",port.translated_local(Vector3(0,0,-260)),p)
-	_far_add("LaunchMount",port.translated_local(Vector3(30,0,-260)),p)
-	_far_add("Rocket",port.translated_local(Vector3(30,24,-260)),p)
-	_far_add("TankFarm",port.translated_local(Vector3(-170,0,-120)),p)
-	for k in 3: _far_add("LandingPad",port.translated_local(Vector3(140+k*110,0,120)),p)
+	_far_add("LaunchTower",port.translated_local(Vector3(0,0,-260)))
+	_far_add("LaunchMount",port.translated_local(Vector3(30,0,-260)))
+	_far_add("Rocket",port.translated_local(Vector3(30,24,-260)))
+	_far_add("TankFarm",port.translated_local(Vector3(-170,0,-120)))
+	for k in 3: _far_add("LandingPad",port.translated_local(Vector3(140+k*110,0,120)))
 	# Arcologies at the reserve boundary, over the treeline.
-	for a in ARCOLOGY:
-		var g=_ground(a[0])
-		_far_add(a[1],Transform3D(Basis(Vector3.UP,a[2]),g),g)
+	for a in ARCOLOGY: _far_add(a[1],Transform3D(Basis(Vector3.UP,a[2]),_ground(a[0])))
 	# Atmosphere pylons and weather masts on the ridgelines, alternating sides.
 	var k=0
 	for s in range(900,13400,620):
@@ -1602,12 +1715,16 @@ func tech():
 		var b3=Vector3(v[1].x,v[3],v[1].y)
 		var run=b3-a3
 		var orientation=Basis.looking_at(run.normalized()).scaled(Vector3.ONE*1.4)
+		var plumb=Basis.looking_at((run*Vector3(1,0,1)).normalized()).scaled(Vector3.ONE*1.4)
 		var spans=ceili(run.length()/140.)
 		for i in spans:
 			var c=a3+run*(i+.5)/spans
 			place("ViaductDeck",Transform3D(orientation,c))
 			# Piers only where the deck is off the ground.
-			if height(c.x,c.z)<c.y-12.: place("ViaductPier",Transform3D(orientation,c+Vector3(0,-9.8,0)))
+			var ground=height(c.x,c.z)
+			if ground<c.y-12.:
+				place("ViaductPier",Transform3D(plumb,c))
+				place("ViaductFoot",Transform3D(plumb,Vector3(c.x,ground,c.z)))
 		var train=MeshInstance3D.new()
 		train.mesh=mesh("PodTrain")
 		train.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1622,23 +1739,22 @@ func tech():
 		var face=_fw[int(l.x)]
 		place("Outpost",Transform3D(Basis.looking_at(Vector3(-face.z,0,face.x)*-o[2]).scaled(Vector3.ONE*1.6),spot))
 
-# Per frame: the PULL rule for the big pieces, the climbers, the trains and the rocket.
+# Per frame: the view range for the far shaders, the climbers, the trains and the rocket.
 func _animate_tech(game):
-	if _far.is_empty(): return
+	if _climbers.is_empty(): return
 	var cam=get_viewport().get_camera_3d()
 	if not cam: return
 	var eye=cam.global_position
+	if _far_plane!=cam.far:
+		_far_plane=cam.far
+		for m in _far_mats: m.set_shader_parameter("far_plane",_far_plane)
+	for b in _bands: b[0].visible=b[1]<eye.z
 	var now=Time.get_ticks_msec()*.001
 	for i in _climbers.size():
-		var c=_climbers[i]
-		var f=fmod(now*.004+c[1]*.33,1.)
-		var y=300.+(1.-f if c[1]==1 else f)*2300.
-		var anchor:Transform3D=_far[1][1]
-		_far[_far.find_custom(func(x): return x[0]==c[0])][1]=anchor.translated_local(Vector3(0,y,0))
+		var f=fmod(now*.004+i*.33,1.)
+		_climbers[i].transform=_anchor.translated_local(Vector3(0,300.+(1.-f if i==1 else f)*2300.,0))
 	if _rocket.size():
 		var t=game.race.elapsed-_lit if game.race and _lit>=0. and _next_launch==1 else -1.
-		var ri=_far.find_custom(func(x): return x[0]==_rocket[0])
-		var pi_=_far.find_custom(func(x): return x[0]==_rocket[1])
 		var base:Transform3D=_rocket[2]
 		if t>=0.:
 			# Rides the painted plume's head (sky_day.gdshader launch arc), so the two stay one rocket.
@@ -1653,26 +1769,14 @@ func _animate_tech(game):
 			var axis:Vector3=(head.call(u+.02)-at).normalized()
 			var side:=axis.cross(Vector3.FORWARD).normalized()
 			var lift=Transform3D(Basis(side,axis,side.cross(axis)),at)
-			_far[ri][1]=lift
-			_far[pi_][1]=lift
+			_rocket[0].transform=lift
+			_rocket[1].transform=lift
 			_rocket[0].visible=t<45.
 			_rocket[1].visible=t<41.
 		else:
-			_far[ri][1]=base
+			_rocket[0].transform=base
 			_rocket[0].visible=true
 			_rocket[1].visible=false
-	for f in _far:
-		var t:Transform3D=f[1]
-		var v:float=(f[2]-eye).length()
-		var k:=minf(1.,PULL/maxf(v,1.))
-		f[0].global_transform=Transform3D(t.basis.scaled(Vector3.ONE*k),eye+(t.origin-eye)*k)
-		# Extra haze for the distance beyond PULL, at a quarter of the scene fog so the pieces stay legible.
-		var haze:float=0.
-		if v>PULL: haze=1.-exp(-game.env.fog_density*(v-PULL)*.25)
-		var fog_c:Color=game.env.fog_light_color*haze
-		for h in f[3]:
-			h[0].albedo_color=h[1]*(1.-haze)
-			h[0].emission=fog_c
 	for train in _trains:
 		var f=fmod(now*.012+train[3],1.)
 		# Grow out of and shrink into the deck ends instead of popping.
@@ -1682,7 +1786,7 @@ func _animate_tech(game):
 		train[0].global_transform=Transform3D(Basis.looking_at((train[2]-train[1]).normalized()).scaled(Vector3(1.4,1.4,1.4*grow)),pos+Vector3(0,.4,0))
 	var sky:ShaderMaterial=game.env.sky.sky_material
 	sky.set_shader_parameter("port3d",true)
-	var e:Vector3=_far[0][1].origin-eye
+	var e:Vector3=_anchor.origin-eye
 	sky.set_shader_parameter("elev_az",atan2(e.x,-e.z))
 	var b:Vector3=(_rocket[2] as Transform3D).origin-eye
 	sky.set_shader_parameter("pad_dir",Vector2(atan2(b.x,-b.z),atan2(b.y,Vector2(b.x,b.z).length())))
@@ -1895,7 +1999,7 @@ func mist(t,size,density):
 
 # Cache only the standard course. Seeded events never grow the cache or
 # reuse another layout. Bump the version when changing terrain generation.
-const TERRAIN_CACHE := "user://preserve-grid-v1.bin"
+const TERRAIN_CACHE := "user://preserve-grid-v11.bin"
 
 func _terrain_key() -> int:
 	return hash([Engine.get_version_info().hex,track.course_seed,_chunks,_rules,_spots,_radius,_height,HERO_BAND])
@@ -1985,11 +2089,11 @@ func configure_bounce(_source:Environment):
 # s, sun elevation and bearing right of -Z in degrees, sun colour, sun energy,
 # fog density, fog colour, exposure, haze, cloud cover, volumetric density, ambient
 const AIR=[
-	[0,13,-16,"ffc896",3.6,.0011,"7f9ea4",.98,.75,.4,.011,.62],
-	[2500,15,-18,"ffd0a0",3.2,.0010,"8daab2",.92,.7,.4,.008,.75],
-	[3100,22,-24,"ffe6c8",2.7,.0004,"b4c8da",.76,.28,.38,.0015,.95],
-	[4700,46,38,"fff3e2",2.8,.0005,"a9c6e4",.68,.3,.4,.0016,1.],
-	[7500,50,58,"fff3e2",2.8,.0005,"a9c6e4",.68,.25,.34,.0015,1.],
+	[0,15,-16,"ffd2a6",3.9,.0008,"8aa6ad",1.04,.5,.4,.0065,.7],
+	[2500,17,-18,"ffd8b0",3.5,.0007,"94aeb8",.96,.42,.4,.0045,.8],
+	[3100,22,-24,"ffe6c8",2.9,.0003,"a9c4de",.78,.2,.38,.0009,.95],
+	[4700,46,38,"fff3e2",3.1,.0003,"9dc0e6",.72,.12,.42,.0008,1.],
+	[7500,50,58,"fff3e2",3.1,.0003,"9dc0e6",.72,.1,.36,.0007,1.],
 	[8800,40,72,"fff8f0",2.9,.0004,"9dbde6",.64,.1,.3,.001,1.05],
 	[9640,38,72,"fff8f0",2.9,.0004,"9dbde6",.64,.1,.3,.001,1.05],
 	# The sun swings behind the road inside the tunnel so it lights the far gorge wall.
@@ -2035,7 +2139,8 @@ func atmosphere(game,s:float):
 			sky.set_shader_parameter("pad",float(_next_launch-1))
 		sky.set_shader_parameter("launch",game.race.elapsed-_lit if _lit>=0. else -1.)
 	_animate_tech(game)
-	if mats.has("terrain"): mats.terrain.set_shader_parameter("sun_dir",-game.sun.global_basis.z)
+	for id in ["terrain","backdrop"]:
+		if mats.has(id): mats[id].set_shader_parameter("sun_dir",-game.sun.global_basis.z)
 	# Copilot callout when the dominant biome changes (alpine has no line).
 	if game.race and game.race.countdown>0.: _vo_biome=-2
 	if game.race and game.race.countdown<=0. and game.race.get("sound"):
@@ -2098,6 +2203,7 @@ func _process(_dt):
 		cam.look_at(track.frame(v[0]+(v[3] if v.size()>3 else 70.))*Vector3(v[4] if v.size()>4 else 0.,v[5] if v.size()>5 else 1.5,0))
 		cam.fov=62
 		for car in race.opponents+[race.player]: car.visible=false
+	RenderingServer.force_draw(false) # macOS stops drawing a covered window
 	_look_wait+=1
 	if _look_wait==50:
 		var v:PackedFloat64Array=_look.pop_front()

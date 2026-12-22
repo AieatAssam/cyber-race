@@ -19,8 +19,8 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
-| Fir Sapling Medium | whole real branches rendered to `leaf_sequoia` cards (albedo + normal), regraded blue-green | https://polyhaven.com/a/fir_sapling_medium | CC0 |
-| Pine Sapling Medium | whole real branches rendered to `leaf_pine` cards (albedo + normal) | https://polyhaven.com/a/pine_sapling_medium | CC0 |
+| Fir Sapling Medium | whole scanned limbs composed into forest-size branches, rendered to `leaf_sequoia` cards (albedo + normal): redwoods, fir, hemlock | https://polyhaven.com/a/fir_sapling_medium | CC0 |
+| Pine Sapling Medium | whole scanned limbs composed into branches, rendered to `leaf_pine` cards (albedo + normal) | https://polyhaven.com/a/pine_sapling_medium | CC0 |
 | Island Tree 02 | leaf sprites for `leaf_birch`, `leaf_oak`, `leaf_willow`, bushes | https://polyhaven.com/a/island_tree_02 | CC0 |
 | Fern 02 | `Fern_A/B` mesh, `leaf_fern` | https://polyhaven.com/a/fern_02 | CC0 |
 | Grass Medium 01 | grass tufts in `leaf_understory` | https://polyhaven.com/a/grass_medium_01 | CC0 |
@@ -33,7 +33,7 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Namaqualand Boulder 04 | `Boulder_A`, `rock_boulder_a` (graded to grey granite) | https://polyhaven.com/a/namaqualand_boulder_04 | CC0 |
 | Namaqualand Boulder 03 | `Boulder_B`, `rock_boulder_b` (graded to grey granite) | https://polyhaven.com/a/namaqualand_boulder_03 | CC0 |
 | Metasequoia Bark | `bark_sequoia`, `bark_sequoia_moss` | https://polyhaven.com/a/metasequoia_bark | CC0 |
-| Pine Bark | `bark_pine` | https://polyhaven.com/a/pine_bark | CC0 |
+| Pine Bark | `bark_pine`, dead wood | https://polyhaven.com/a/pine_bark | CC0 |
 | Jolcham Oak Bark 01 | `bark_oak` | https://polyhaven.com/a/jolcham_oak_bark_01 | CC0 |
 | Bark Willow | bark detail | https://polyhaven.com/a/bark_willow | CC0 |
 | Japanese Sycamore | `bark_birch` base (whitened) | https://polyhaven.com/a/japanese_sycamore | CC0 |

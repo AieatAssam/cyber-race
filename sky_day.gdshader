@@ -32,7 +32,7 @@ void sky(){
  float low=(1.-smoothstep(.05,.5,l.y))*glow;
  vec3 zenith=mix(vec3(.045,.17,.58),vec3(.20,.34,.56),haze)*mix(1.,.8,low);
  vec3 horizon=mix(vec3(.50,.70,.98),vec3(.80,.85,.90),haze);
- horizon=mix(horizon,vec3(1.15,.80,.52),low*(.35+.4*pow(a,2.)));
+ horizon=mix(horizon,vec3(1.15,.80,.52),low*(.08+.67*pow(a,3.)));
  vec3 col=mix(horizon,zenith,1.-exp(-y*mix(4.6,2.4,haze)));
  vec3 warm=mix(vec3(1.),vec3(1.,.72,.45),low);
  col+=warm*(pow(a,5.)*.22*(.35+haze)+pow(a,40.)*.55);
@@ -48,13 +48,19 @@ void sky(){
   vec3 ru=normalize(cross(RING_N,vec3(1,0,0)));
   float phi=atan(dot(d,vec3(1,0,0)),dot(d,ru));
   float k=fract(phi/.1047+.5)-.5;
-  // Wide sunlit hull, a twin truss band, a soft glow and bold stations, so it reads at a glance.
-  float hull=max(line(g,.0034),.8*line(g-.0092,.0013));
-  float stn=line(g+.0008,.0075)*line(k*.1047,.009);
-  float rglow=exp(-abs(g+.003)*90.)*.22;
-  float ring=(max(max(hull*.78,stn),rglow))*smoothstep(.0,.08,d.y);
-  col=mix(col,horizon*.62,line(g+.0045,.0012)*smoothstep(.0,.08,d.y)*.6);
-  col=mix(col,mix(horizon,sl*1.25,.85),ring*mix(.8,.55,haze));
+  // A box girder seen from below: sunlit top flange, side web with bulkheads, underside in its own shadow.
+  float up=g/.0036;
+  float hull=line(g,.0036);
+  float bay=line((fract(phi/.01309)-.5)*.01309,.0004);
+  float web=mix(.04,.5,smoothstep(-.35,-.05,up))*(1.-.3*bay)+.55*smoothstep(.4,.7,up);
+  // A handrail and its posts stand on the flange; round stations hang on the girder.
+  float rail=max(line(g-.0064,.0002),bay*line(g-.005,.0014))*.55;
+  vec2 q=vec2(k*.1047,g+.0006);
+  float stn=1.-smoothstep(0.,PX,length(max(abs(q)-vec2(.0055,.002),0.))-.0034);
+  float drum=(.05+.95*smoothstep(-.0035,.0045,q.y))*(1.-.3*line(abs(q.x)-.0046,.0003));
+  float ring=max(max(hull,stn),rail)*smoothstep(0.,.08,d.y);
+  vec3 steel=mix(horizon*.28,sl*1.2,clamp(mix(web,drum,stn),0.,1.));
+  col=mix(col,mix(horizon,steel,.9),ring*mix(.95,.75,haze));
   // Space elevator: tether from beyond the ranges up to its station on the ring.
   float top=atan(RING_N.z*cos(elev_az),RING_N.y);
   float dx=(az-elev_az)*ce;
@@ -93,10 +99,10 @@ void sky(){
  }
  vec2 p=d.xz/(y+.13)*1.45+vec2(3.1,7.7);
  float f=fbm(p);
- float m=smoothstep(1.4-cover,1.68-cover,f*1.9)*smoothstep(.015,.14,d.y);
+ float m=smoothstep(1.42-cover,1.62-cover,f*1.9)*smoothstep(.015,.14,d.y);
  float lit=clamp(.5+2.6*(f-fbm(p+l.xz*.14)),0.,1.);
  vec3 cloud=mix(vec3(.50,.57,.70),vec3(1.32,1.27,1.18),lit)*(1.+.5*pow(a,4.));
- cloud=mix(cloud,cloud*vec3(1.25,.92,.7),low*.7);
+ cloud=mix(cloud,cloud*vec3(1.2,.96,.78),low*.6);
  cloud=mix(cloud,horizon,exp(-y*6.5));
  col=mix(col,cloud,m*.94);
  col+=LIGHT0_COLOR*smoothstep(.99994,.99998,dot(d,l))*60.*(1.-m);
