@@ -4,7 +4,7 @@ Run from the project root:  blender -b --factory-startup --python tools/ocean_ki
 Dev knobs (env): ONLY=Name1,Name2 builds a subset (set OUT too), OUT=path redirects the GLB, RENDER=dir writes a review still per object.
 
 Original designs: sea-wall highway sections, tidal turbines, wave buoys, the dive tunnel and its portal, seabed glass tube,
-saddles and launch-shaft rings, kelp, corals and reef rock, drowned old-world towers and a broken overpass,
+saddles and launch-shaft rings, kelp, corals and reef rock, drowned old-world towers, sheared-open blocks, a buried street and a broken overpass,
 hydrothermal chimneys, a whale and fish, and the Halcyon floating arcology (terraces, spire, solar sails, garden
 pontoons, crown ring, ring-road pylons and rails).
 Concrete, rust, rock and leaves are baked down from the CC0 Poly Haven scans in nature/polyhaven (tools/polyhaven.py fetches
@@ -214,6 +214,12 @@ def tex_polyp():
     pbr('brain', rgb((1, .95, .82)) * A(.42 + .46 * r + .08 * septa), r + .06 * septa, .7, 0., .6 + .4 * r, 5.)
 
 LEAVES = []
+def tex_silt():
+    # Fine sediment with worm casts and faint current ripples, from the scanned mud; tile 3.2 m.
+    size(512); d = 'brown_mud_03/brown_mud_03_'; c = scan(d + 'diff_2k.jpg'); g = c.mean(2, keepdims=True); q = .5 + .5 * np.sin(tau * (Vv * 9 + 1.6 * fbm(3, 3, 3)))
+    col = (g * .55 + c * .45) * rgb((.98, .93, .8)) * A(.95 + .5 * fbm(4, 4, 4) + .12 * q); h = scan(d + 'disp_2k.jpg')[:, :, 0]
+    pbr('silt', col * .95, h + .12 * q, .93, 0., .8 + .2 * scan(d + 'ao_2k.jpg')[:, :, 0], 3., scan(d + 'nor_gl_2k.jpg'))
+
 def paste(img, leaf, x, y, ang, L, tone=1.0):
     """Draw an RGBA leaf (stalk at the bottom centre) with its base at pixel (x, y), pointing along ang, L px long, wrapping."""
     h, w = leaf.shape[:2]; H, W = img.shape[:2]; R = int(L) + 2; gx, gy = np.meshgrid(np.arange(-R, R + 1), np.arange(-R, R + 1))
@@ -588,10 +594,10 @@ def tree(x, y, z, h, seed, cards=46):
     CEN[0] = None
 
 def make_materials():
-    for f in (tex_seawall, tex_ruin, tex_rock, tex_ceramic, tex_stucco, tex_mirror, tex_metal, tex_paint, tex_rust, tex_sail, tex_whale, tex_fish, tex_polyp, tex_leaf, tex_kelp): f()
+    for f in (tex_seawall, tex_ruin, tex_rock, tex_ceramic, tex_stucco, tex_mirror, tex_metal, tex_paint, tex_rust, tex_sail, tex_whale, tex_fish, tex_polyp, tex_leaf, tex_kelp, tex_silt): f()
     material('concrete_wall', 'seawall', ts=12.0)
     material('concrete_pad', 'seawall', (.98, .98, .95), ts=12.0)
-    material('ruin_facade', 'ruin', ts=6.0)
+    material('ruin_facade', 'ruin', ts=6.0, two=True)
     material('rock_reef', 'rock', ts=5.5)
     material('concrete_broken', 'rock', (.86, .88, .9), ts=5.5)
     material('bark', 'rock', (.42, .34, .27), ts=1.2)
@@ -617,6 +623,8 @@ def make_materials():
     material('emit_blink', color=(1, .2, .1), emit=(1, .1, .04), estr=30)
     material('emit_lava', color=(1, .4, .1), emit=(1, .35, .08), estr=18)
     material('emit_amber', color=(1, .7, .3), emit=(1, .65, .25), estr=8)
+    material('emit_flood', color=(1, .9, .72), emit=(1, .88, .66), estr=5)
+    material('ruin_silt', 'silt', ts=3.2)
     material('bio_coral', 'polyp', ts=.7)
     material('bio_brain', 'brain', ts=.9)
     material('kelp_frond', atex='kelp_a', two=True, rough=.7)
@@ -624,8 +632,8 @@ def make_materials():
 
 CW, CP, CB, RF, RR, MW, MM, GW = 'concrete_wall', 'concrete_pad', 'concrete_broken', 'ruin_facade', 'rock_reef', 'metal_white', 'metal_mirror', 'hedge_wall'
 MD, FR, HZ, RU, GT, GB, PD = 'metal_dark', 'metal_steel', 'paint_hazard', 'metal_rust', 'glass_tube', 'glass_band', 'pane_dark'
-EC, EW, EB, EL, EA, ED = 'emit_cyan', 'emit_white', 'emit_blink', 'emit_lava', 'emit_amber', 'emit_dive'
-BC, BN, KF = 'bio_coral', 'bio_brain', 'kelp_frond'
+EC, EW, EB, EL, EA, ED, EF = 'emit_cyan', 'emit_white', 'emit_blink', 'emit_lava', 'emit_amber', 'emit_dive', 'emit_flood'
+BC, BN, KF, SI = 'bio_coral', 'bio_brain', 'kelp_frond', 'ruin_silt'
 
 def tide(y0, y1, c=(.34, .4, .27)):
     """Shade: weed and wet staining below y0, clean above y1."""
@@ -844,7 +852,7 @@ def Tube():
     # 12 m of seabed tube: glass vault in a steel hoop with jointed panels over a dark hull, kerb, cable tray, floor light lines.
     up = ellipse(13.6, 10., 48, 1.0, 0, pi); grid([[(x, y, 6) for x, y in up], [(x, y, -6) for x, y in up]], GT, False, orient=False)
     bev(.05); slab([(-13.6, 1.0), (-12.75, -.5), (-11.6, -1.2), (11.6, -1.2), (12.75, -.5), (13.6, 1.0), (13.98, 1.0), (13.7, -.4), (12.4, -3.2), (-12.4, -3.2), (-13.7, -.4), (-13.98, 1.0)], 6, -6, MD)
-    hoop(13.42, 9.82, 1., a0=-.06, a1=pi + .06, n=44)
+    mk = mark(); hoop(13.42, 9.82, 1., a0=-.06, a1=pi + .06, n=44); xform(mk, TR(z=6))     # the hoop stands on the joint, where the road's curve would show
     for a in (.42, .82, pi / 2, pi - .82, pi - .42): mullion(13.57, 9.97, 1., a)
     for sx in (-1, 1):
         mk = mark(); bev(.03); slab([(11.75, -1.0), (11.8, .06), (11.9, .2), (12.62, .2), (12.72, .12), (12.72, -1.)], 6, -6, CW); slab([(12.24, .2), (12.28, .27), (12.38, .27), (12.42, .2)], 6, -6, EC)
@@ -873,7 +881,7 @@ def LiftRing():
     def lp(pts, m, **kw):
         rows = [[(r * cos(a), 1. + (r - 3.4 - (r - 15.) * .2) * sin(a), z) for r, z in pts] for a in (tau * i / n for i in range(n))]; grid(rows + [rows[0]], m, True, (0, 0), **kw)
     lp([(15.0, .75), (15.0, .42), (15.18, .36), (15.18, -.36), (15.0, -.42), (15.0, -.75), (15.3, -1.1), (17., -1.1), (17.3, -.8), (17.3, .8), (17., 1.1), (15.3, 1.1)], MD, bw=.06)
-    lp([(15.08, .34), (15.08, -.34), (15.2, -.34), (15.2, .34)], EW)
+    lp([(15.08, .12), (15.08, -.12), (15.2, -.12), (15.2, .12)], EW)
     for k in range(24):
         mk = mark(); a = tau * (k + .5) / 24; grid([[(r, b * w, a_ * d) for a_, b in rrect(1, 1, .14, 2)] for r, w, d in ((15.25, 1.9, 2.28), (16.9, 2.2, 2.4), (17.75, 1.5, 2.0))], MD); box(16.3, 0, 1.2, 1.1, .12, .06, FR); box(16.3, 0, -1.2, 1.1, .12, .06, FR)
         c, s = cos(a), sin(a); M = Matrix(((c, -s, 0, 0), (s, c, 0, 1. - 3.4 * s), (0, 0, 1, 0), (0, 0, 0, 1))); xform(mk, M)
@@ -894,8 +902,8 @@ def kelp(name, h, n):
         while y < top - .2:
             y1 = min(y + step, top); a = r_.random() * pi; w = (1.6 + .8 * y / top) * r_.uniform(.75, 1.2) * (.75 if y < 4 else 1.); f = (y1 - y) / step
             for q in (0, 1):
-                d = Vector((cos(a + q * pi / 2), 0, sin(a + q * pi / 2))) * w * (1 if r_.random() < .5 else -1); o = d * .012
-                rows = [[at(v) - d * k, at(v) + d * k] for v, k in ((v, min(1., .25 + (top - v) / 9)) for v in (y, (y + y1) / 2, y1))]; grid(rows, KF, False, orient=False, uv01=(.004, .01, .484, .01 + .97 * f))
+                d = Vector((cos(a + q * pi / 2), 0, sin(a + q * pi / 2))) * w * (1 if r_.random() < .5 else -1)
+                rows = [[at(v) - d * k, at(v) + d * k] for v, k in ((v, min(1., .03 + (top - v) / 6.5)) for v in (y, (y + y1) / 2, y1))]; grid(rows, KF, False, orient=False, uv01=(.004, .01, .484, .01 + .97 * f))
             y = y1 - .15
         for i in range(int(top * .8)):
             y = 2 + (top - 2) * (i + r_.random()) / (top * .8); a = ph + i * 2.4 + r_.normal(0, .3); out = Vector((cos(a), 0, sin(a))); L = r_.uniform(1.8, 3.2); s = Vector((-sin(a), r_.uniform(-.5, .5), cos(a))) * L * .17
@@ -937,7 +945,7 @@ def Coral_Table():
     def edge(a, R, s): return R * (1 + .13 * sin(3 * a + s) + .08 * sin(7 * a + s * 2) + .04 * sin(13 * a + s * 3))
     for cx, cy, cz, R, s in plates:
         grid([[(cx + edge(a, R, s) * f * cos(a), cy + h + .06 * sin(5 * a + s) * f, cz + edge(a, R, s) * f * sin(a)) for a in (tau * i / 48 for i in range(48))] for f, h in ((.05, -.12), (.6, -.06), (.97, .06), (1., .14), (.94, .19), (.6, .11), (.05, .08))], BC)
-    organic(mk, BC, .06, 1700, ((2.5, .05), (7., .025)), 1)
+    organic(mk, BC, .05, 3000, ((2.5, .05), (7., .02)), 2)
     for cx, cy, cz, R, s in plates:
         for i in range(int(R * R * 13)):
             a = i * 2.39996; f = sqrt((i + .5) / (R * R * 13)) * .97; r = edge(a, R, s) * f; p = (cx + r * cos(a), cy + .1 + .08 * f, cz + r * sin(a)); h = r_.uniform(.1, .2)
@@ -1023,10 +1031,10 @@ def VentChimney():
 # ---------------------------------------------------------------- the drowned city
 def quad(P, m, out, g, bw=0.):
     P = [Vector(p) for p in P]; n = (P[1] - P[0]).cross(P[2] - P[0]); face(P if n.dot(out) > 0 else P[::-1], m, None, None, g, bw)
-def facade(a, b, c, y0, top, fl, bay, r_, hole=.14, lit=2, depth=.55, seed=0):
+def facade(a, b, c, y0, top, fl, bay, r_, hole=.14, depth=.55, seed=0):
     """A concrete frame wall from a to b (x, z; c = plan centre) with recessed windows; bays above top(u) and torn patches are gone."""
     a = Vector((a[0], 0, a[1])); b = Vector((b[0], 0, b[1])); t = (b - a).normalized(); L = (b - a).length; n = Vector((-t.z, 0, t.x)); n = n if n.dot((a + b) / 2 - Vector((c[0], 0, c[1]))) > 0 else -n
-    nb = max(1, round(L / bay)); w = L / nb; g = newpid(); P = lambda u, y, d: a + t * u - n * d + Y * y; lamps = []
+    nb = max(1, round(L / bay)); w = L / nb; g = newpid(); P = lambda u, y, d: a + t * u - n * d + Y * y
     for i in range(nb):
         roof = top((i + .5) / nb)
         for j in range(400):
@@ -1037,9 +1045,7 @@ def facade(a, b, c, y0, top, fl, bay, r_, hole=.14, lit=2, depth=.55, seed=0):
             O = [P(u0, yb, 0), P(u1, yb, 0), P(u1, yt, 0), P(u0, yt, 0)]; I = [P(v0, s0, 0), P(v1, s0, 0), P(v1, s1, 0), P(v0, s1, 0)]; B = [q - n * depth for q in I]
             for k in range(4):
                 k2 = (k + 1) % 4; quad([O[k], O[k2], I[k2], I[k]], RF, n, g); quad([I[k], I[k2], B[k2], B[k]], RF, (B[(k + 2) % 4] - I[k]), g)
-            if r_.random() < .8: quad(B, PD, n, g); lamps.append(B)
-    if lit and lamps:
-        for k in r_.choice(len(lamps), lit): B = [q + n * .06 for q in lamps[k]]; e = B[0].lerp(B[1], .5); quad([B[0], e, B[3].lerp(B[2], .5), B[3]], EA, n, newpid())
+            if r_.random() < .8: quad(B, PD, n, g)
 def rebar(p, d, r_, n=3, L=1.6, r=.045):
     for _ in range(n):
         q = Vector(p) + Vector(r_.normal(0, .3, 3)) * Vector((1, .25, 1)).length * .5; e = (Vector(d) + Vector(r_.normal(0, .25, 3))).normalized(); l = L * r_.uniform(.5, 1.2); s = r_.normal(0, .3)
@@ -1074,7 +1080,7 @@ def frame_tower(name, tiers, seed, fl=4., bay=3.7, sides=None, hole=.24, spire=T
         for i in range(n):
             a, b = Q[i], Q[(i + 1) % n]; ph = seed * 3.7 + i * 1.9 + ti
             f = lambda u, a=a, b=b: y1 - br * max(0., .45 + .9 * nz((a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, ph), .09)) - (br > 0) * fl * int(r_.integers(0, 2))
-            facade(a, b, (ox, oz), y0, f, fl, bay, r_, hole, 1 if ti else 2, .5, ph)
+            facade(a, b, (ox, oz), y0, f, fl, bay, r_, hole, .5, ph)
         floors = int((y1 - y0 - br * .75) / fl + .01)
         for k in range(1, floors + 1):     # floors: a lip outside the wall and the slab seen through the holes
             y = y0 + k * fl
@@ -1134,7 +1140,153 @@ def RuinHighway():
     for i in range(26): z = -36 + i * 3; box(6., 9.812, z, .16, .012, 1.6, CP, bw=0.)
     wreck(3, 9.8, 8, .3); wreck(-4.4, 9.8, -12, 2.7); wreck(7.8, 9.8, -27, .1); pipe([(-10.6, 9.8, 12), (-9.6, 10.6, 13), (-3.6, 10.1, 19), (-2.6, 10.15, 20.2)], [.11, .1, .07, .06], RU, 8)
     mk = mark(); [blob((r_.uniform(-11, 11), 9.75, r_.uniform(30, 38) * r_.choice((-1, 1))), r_.uniform(.8, 1.8), RR, 8, 5, .35) for _ in range(12)]; organic(mk, RR, .3, 700, ((.6, .3),), 1)
+    for z, a in ((-31, .05), (-6, -.12), (20, .2)): lamppost(0, 9.8, z, a, r_)
+    wreck(-7.2, 9.8, 22, .5); wreck(5.2, 9.8, -4, 3.3)
     streamers([(sx * 11.9, 9.6, z) for sx in (-1, 1) for z in (-30, -17, -4, 9, 18, 33)], r_, (3, 7)); emit('RuinHighway', 50, drowned)
+
+def lamppost(x, y, z, lean, r_):
+    """A twin-armed street lamp, heads dead, weed on the arms."""
+    mk = mark(); lathe([(.26, 0), (.24, .9), (.13, 1.), (.09, 7.6)], RU, 12, bw=0.)
+    for s in (-1, 1): pipe([(0, 7.4, 0), (s * .3, 8.1, 0), (s * 1.1, 8.45, 0), (s * 1.9, 8.4, 0)], [.08, .07, .06, .05], RU, 8); grid([[(s * u, 8.38 + b * h, a * w) for a, b in rrect(1, 1, .3, 3)] for u, w, h in ((1.7, .16, .1), (1.95, .4, .2), (2.6, .36, .16), (2.75, .12, .08))], RU, bw=0.)
+    xform(mk, TR(x, y, z) @ RY(r_.uniform(-.3, .3)) @ RX(lean))
+def growth(P, r_, k=1.):
+    """Encrusting lumps and small tube sponges on ledges; k scales them."""
+    mk = mark()
+    for p in P: q = r_.uniform(.18, .5) * k; blob(p, q, BC, 8, 5, r_.uniform(.45, .8)); blob(Vector(p) + Vector(r_.normal(0, .35, 3)) * k, q * .7, BC, 7, 4, .6)
+    organic(mk, BC, .13 * k, 60 * len(P), ((2.2, .09 * k),), 1, int(r_.integers(99)))
+    for p in P:
+        for _ in range(r_.integers(1, 6)):
+            c = Vector(p) + Vector(r_.normal(0, .3, 3)) * k; h = r_.uniform(.22, .6) * k; l = Vector(r_.normal(0, .25, 3)) * h; w = r_.uniform(.07, .12) * k
+            grid([[c + l * f + Y * h * f + Vector((cos(a), 0, sin(a))) * w * q for a in (tau * i / 9 for i in range(9))] for f, q in ((-.2, .9), (.4, .8), (.85, 1.15), (1., 1.1), (.97, .75), (.6, .5))], BC, True, (0, 0), bw=0.)
+def drift(P, r_, tris=260):
+    """Soft silt banked on floors and against walls: (x, y, z, radius)."""
+    mk = mark(); [blob((x, y, z), q, SI, 14, 6, .22) for x, y, z, q in P]; organic(mk, SI, .3, tris, ((.35, .22),), 3, int(r_.integers(99)))
+def near_ruin(p, n, m):
+    if m == BC: return (min(1., .55 + .45 * max(0., n.y)), .1 + .22 * max(0., nz(p, .6)), min(1., max(0., .5 + .5 * nz(p, .9))))
+    if m == SI: k = .86 + .14 * nz(p, .7); return (k, k * .97, k * .86)
+    return drowned(p, n, m)
+def stairs(x, y, z, w, rise, run, m=RF):
+    """One flight climbing along +x."""
+    n = 11; T = []; [T.extend([(x + run * i / n, y + rise * i / n), (x + run * i / n, y + rise * (i + 1) / n)]) for i in range(n)]
+    T.append((x + run, y + rise)); mk = mark(); q = [(x + run, y + rise - .32), (x + .3, y - .12)]
+    for a, b in zip(T, T[1:]): face([(a[0], a[1], z), (b[0], b[1], z), (b[0], b[1], z + w), (a[0], a[1], z + w)][::-1], m)
+    under = [T[-1], q[0], q[1], T[0]]
+    for a, b in zip(under, under[1:]): face([(a[0], a[1], z), (b[0], b[1], z), (b[0], b[1], z + w), (a[0], a[1], z + w)][::-1], m)
+    for zz, f in ((z, 1), (z + w, -1)):
+        for i in range(n): a, b = T[2 * i], T[2 * i + 1]; c = T[2 * i + 2]; lo = lambda X: q[1][1] + (q[0][1] - q[1][1]) * (X - q[1][0]) / (q[0][0] - q[1][0]); face([(a[0], min(a[1], lo(a[0])), zz), (b[0], b[1], zz), (c[0], c[1], zz), (c[0], lo(c[0]), zz)][::f], m)
+
+@obj
+def Ruin_F():
+    # The corner of a five-storey block whose front fell away: open floors, partitions, a stair, silt lying where it settled. Open side +z.
+    r_ = np.random.default_rng(31); W, D, fl, n = 21.6, 11., 3.5, 5; hw, hd = W / 2, D / 2; bev(.05); led = []
+    top = lambda u, ph=0.: fl * n + 1. - 6.5 * max(0., .1 + nz((u * 2.6, ph, 1), 1.) * 1.3) - 5.5 * ss_(.55, 1., u)
+    facade((-hw, -hd), (hw, -hd), (0, 0), -fl, lambda u: top(u), fl, 3.6, r_, .26, .4, 1.)
+    facade((-hw, -hd), (-hw, hd - 1.6), (0, 0), -fl, lambda u: fl * n + .6 - 9 * u * u, fl, 3.2, r_, .3, .4, 2.)
+    facade((hw, -hd), (hw, hd - 4.), (0, 0), -fl, lambda u: fl * (n - 1.9) - 7 * u * u, fl, 3.2, r_, .3, .4, 3.)
+    def reach(k, x): return hd - .35 * k - (1.2 + .55 * k) * max(0., .35 + nz((x * .16, k * 1.7, 5), 1.) * 1.5) - .35 * abs(nz((x * 1.3, k, 2), 1.)) - (k / n) ** 2 * 5.2 * ss_(2., hw, x)
+    for k in range(0, n + 1):
+        y = k * fl; e = hw if k < n - 1 else (5.4 if k == n - 1 else -1.5); xs = np.linspace(e - .1, -hw + .1, 26)
+        P = [(-hw + .1, -hd + .1), (e - .1, -hd + .1)] + [(x, max(-hd + 1.2, reach(k, x))) for x in xs]
+        grid([[(x, y - .34, z - (.12 if i > 1 else 0)) for i, (x, z) in enumerate(P)], [(x, y, z) for x, z in P]], RF, True, bw=.03)
+        for x, z in P[3::2]:
+            if r_.random() < .75: rebar((x, y - .17, z - .1), (r_.normal(0, .2), -.1, 1), r_, 2, 1.1, .03)
+            if r_.random() < .3: led.append((x, y - .1, z - .15))
+        for x in np.arange(-hw + 3.6, e - 1, 3.6):     # columns stand where the slab above still does
+            for z in (-.6, 3.7):
+                if k < n and x < (5 if k == n - 2 else -2 if k == n - 1 else 99) and min(reach(k, x), reach(k + 1, x)) > z + .4: box(x, y + (fl - .34) / 2, z, .42, fl - .34, .42, RF, bw=.04)
+        for z in (-.6, 3.7):
+            if k and reach(k, 0) > z + .3: box((e - hw) / 2, y - .55, z, e + hw - .4, .45, .3, RF, bw=.03)
+        if k == n: break
+        for x in r_.choice(np.arange(-hw + 3.6, e - 2, 3.6), 2 if k < n - 1 else 1, replace=False):      # partitions, plaster still tinted
+            TINT[0] = ((1., .96, .82), (.8, .95, .93), (1., .82, .72), (.86, .92, .8))[int(r_.integers(4))]; z1 = min(reach(k, x), reach(k + 1, x) if k < n - 1 else 9) - r_.uniform(.3, 1.4); h = fl - .34; dz = -hd + r_.uniform(1.4, 2.4)
+            box(x, y + h / 2, (-hd + dz) / 2 + .1, .14, h, dz + hd - .2, RF, bw=0.); box(x, y + 2.1 + (h - 2.1) / 2, dz + .45, .14, h - 2.1, .9, RF, bw=0.)
+            z0 = dz + .9; zs = np.linspace(z0, max(z0 + .6, z1), 6); hs = [h] * 3 + [h * r_.uniform(.6, 1), h * r_.uniform(.35, .8), h * r_.uniform(.1, .5)]
+            grid([[(x - .07, y, z), (x - .07, y + q, z), (x + .07, y + q, z), (x + .07, y, z)] for z, q in zip(zs, hs)], RF, True, bw=0.); TINT[0] = None
+        for _ in range(4):      # what was left in the rooms
+            x = r_.uniform(-hw + 1.5, e - 1.5); z = r_.uniform(-hd + 1, max(-hd + 1.2, reach(k, x) - 1.5)); q = r_.integers(3); a = r_.random() * 3
+            if q == 0: box(x, y + .38, z, 1.5, .07, .8, RU, a, 0.); [box(x + sx * .6 * cos(a) + sz * .3 * sin(a), y + .18, z - sx * .6 * sin(a) + sz * .3 * cos(a), .06, .36, .06, RU, a, 0.) for sx in (-1, 1) for sz in (-1, 1)]
+            elif q == 1: box(x, y + .9, z, .9, 1.8, .5, RU, a, .03)
+            else: box(x, y + .25, z, r_.uniform(.6, 1.6), .5, r_.uniform(.5, 1.1), RF, a, .04)
+    stairs(-hw + .8, 0, -hd + .5, 1.5, fl, 4.6); stairs(-hw + .8, 2 * fl, -hd + .5, 1.5, fl, 4.6); stairs(3.2, fl, 1.2, 1.4, fl, 4.4)
+    mk = mark(); torn(0, 0, 7., 4.6, 0, r_, .32, .3, RF, 9); xform(mk, TR(4.5, 2 * fl - 2.6, hd - 1.2) @ RZ(.12) @ RX(1.05))      # a floor hanging by its bars
+    mk = mark(); torn(0, 0, 6., 5., 0, r_, .32, .3, RF, 6); xform(mk, TR(-5.5, .7, hd + 1.6) @ RZ(-.15) @ RX(.42))
+    for x, z in ((-hw + 2.2, 2.), (1.5, 3.2)): pipe([(x, fl * 3 - .5, z - 3), (x, fl * 3 - .6, z), (x + .2, fl * 3 - 1.4, z + 1.1)], .07, RU, 6)
+    drift([(r_.uniform(-hw + 2, hw - 3), k * fl - .1, r_.uniform(-hd + 1.5, 1.), r_.uniform(1.3, 2.6)) for k in (0, 0, 1, 1, 2, 2, 3, 3, 4)], r_, 1000)
+    drift([(x, -.7, hd + 1.5 + r_.uniform(-1, 1), r_.uniform(3.5, 5.5)) for x in (-9, -4, 1.5, 7, 11)] + [(-hw - 2, -.8, 0, 4.5), (hw + 1.5, -.8, -1, 4.8)], r_, 900)
+    for _ in range(16): x = r_.uniform(-hw, hw); box(x, r_.uniform(-.1, .5), hd + r_.uniform(-.5, 4), r_.uniform(.5, 2.2), r_.uniform(.3, .8), r_.uniform(.5, 1.6), RF, r_.random() * 3, .05)
+    growth([led[i] for i in r_.choice(len(led), min(20, len(led)), replace=False)] + [(-hw - .1, fl * k + .2, r_.uniform(-3, 3)) for k in (1, 2, 3, 4)], r_)
+    streamers([led[i] for i in r_.choice(len(led), min(13, len(led)), replace=False)], r_, (2, 6.5), .55); emit('Ruin_F', 48, near_ruin, 3.2)
+def ss_(a, b, x): t = min(1., max(0., (x - a) / (b - a))); return t * t * (3 - 2 * t)
+
+@obj
+def Ruin_G():
+    # A pancaked block: floors fanned down off the lift core that kept standing, columns snapped between them. Open side +z.
+    r_ = np.random.default_rng(44); bev(.05); fl = 3.4; led = []
+    for k in range(5):
+        y = k * fl - 1.
+        for x, z, w, d in ((-9.6, -1., .35, 5.2), (-6.2, -1., .35, 5.2), (-7.9, -3.45, 3.1, .35)):
+            if k == 4 and w > 1: continue
+            box(x, y + fl / 2, z, w, fl - (1.1 if k == 4 else 0), d, RF, bw=.04)
+        box(-9.1, y + 1.2, 1.42, .75, 2.4, .35, RF, bw=.03); box(-6.7, y + 1.2, 1.42, .75, 2.4, .35, RF, bw=.03); box(-7.9, y + 2.9, 1.42, 3.1, 1., .35, RF, bw=.03); box(-7.9, y, -1, 3.2, .2, 4.8, RF, bw=0.)
+        if k: rebar((-6., y, 1.4), (1, .1, .2), r_, 4, 1.8)
+    stairs(-9.3, 2 * fl - .9, -1.4, 1.3, fl, 2.9)
+    for x in (-8.6, -7.2): pipe([(x, 14.6, -.5), (x + .1, 8, -.4), (x - .1, 1, -.6)], .04, RU, 5)
+    for k in range(5):
+        w = 15 - k * .7; mk = mark(); torn(w / 2, 0, w, 10.5 - k * .5, 0, r_, .36, .3, RF, 14)
+        for x in np.arange(2.5, w - 1, 3.6):
+            for z in (-3, 2.6):
+                h = r_.uniform(.35, .95) if k else .4; box(x + r_.uniform(-.4, .4), .5 * h, z, .45, h, .45, RF, r_.uniform(-.4, .4), .04)
+        for z in (-3, 2.6): box(w / 2, -.55, z, w * .8, .4, .3, RF, bw=.03)
+        a = -(.1 + .085 * k); M = TR(-6. + .2 * k, .9 + k * 2.15, -.6 + .3 * k) @ RZ(a) @ RX(.05 * r_.normal()); xform(mk, M)
+        for _ in range(7): led.append(tuple(M @ Vector((r_.uniform(1, w * .9), -.05, 4.2 - .25 * k))))
+    for _ in range(26): a = r_.uniform(-.4, 3.5); q = r_.uniform(5, 9.5); box(1 + q * cos(a), r_.uniform(-.2, .6), q * sin(a) * .75, r_.uniform(.5, 2.4), r_.uniform(.35, 1.), r_.uniform(.5, 1.8), RF, r_.random() * 3, .05)
+    drift([(x, y, z, q) for x, y, z, q in ((1, -.8, 5.4, 5), (7.5, -.8, 4, 5), (10.5, -.8, -1, 5), (-6, -.8, 4, 4.2), (-10.5, -.8, -1, 4), (3, 1.4, 1, 2.6), (6.5, 1., 1.6, 2.4), (-7.9, -.6, 1, 2))], r_, 1300)
+    growth([led[i] for i in r_.choice(len(led), 20, replace=False)] + [(-6., 6., 1.5), (-9.6, 9., 1.6), (-6.2, 13, -1)], r_)
+    streamers([led[i] for i in r_.choice(len(led), 8, replace=False)] + [(-6.1, 12, 1.4), (-9.7, 14, 1)], r_, (2, 6), .55); emit('Ruin_G', 48, near_ruin, 3.2)
+
+def bus(r_):
+    """A single-deck city bus lying on its axles: shell with empty window bays, seats inside, a door hanging open."""
+    L, W = 10.8, 2.5; TINT[0] = (.78, .92, .86); mk = mark(); bev(.05)
+    grid([[(x, .42 + (b + .5) * 1.25, a * W * w) for a, b in rrect(1, 1, .09, 3)] for x, w in ((-L / 2, .9), (-L / 2 + .15, .98), (-L / 2 + .5, 1), (L / 2 - .5, 1), (L / 2 - .15, .98), (L / 2, .9))], RU, bw=0.)
+    grid([[(x, 2.72 + (b + .5) * .34, a * W * w) for a, b in rrect(1, 1, .3, 4)] for x, w in ((-L / 2 + .05, .9), (-L / 2 + .3, .99), (L / 2 - .3, .99), (L / 2 - .05, .9))], RU, bw=0.)
+    for s in (-1, 1):
+        for i in range(8): x = -L / 2 + .12 + i * (L - .24) / 7; box(x, 2.2, s * (W / 2 - .06), .13, 1.15, .1, RU, bw=.02)
+        for i in range(7):
+            if r_.random() < .35: x = -L / 2 + .12 + (i + .5) * (L - .24) / 7; box(x, 2.2, s * (W / 2 - .07), 1.35, 1.05, .03, PD, bw=0.)
+        for x in (-3.4, 3.1): disc((x, .45, s * (W / 2 - .12)), .48, MD, 18, 'Z', .3); disc((x, .45, s * (W / 2 + .02)), .22, RU, 12, 'Z', .1)
+    for z in (-.9, 0, .9): box(L / 2 - .08, 2.2, z * 1.25, .08, 1.15, .08, RU, bw=0.)
+    for i in range(6):
+        for z in (-.7, .7): box(-3.8 + i * 1.35, 1.95, z, .1, .75, .85, RU, bw=.02)
+    TINT[0] = None; return mk
+
+@obj
+def Ruin_H():
+    # A stretch of the old high street, 30 m along x: buckled paving, a bus, cars, lamps, signals and a shop front, half drowned in silt.
+    r_ = np.random.default_rng(52); bev(.05)
+    for i in range(4): mk = mark(); torn(0, 0, 8.6, 8.4, 0, r_, .4, .16, RF, 4); xform(mk, TR(-11.6 + i * 7.8, .55 + r_.uniform(-.3, .3), -.5) @ RZ(r_.uniform(-.07, .07)) @ RX(r_.uniform(-.06, .06)))
+    for i in range(14): box(-14 + i * 2.1, .85 + r_.uniform(-.15, .12), -5.2, 2., .3, .4, RF, r_.uniform(-.06, .06), .05)
+    mk = bus(r_); xform(mk, TR(-5.2, .55, .6) @ RY(.12) @ RX(-.1) @ RZ(.05)); wreck(5.6, .7, 1.6, 1.35); wreck(11.2, .6, -1.4, 1.9)
+    for x, a in ((-13.6, .1), (1.6, -.24), (13.4, .06)): lamppost(x, .4, -4.4, a, r_)
+    mk = mark(); lathe([(.16, 0), (.14, .3), (.09, .4), (.08, 5.6)], RU, 10); pipe([(0, 5.4, 0), (0, 5.7, .4), (0, 5.8, 3.4)], .07, RU, 8)      # signal mast
+    for z in (0, 3.2): box(.12, 4.6 if z == 0 else 5.2, z, .34, 1.05, .36, MD, bw=.05); [disc((.33, (4.6 if z == 0 else 5.2) + q, z), .11, PD, 12, 'X', .06) for q in (-.32, 0, .32)]
+    xform(mk, TR(8.6, .5, -4.2) @ RZ(.09) @ RY(-.4))
+    facade((-15, -7.2), (15, -7.2), (0, -12), -3., lambda u: 5.6 + 5.5 * nz((u * 3, 1, 4), 1.) + 2.2 * ss_(.5, 0, u), 3.8, 4.3, r_, .2, .6, 6.); led = []
+    for k, x0, x1 in ((0, -15, 15), (1, -15, 4)):
+        P = [(x, -7.1 - q) for x, q in zip(np.linspace(x0, x1, 14), r_.uniform(2.6, 5., 14))]; y = 4.6 + 3.8 * k - 3.8
+        grid([[(x, y - .3, z) for x, z in [(x1, -7.3), (x0, -7.3)] + P], [(x, y, z) for x, z in [(x1, -7.3), (x0, -7.3)] + P]], RF, True, bw=0.); led += [(x, y + .1, -7.0) for x in np.linspace(x0, x1, 9)]
+    for x in (-10.7, -2.1, 6.5): box(x, 4.35, -6.6, 3.6, .1, 1.5, RU, bw=.02)     # shop canopies
+    drift([(x, -.6 + .25 * q, z, 3.6 + q) for x, z, q in ((-13, 2.6, 1.), (-7, 3.4, .8), (-1, 3.8, 1.2), (5, 4.2, 1.), (11, 3, 1.4), (15, -2, .8), (-16, -3, 1.), (0, -4.5, .3), (8.5, -4.8, .6), (-8.5, -5, .5))], r_, 1700)
+    drift([(-6.6, 1.55, .5, 1.5), (-2.5, 1.5, .8, 1.3), (5.6, 1.5, 1.6, .9)], r_, 260)
+    growth([led[i] for i in r_.choice(len(led), 12, replace=False)] + [(-9.6, 3.6, .2), (-7, 3.7, -.3), (-3., 3.8, .6), (-.4, 2, 1.2), (5.4, 2.2, 1.7), (11.4, 2., -1.2), (-13.6, 5, -4.4), (13.4, 3, -4.4)], r_)
+    streamers([led[i] for i in r_.choice(len(led), 7, replace=False)] + [(-13.4, 8.6, -4.), (1.2, 8.3, -5.5), (-7, 3.5, 1.9), (8.6, 6, -3)], r_, (1.5, 5), .5); emit('Ruin_H', 48, near_ruin, 2.6)
+
+@obj
+def SiteLamp():
+    # A survey floodlight on a squat tripod standing in the silt; the lit glass faces +z.
+    bev(.03); lathe([(.55, -.4), (.5, .1), (.3, .18), (.16, .22), (.14, 1.7)], MD, 18)
+    for k in range(3): a = tau * k / 3 + .5; pipe([(0, 1.1, 0), (cos(a) * .9, .2, sin(a) * .9), (cos(a) * 1.05, -.4, sin(a) * 1.05)], .05, FR, 8)
+    mk = mark(); lathe([(.3, -.3), (.42, -.26), (.44, .16), (.5, .22), (.5, .3), (.42, .3), (.4, .24)], MD, 28); lathe([(.4, .235), (.0, .25)], EF, 28, caps=(0, 0)); [box(cos(a) * .47, -.05, sin(a) * .47, .03, .34, .1, FR, -a, 0.) for a in (tau * i / 16 for i in range(16))]
+    xform(mk, TR(0, 2., 0) @ RX(pi / 2 - .3)); beam((-.5, 1.7, 0), (.5, 1.7, 0), .1, .08, FR); [beam((s * .52, 1.7, 0), (s * .52, 2.05, 0), .06, .12, FR) for s in (-1, 1)]; emit('SiteLamp')
 
 # ---------------------------------------------------------------- Halcyon
 @obj
@@ -1373,7 +1525,7 @@ def Banner():
 def TubeRing():
     # 12 m of the corkscrew tube: a full glass circle (R 14, axis 7.2 m over the road) so the
     # road can roll right round it, a steel hoop, jointed panels, longitudinal light lines.
-    c = ellipse(14., 14., 64, 7.2); grid([[(x, y, 6) for x, y in c], [(x, y, -6) for x, y in c]], GT, True, (0, 0), orient=False); hoop(13.8, 13.8, 7.2, n=64)
+    c = ellipse(14., 14., 64, 7.2); grid([[(x, y, 6) for x, y in c], [(x, y, -6) for x, y in c]], GT, True, (0, 0), orient=False); mk = mark(); hoop(13.8, 13.8, 7.2, n=64); xform(mk, TR(z=6))
     for k in range(12): mullion(13.98, 13.98, 7.2, tau * k / 12 + .02)
     for k in range(2):
         a = k * pi + .26; p = lambda r, z: (r * cos(a), 7.2 + r * sin(a), z); pipe([p(13.62, 6), p(13.62, -6)], .07, EC, 8, caps=(0, 0)); pipe([p(13.76, 6), p(13.76, -6)], .13, MD, 8, caps=(0, 0)); q = k * pi; box(13.72 * cos(q), 7.2, 0, .12, .5, .3, EC)

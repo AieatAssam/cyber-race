@@ -9,7 +9,7 @@ extends Node3D
 ## Every object comes from ocean/ocean_kit.glb by name; a missing one is a box.
 const SHOTS=[60,400,900,1500,1960,2040,2200,2900,3300,3380,3450,3560,3650,3690,3720,3800,3845,4100,4480,4580,4600,4680,5100,5600,5640,6100,6700,7100,7500,7900,8400,8800,9200,9500,9700,9880,9930,9990,10100,10300,10380,10420,10500,10700,11000,11500,12000,12500,12900]
 const ZONES=[[-400,"STORM WALL"],[1800,"TIDAL ARRAY"],[3400,"DIVE TUNNEL"],[3750,"KELP FOREST"],[5300,"GLOW REEF"],[6600,"DROWNED CITY"],[8250,"ABYSSAL TRENCH"],[9550,"LAUNCH SHAFT"],[10350,"HALCYON"]]
-const KIT_RANGE={"Kelp_A":[260.,false],"Kelp_B":[260.,false],"Coral_Branch":[220.,false],"Coral_Fan":[220.,false],"Coral_Brain":[220.,false],"Coral_Table":[220.,false],"Coral_Tube":[220.,false],"Anemone":[160.,false],"ReefRock":[320.,false],"WaveBuoy":[900.,false],"WallLamp":[600.,false],"TubeSaddle":[400.,false],"Tube":[600.,false],"DivePortal":[1500.,true],"DiveTunnel":[1200.,true],"DiveWindow":[600.,false],"LiftRing":[900.,false],"VentChimney":[400.,false],"Fish":[200.,false],"Ruin_A":[650.,true],"Ruin_B":[650.,true],"Ruin_C":[650.,true],"Ruin_D":[650.,true],"Ruin_E":[650.,true],"RuinHighway":[650.,true]}
+const KIT_RANGE={"Kelp_A":[260.,false],"Kelp_B":[260.,false],"Coral_Branch":[220.,false],"Coral_Fan":[220.,false],"Coral_Brain":[220.,false],"Coral_Table":[220.,false],"Coral_Tube":[220.,false],"Anemone":[160.,false],"ReefRock":[320.,false],"WaveBuoy":[900.,false],"WallLamp":[600.,false],"TubeSaddle":[400.,false],"Tube":[600.,false],"DivePortal":[1500.,true],"DiveTunnel":[1200.,true],"DiveWindow":[600.,false],"LiftRing":[900.,false],"VentChimney":[400.,false],"Fish":[200.,false],"Ruin_A":[650.,true],"Ruin_B":[650.,true],"Ruin_C":[650.,true],"Ruin_D":[650.,true],"Ruin_E":[650.,true],"Ruin_F":[240.,false],"Ruin_G":[240.,false],"Ruin_H":[240.,false],"SiteLamp":[260.,false],"RuinHighway":[650.,true]}
 const CELL=192.
 const DEEP_START=3690.
 const DEEP_END=10420.
@@ -39,6 +39,7 @@ var _rotors=[]
 var _whales=[]
 var _towers=[]
 var _lamps=[]
+var _floods:Array[Transform3D]=[]
 var _schools=[]
 # Halcyon traffic: [node, s0, lateral, speed m/s, height]; hydrofoils on the water, air taxis.
 var _movers=[]
@@ -237,17 +238,23 @@ func seabed(s:float,d:float)->float:
 	var n=_noise.get_noise_2d(s*.6,d*.6)
 	y+=(4.+22.*smoothstep(25.,220.,a))*n*(1.-.6*w_city(s))
 	y-=1.5*smoothstep(14.,6.,a)
+	# Silt has banked up round the city, so its streets lie level with the glass.
+	y+=4.6*w_city(s)*smoothstep(15.,33.,a)
 	var trench_weight=w_trench(s)
 	y+=trench_weight*(150.*smoothstep(42.,120.,a)+30.*n*smoothstep(40.,90.,a))
 	# The shaft rises from the trench floor through open water.
 	return y
 
+# Storm surge: the sea stands 3 m higher against the wall (crests capped in the shader). At the top of
+# the shaft the tube runs 5 m proud of the still water, so the sea rises over its crown until the breach.
+func sea_level(s:float)->float:
+	return 3.*(1.-smoothstep(3200.,3400.,s))+10.6*smoothstep(9880.,10060.,s)*(1.-smoothstep(10430.,10490.,s))
+
 # ---- road ---------------------------------------------------------------------
-func road():
+func _deck(at:Array)->Mesh:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s in range(-240,13600,4):
-		if in_gap(s): continue
+	for s in at:
 		var a=track.frame(s)
 		var b=track.frame(s+4)
 		for j in [0,2,1,2,3,1]:
@@ -257,8 +264,11 @@ func road():
 			st.set_normal(t.basis.y)
 			st.add_vertex(t*Vector3(x,0,0))
 	st.generate_tangents()
+	return st.commit()
+
+func road():
 	var n=MeshInstance3D.new()
-	n.mesh=st.commit()
+	n.mesh=_deck(range(-240,13600,4).filter(func(s): return not in_gap(s)))
 	n.layers=4
 	road_material=ShaderMaterial.new()
 	var shader=Shader.new()
@@ -276,10 +286,18 @@ func road():
 	n.material_override=road_material
 	_overlay.shader=load("res://caustic_overlay.gdshader")
 	_overlay_nodes.append([n,_overlay])
+	_overlay.set_shader_parameter("tile",40.)
 	_overlay_car.shader=_overlay.shader
 	_overlay_car.set_shader_parameter("ride",1.)
 	_overlay_car.set_shader_parameter("tile",20.)
 
+	# The deck runs on to the lip of the jump. Drawn only: no collision, as before.
+	var lip:=MeshInstance3D.new()
+	lip.mesh=_deck(range(int(track.GAP_START)-30,int(track.GAP_START)-2,4))
+	lip.layers=4
+	lip.material_override=road_material
+	_overlay_nodes.append([lip,_overlay])
+	add_child(lip)
 	add_child(n)
 	var body=StaticBody3D.new()
 	var shape=CollisionShape3D.new()
@@ -334,7 +352,7 @@ func structures():
 		place("Tube",f)
 		var k:=int((s-int(track.OCEAN_GLASS))/12.)
 		if s>=9550:
-			if k%2==0: place("LiftRing",f)
+			if k%2==0 and s<10040: place("LiftRing",f)
 		elif k%3==0:
 			var top=upright(s)
 			var g=seabed(s,0.)
@@ -375,7 +393,7 @@ func structures():
 		for side in [-1,1]:
 			if rng.randf()<.1: continue
 			var far=rng.randf()<.35
-			var d=side*(rng.randf_range(190,330) if far else rng.randf_range(74,175))
+			var d=side*(rng.randf_range(190,330) if far else rng.randf_range(64,160))
 			var t=upright(s+rng.randf_range(-14,14),Vector3(d,0,0))
 			t.origin.y=seabed(s,d)-rng.randf_range(3,12)
 			t=t.rotated_local(Vector3.UP,rng.randf()*TAU)
@@ -397,7 +415,27 @@ func structures():
 		t.origin.y=seabed(s,d)+rng.randf_range(-1.,2.)
 		t=t.rotated_local(Vector3.UP,rng.randf_range(-.12,.12))
 		if k%3==1: t=t.rotated_local(Vector3.RIGHT,.18)
+		elif k%3==0: t.origin.y-=8.5 # sunk to its deck, with the traffic still on it
 		place("RuinHighway",t)
+	# Along the glass: sheared-open blocks and a buried street, each lit by a survey lamp in the silt.
+	var near:=RandomNumberGenerator.new() # its own, so that the rest of the coast stays where it is
+	near.seed=hash([track.course_seed,"near ruins"])
+	for i in 90:
+		var s:=6640.+i*17.
+		var side:=1. if i%2==0 else -1.
+		var pick:String=["Ruin_F","Ruin_H","Ruin_G","Ruin_F","Ruin_G","Ruin_H"][(i/2+(3 if side<0. else 0))%6]
+		var d:float=side*(near.randf_range(32.,37.) if pick=="Ruin_F" else near.randf_range(30.,34.))
+		var t:=upright(s,Vector3(d,0,0))
+		t.origin.y=seabed(s,d)-near.randf_range(.2,.9)
+		place(pick,t.rotated_local(Vector3.UP,-side*PI*.5+near.randf_range(-.22,.22)))
+		var aim:Vector3=t.origin+Vector3(0,4.5,0)
+		_towers.append([s,aim])
+		var ls:float=s-near.randf_range(13.,16.)
+		var lamp:=upright(ls,Vector3(side*20.5,0,0))
+		lamp.origin.y=seabed(ls,20.5*side)+.2
+		var to:Vector3=aim-lamp.origin-Vector3(0,2,0)
+		place("SiteLamp",Transform3D(Basis.looking_at(-Vector3(to.x,0,to.z).normalized()),lamp.origin))
+		_floods.append(Transform3D(Basis.looking_at(to.normalized()),lamp.origin+Vector3(0,2.1,0)+to.normalized()*.4))
 	# Hydrothermal vents in the trench.
 	for i in 40:
 		var s=rng.randf_range(8500,9500)
@@ -456,6 +494,22 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	add_child(node)
 	return node
 
+func floodlights():
+	for t in _floods:
+		var l:=SpotLight3D.new()
+		l.transform=t
+		l.light_color=Color(1.,.95,.82)
+		l.light_energy=100.
+		l.light_specular=.3
+		l.spot_range=48.
+		l.spot_angle=46.
+		l.spot_angle_attenuation=.7
+		l.spot_attenuation=.9
+		l.distance_fade_enabled=true
+		l.distance_fade_begin=90.
+		l.distance_fade_length=40.
+		add_child(l)
+
 func _assemble():
 	var instances=0
 	for key in _placed:
@@ -472,6 +526,8 @@ const LAT=[-260.,-190.,-140.,-105.,-80.,-62.,-48.,-38.,-30.,-22.,-15.,-9.,-4.,0.
 func seabed_mesh():
 	var mat=ShaderMaterial.new()
 	mat.shader=load("res://seabed.gdshader")
+	for id in [["mud","mud_albedo"],["mud_n","mud_normal"],["rock","rock_albedo"],["rock_n","rock_normal"]]:
+		mat.set_shader_parameter(id[0],load("res://surfaces/nature/"+id[1]+".png"))
 	mats.seabed=mat
 	var s0=int(DEEP_START)
 	while s0<int(DEEP_END)+200:
@@ -505,7 +561,9 @@ func seabed_mesh():
 func sea():
 	_sea_mat=ShaderMaterial.new()
 	_sea_mat.shader=load("res://ocean_sea.gdshader")
-	# Seen from below, the surface does its own distance fade to deep teal (no pale scene fog).
+	_sea_mat.set_shader_parameter("chop",load("res://ocean/chop.png"))
+	_sea_mat.set_shader_parameter("foam_tex",load("res://ocean/foam.png"))
+	# Seen from below, the surface does the fog itself: Snell's window is brighter than any lit surface.
 	_sea_fog=_sea_mat.shader
 	_sea_nofog=Shader.new()
 	_sea_nofog.code=_sea_fog.code.replace("render_mode cull_disabled;","render_mode cull_disabled,fog_disabled;")
@@ -515,7 +573,8 @@ func sea():
 	_sea_mat.set_shader_parameter("cut_a",Vector2(a.x,a.z))
 	_sea_mat.set_shader_parameter("cut_b",Vector2(b.x,b.z))
 	var p=PlaneMesh.new()
-	p.size=Vector2(1800,1800)
+	# 8 m squares: the patch follows the camera in 8 m steps, so its vertices always land on the same water.
+	p.size=Vector2(1768,1768)
 	p.subdivide_width=220
 	p.subdivide_depth=220
 	_sea=MeshInstance3D.new()
@@ -524,13 +583,16 @@ func sea():
 	_sea.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sea.extra_cull_margin=40.
 	add_child(_sea)
-	# Far ring: flat sea to the horizon round the swell patch.
-	var far=PlaneMesh.new()
-	far.size=Vector2(9000,9000)
+	# Far ring: flat sea to the horizon, open in the middle or it would hide the troughs of the swell.
+	var ring=SurfaceTool.new()
+	ring.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 4:
+		var turn:=Basis(Vector3.UP,k*PI*.5)
+		for v in [Vector3(-880,0,-880),Vector3(-4500,0,-4500),Vector3(4500,0,-4500),Vector3(-880,0,-880),Vector3(4500,0,-4500),Vector3(880,0,-880)]:
+			ring.set_normal(Vector3.UP); ring.add_vertex(turn*v)
 	var fm=MeshInstance3D.new()
-	fm.mesh=far
+	fm.mesh=ring.commit()
 	fm.material_override=_sea_mat
-	fm.position.y=-1.5
 	fm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_sea.add_child(fm)
 
@@ -547,7 +609,7 @@ func breach_fx():
 	sheets.mesh.material.billboard_mode=BaseMaterial3D.BILLBOARD_DISABLED
 	sheets.mesh.material.cull_mode=BaseMaterial3D.CULL_DISABLED
 	for p in [_breach,drops,sheets]:
-		p.position=Vector3(bf.origin.x,0.,bf.origin.z)
+		p.position=Vector3(bf.origin.x,sea_level(track.SUBMERGED[0][1]),bf.origin.z)
 		add_child(p)
 		_breach_fx.append(p)
 	# Water on the lens after a wave strike and the breach, under the HUD.
@@ -655,6 +717,7 @@ func weather():
 	_burst_mat=ShaderMaterial.new()
 	_burst_mat.shader=load("res://spray.gdshader")
 	_burst_mat.set_shader_parameter("noise",tex)
+	_burst_mat.set_shader_parameter("blue",load("res://ocean/blue.png"))
 	_burst_mat.render_priority=100 # over canopies, pads and rain
 	var box:=BoxMesh.new()
 	box.size=Vector3(33,30,84)
@@ -1029,6 +1092,7 @@ func build(route_node):
 	shaft_cues()
 	signs()
 	caustics()
+	floodlights()
 	_assemble()
 	print("Ocean built ms ",Time.get_ticks_msec()-started)
 	process_priority=100
@@ -1066,6 +1130,7 @@ func caustics():
 	_caustic.upper_fade=0.
 	_caustic.lower_fade=0.
 	_caustic.distance_fade_enabled=false
+	_caustic.cull_mask&=~4 # the road has its own, finer overlay
 	_caustic.visible=false
 	add_child(_caustic)
 	_bake_caustics.call_deferred()
@@ -1139,7 +1204,7 @@ func atmosphere(game,s:float):
 	if _sea_mat:
 		_sea_mat.set_shader_parameter("sunny",sunny)
 		var sc=get_viewport().get_camera_3d()
-		var nf:Shader=_sea_nofog if sc and sc.global_position.y<-1. else _sea_fog
+		var nf:Shader=_sea_nofog if sc and sc.global_position.y<sea_level(s)-1. else _sea_fog
 		if _sea_mat.shader!=nf: _sea_mat.shader=nf
 	if _burst_mat: _burst_mat.set_shader_parameter("flash",flash)
 	# Caustics: strongest in the shallows, fading with depth, none in the trench.
@@ -1152,6 +1217,8 @@ func atmosphere(game,s:float):
 		var ce:float=under*clampf(1.-(-cy-4.)/42.,0.,1.)*(1.-trench)*(1.-bore)
 		ce=ce*2.2
 		_caustic.visible=ce>.02 and _caustic_frames.size()==CAUSTIC_FRAMES
+		if under>0. and _caustic_frames.size()==CAUSTIC_FRAMES:
+			for m in [_sea_mat,mats.seabed]: m.set_shader_parameter("cau",_caustic_frames[int(_time*8.)%CAUSTIC_FRAMES])
 		if _caustic.visible and cam:
 			var per:float=CAUSTIC_SIZE/12.
 			var cp=cam.global_position
@@ -1160,14 +1227,13 @@ func atmosphere(game,s:float):
 			_caustic.global_position=Vector3(snappedf(cp.x-dr.x,per)+dr.x,cp.y+20.,snappedf(cp.z-dr.y,per)+dr.y)
 			_overlay.set_shader_parameter("off",dr)
 			_overlay_car.set_shader_parameter("off",dr)
-			_caustic.emission_energy=ce
+			_caustic.emission_energy=ce*.45
 			if _caustic_frames.size()==CAUSTIC_FRAMES:
 				# Decal emission only renders when an albedo texture is set too (albedo_mix 0).
 				_caustic.texture_emission=_caustic_frames[int(_time*8.)%CAUSTIC_FRAMES]
 				_caustic.texture_albedo=_caustic.texture_emission
 				_overlay.set_shader_parameter("tex",_caustic.texture_emission)
-				_sea_mat.set_shader_parameter("cau",_caustic.texture_emission)
-		_overlay.set_shader_parameter("strength",ce*1.6 if _caustic.visible else 0.)
+		_overlay.set_shader_parameter("strength",ce*.9 if _caustic.visible else 0.)
 		_overlay_car.set_shader_parameter("strength",ce*2. if _caustic.visible else 0.)
 		if _caustic.visible: _overlay_car.set_shader_parameter("tex",_caustic.texture_emission)
 		if not _overlaid and game.race and is_instance_valid(game.race.player):
@@ -1198,7 +1264,7 @@ func atmosphere(game,s:float):
 		if cam2 and absf(s-breach)<30.:
 			var b=cam2.global_basis
 			var h:=.35
-			var dy:float=cam2.global_position.y-.2*sin(_time*2.)
+			var dy:float=cam2.global_position.y-sea_level(s)-.2*sin(_time*2.)
 			var upy:float=b.y.y
 			if absf(upy)>.05:
 				var v:=-dy/(upy*h)
@@ -1226,10 +1292,10 @@ func atmosphere(game,s:float):
 	# Dark tubes: the deep haze is dim; headlights, life and windows carry the light.
 	sea_col=sea_col*lerpf(.5,1.,rise*rise)
 	# Divers' photographs of wrecks: the hulks stand dark against water that is lit from above.
-	sea_col=sea_col.lerp(Color(.035,.3,.42),.85*w_city(s))
+	sea_col=sea_col.lerp(Color(.035,.27,.34),.85*w_city(s))
 	sea_col=sea_col.lerp(Color(.04,.26,.22),.7*w_kelp(s))
 	env.fog_light_color=Color(.15,.19,.2).lerp(sea_col,under).lerp(Color(.34,.62,.86),sunny)
-	env.fog_density=lerpf(lerpf(.0019,.019-.006*rise-.009*w_city(s),under),.00006,sunny)
+	env.fog_density=lerpf(lerpf(.0019,.019-.006*rise-.011*w_city(s),under),.00006,sunny)
 	env.fog_density=lerpf(env.fog_density,.0035,bore)
 	env.fog_sky_affect=lerpf(.6,1.,under)*(1.-sunny*.97)
 	env.fog_aerial_perspective=0.
@@ -1267,6 +1333,9 @@ func atmosphere(game,s:float):
 	game.sun.look_at_from_position(Vector3.ZERO,-Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)))
 	game.sun.light_color=Color(.7,.78,.88).lerp(Color(.5,.9,.95),under).lerp(Color(1.,.96,.88),sunny)
 	game.sun.light_energy=lerpf(lerpf(.4+flash*5.,.6*dark*(1.-trench)+.7*maxf(w_city(s),w_kelp(s)),under),3.,sunny)*(1.-bore)
+	if _sea_mat:
+		_sea_mat.set_shader_parameter("water",env.fog_light_color)
+		_sea_mat.set_shader_parameter("thick",env.fog_density)
 	if game.race and mats.has("dive"): mats.dive.set_shader_parameter("motion",1.-game.race.controls.options.get("Reduced motion",0))
 	if mats.has("seabed"): mats.seabed.set_shader_parameter("caustic",1.-trench)
 	if game.verify and game.race and game.race.countdown<=0.:
@@ -1319,8 +1388,7 @@ func _process(dt):
 	var cam=get_viewport().get_camera_3d()
 	_prewarm(cam)
 	if _sea and cam:
-		# Storm surge: the sea stands 3 m higher against the wall (crests capped in the shader).
-		_sea.global_position=Vector3(snappedf(cam.global_position.x,8.),3.*(1.-smoothstep(3200.,3400.,s)),snappedf(cam.global_position.z,8.))
+		_sea.global_position=Vector3(snappedf(cam.global_position.x,8.),sea_level(s),snappedf(cam.global_position.z,8.))
 		_sea.visible=cam.global_position.y>-75.
 	var opt=race.controls.options
 	var parts:bool=opt.get("Particles",1)>0

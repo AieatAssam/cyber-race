@@ -6,6 +6,7 @@ render_mode unshaded,cull_front,depth_test_disabled,depth_draw_never,shadows_dis
 // Local metres: +x sea (wall at 14), y above the deck, +z back along the road.
 uniform sampler3D noise:repeat_enable,filter_linear;
 uniform sampler2D depth_tex:hint_depth_texture,filter_nearest;
+uniform sampler2D blue:repeat_enable,filter_nearest; // blue noise, 64 x 64
 uniform float flash=0.;
 uniform vec3 light:source_color=vec3(.78,.87,.92);
 uniform vec3 shade:source_color=vec3(.15,.2,.24);
@@ -21,7 +22,8 @@ void vertex(){
  at=VERTEX;
 }
 // loose widens the torn edge: where water has left the jet as separate drops.
-float density(vec3 p,float loose,out float relief){
+// Octaves finer than the marching step dt would only alias into a pattern, so they fade out.
+float density(vec3 p,float loose,float dt,out float relief){
  relief=.5;
  float tau=age-(42.-p.z)/120.;
  if(tau<=0.) return 0.;
@@ -40,11 +42,14 @@ float density(vec3 p,float loose,out float relief){
  float lift=min(tau,.9)*16.-max(tau-.9,0.)*7.;
  float stretch=mix(.22,.8,smoothstep(.2,1.1,tau));
  vec3 q=vec3((p.x+tau*13.)*.055,(p.y-lift)*.075*stretch,p.z*.075)+seed;
- float n=texture(noise,q).r*.52+texture(noise,q*2.9+.37).r*.3+texture(noise,q*8.3+.71).r*.18;
+ float fine=1.-smoothstep(.8,2.6,dt);
+ float n=texture(noise,q).r*.52+texture(noise,q*2.9+.37).r*.3+(fine>0.?mix(.5,texture(noise,q*8.3+.71).r,fine):.5)*.18;
  relief=clamp(.5+(n-texture(noise,q+vec3(.03,.07,-.04)).r*.62-.19)*5.,0.,1.);
  float torn=mix(.36,.6,h*h)+.17*smoothstep(.35,1.1,tau)-loose;
  float d=smoothstep(torn,torn+.13,n+.22*(1.-h)*(1.-smoothstep(.3,1.1,tau)));
- return d*body*smoothstep(1.,.75,h)*exp(-1.5*max(tau-.75,0.));
+ // Fine mist fills the space between the jets: whatever drives through it loses its edges.
+ d=max(d,.13*(1.-loose*4.)*smoothstep(.1,.6,tau));
+ return max(d,0.)*body*smoothstep(1.,.75,h)*exp(-1.5*max(tau-.75,0.));
 }
 float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 // Water thrown clear of the jets: single drops on sheets across the road, fixed in the world, so
@@ -52,7 +57,7 @@ float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)
 float drops(vec3 p,float z,float px){
  float tau=max(age-(42.-z)/120.,0.);
  float relief;
- float d=density(p,.17,relief);
+ float d=density(p,.17,0.,relief);
  if(d<.01) return 0.;
  float hit=0.;
  for(int k=0;k<2;k++){
@@ -80,7 +85,7 @@ void fragment(){
  vec4 sp=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
  t1=min(t1,length(sp.xyz/sp.w));
  if(t1<=t0) discard;
- float jitter=fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715))));
+ float jitter=fract(texelFetch(blue,ivec2(FRAGCOORD.xy)%64,0).r+.618034*mod(floor(TIME*60.),64.));
  float through=1.; vec3 sum=vec3(0.);
  float prev=t0;
  for(int i=0;i<steps;i++){
@@ -88,7 +93,7 @@ void fragment(){
   float f=(float(i)+jitter)/float(steps); f*=mix(f,1.,.45);
   float t=mix(t0,t1,f); float dt=t-prev; prev=t;
   float relief; vec3 p=eye+ray*t;
-  float d=density(p,0.,relief);
+  float d=density(p,0.,dt,relief);
   if(d>.004){
    // Thinner right in front of the lens, so the player's own car stays readable.
    float a1=1.-exp(-d*dt*.6*mix(.12,1.,smoothstep(5.,20.,t)));

@@ -961,3 +961,8 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - `godot --audio-driver Dummy -s tools/drive_through.gd -- --demo --stage=<stage>` flies the driving line and the chase camera through the built stage's real triangles and lists what crosses them. It needs a window: headless Godot keeps no MultiMesh transforms, so batched scenery goes untested. `clearance.gd` skips hollow frames such as portals; this does not.
 - Expected crossings: clouds, steam, light shafts, the sea surface, the moon's force fields and dome openings, Hekla's membrane, Orbit's gate markers, and the preserve's hill terrain round the tunnel (clipped in its shader).
 - `district.gd`: the far tower clusters move outward until no road is near (`road_near()`); the quay basins are 160 m long.
+
+**22 Dec · Drowned Coast water and ruins**
+- **Water maps** come from `tools/ocean_water.py` (`ocean/chop.png`, `foam.png`, `blue.png`), synthesised with numpy.
+- **Far sea** is a ring, open in the middle: a full plane hid the troughs of the swell. Water and scenery fade to the same scene fog, or the drowned city goes flat blue.
+- **Drowned city** has 90 near ruins at 30 to 37 m with survey lamps. If the stage needs GPU time back, cut lamps first, then near-ruin spacing.
