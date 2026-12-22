@@ -434,7 +434,8 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:Packe
 				var iz:=int((pz-z0)/step)
 				var k:=iz*m+ix
 				var ad:=absf(ds[k])
-				if ad>float(rule[3]) or ad<float(rule[2]): continue
+				# Rocks keep off the road, but a crater floor far beneath it gets them too.
+				if ad>float(rule[3]) or (ad<float(rule[2]) and hs[k]>_deck[int(fis[k])]-14.): continue
 				var rocky:float=.25+.75*rims[k]+.3*maxf(0.,_patch.get_noise_2d(px*1.5,pz*1.5))
 				if str(rule[0][0])=="Ejecta_A": rocky=rims[k]*1.4-.15
 				if roll>rocky or _domed(px,pz): continue

@@ -49,7 +49,10 @@ void fragment(){
  d=mix(d,nxy(regolith_rocky_n,uv*.5)*1.4,wr*.8);
  d=mix(d,nxy(mare_basalt_n,uv*.5),mixw.a*.6);
  d=mix(d,nxy(regolith_tracks_n,wp.xz*.12)*1.3,mixw.g*(1.-far));
- d+=nxy(crater_n,wp.xz*.0042)*1.6+nxy(crater_n,wp.xz*.019+.3)*.6;
+ // Craters on every scale, down to pits a metre or two wide.
+ vec2 pits=nxy(crater_n,mat2(vec2(.6,.8),vec2(-.8,.6))*wp.xz*.071+.6)*(1.-smoothstep(120.,320.,dist));
+ d+=nxy(crater_n,wp.xz*.0042)*1.6+nxy(crater_n,wp.xz*.019+.3)*.8+pits*.7;
+ ALBEDO*=1.-.5*min(length(pits),.6);
  vec3 t=normalize(cross(n,vec3(0.,0.,1.)));
  vec3 b=cross(t,n);
  vec3 pn=normalize(n+t*d.x*.55+b*d.y*.55);
@@ -57,9 +60,10 @@ void fragment(){
  ROUGHNESS=.97;
  SPECULAR=.25;
 }
-// Regolith is strongly back-scattering (opposition surge): flatter than Lambert.
+// Regolith is strongly back-scattering (opposition surge): flatter than Lambert. Floodlights near the ground
+// keep their raking falloff, which is what shows the relief in shadow.
 void light(){
  float ndl=clamp(dot(NORMAL,LIGHT),0.,1.);
  float lommel=ndl/(ndl+max(dot(NORMAL,VIEW),.05))*2.;
- DIFFUSE_LIGHT+=mix(ndl,lommel,.55)*ATTENUATION*LIGHT_COLOR/PI;
+ DIFFUSE_LIGHT+=mix(ndl,lommel,LIGHT_IS_DIRECTIONAL?.55:.08)*ATTENUATION*LIGHT_COLOR/PI;
 }
