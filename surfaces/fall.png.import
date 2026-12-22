@@ -2,19 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://5hwq3rdqxger"
-path="res://.godot/imported/preserve_rock_rock_face_01.jpg-c99a83bfd64495d095b292a947250d2e.ctex"
+uid="uid://doe4tgqyxi6ob"
+path="res://.godot/imported/fall.png-919de7d6cb8a63050b371b687f49c963.ctex"
 metadata={
 "vram_texture": false
-}
-generator_parameters={
-"md5": "ca5de0fc0b402735f4dc521b1c57b0f5"
 }
 
 [deps]
 
-source_file="res://nature/preserve_rock_rock_face_01.jpg"
-dest_files=["res://.godot/imported/preserve_rock_rock_face_01.jpg-c99a83bfd64495d095b292a947250d2e.ctex"]
+source_file="res://surfaces/fall.png"
+dest_files=["res://.godot/imported/fall.png-919de7d6cb8a63050b371b687f49c963.ctex"]
 
 [params]
 

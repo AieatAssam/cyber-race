@@ -9,7 +9,7 @@ Supersedes the older notes below on the pressure curtain, `Breaker` and `wave_sh
 
 - **Motion.** `race.gd` still simulates at a fixed 60 Hz; `_draw_between` interpolates the drawn poses, and `_restore_tick` puts the simulated ones back before the next tick. `physics_jitter_fix` is 0. `godot --headless --audio-driver Dummy --fixed-fps 144 -s tools/motion_check.gd -- --demo` fails if the car's step varies between frames.
 - **Dive tunnel.** `DivePortal`, `DiveTunnel` and `DiveWindow` (`tools/ocean_kit.py`) replace the pressure curtain. Portal 3420 m, waterline 3600 m, glass 3780 m (`track.gd`). `dive_light.gdshader` draws the chase lights. The new callout has a subtitle only; `vo_oc_curtain.wav` is now unused.
-- **Storm waves.** `spray.gdshader` marches a volume of spray inside a box, so there is no shell to see from inside. `_bursts[0]` is the big strike and the wall-gap wave; 1 and 2 are the smaller crashes. 20 steps on High and above, 12 below. `lens.gdshader` `hit` runs water over the camera and `wet` leaves the drops. Modelled on footage of storm waves at the Dawlish sea wall.
+- **Storm waves.** `spray.gdshader` plays a simulated droplet burst (`ocean/spray.png`, baked by `tools/ocean_spray.py`) on 24 cards along the wall. `_bursts[0]` is the big strike and the wall-gap wave; the other four are the smaller crashes. The sea heaps and foams under each one (`hit` in `ocean_sea.gdshader`). Fewer cards draw below High. `lens.gdshader` `hit` runs water over the camera and `wet` leaves the drops. Modelled on footage of storm waves at the Dawlish sea wall.
 - **Reference rule.** When unsure how something should look, study photos or video of the real event first. View only: never copy footage into the project.
 - **One-shot sounds** play through one `AudioStreamPolyphonic`; the scripted mixer is gone.
 - **Menus.** Any connected pad drives, and unplugging it pauses. `--phone` previews phone menus on a Mac. `--ui-test` and `--playback-test` need a window and `--demo`, and they overwrite files in `captures/`, so run them on a copy.
@@ -95,8 +95,8 @@ Low 59.63 (59.52–59.72), Medium 58.35 (57.88–59.00), High/Balanced 57.51 (55
 - **New files.** `preserve.gd` (threaded terrain chunks, water sheets, scatter rules, road, tunnel, structures, falls, the `AIR` table), `terrain/water/falls/flora/rock/sky_day.gdshader`, `nature/flora.glb` and `nature/preserve_kit.glb` (their textures are extracted beside them by the importer; nothing belongs in the project root), `surfaces/nature/*.png`, `tools/polyhaven.py`, `tools/flora.py`, `tools/preserve_kit.py`, `nature/CREDITS.md`.
 - **Rebuild (Poly Haven workflow).** `/opt/homebrew/bin/python3 tools/polyhaven.py` downloads the pinned scans into `nature/polyhaven/` (git-ignored; the pyenv `python3` has a broken `ssl` module, so use the Homebrew one). Then `blender -b --factory-startup --python tools/flora.py`, `blender -b --factory-startup --python tools/preserve_kit.py`, then `godot --headless --import`. `nature/polyhaven/.gdignore` (tracked) keeps Godot from importing 630 MB of sources; recreate it if the folder is ever deleted. After a rebuild delete extracted `nature/flora_*` / `nature/preserve_kit_*` images that the GLBs no longer name. New extracted textures arrive lossless: set their `.import` to `compress/mode=2`, `mipmaps/generate=true`, `compress/normal_map=1` on normals, `compress/high_quality=true` on albedo and `mipmaps/preserve_alpha_test_coverage=true` on leaf atlases, as the existing ones are (headless runs never trigger Godot's detect-3D reimport), and import again.
 - **Lookup.** Objects are found by name through `mesh()`; a missing one becomes a primitive from `FALLBACK`. Materials are swapped by name prefix in `_adopt()`: `leaf_`/`flower_` → `flora.gdshader` (`tree=true` on tree crowns; `leaf_far`, the far-tree atlas, gets `impostor.gdshader`), `rock_`/`bark_` → `rock.gdshader` (scan times vertex colour, world-space tone variation, cold-grey weathering and snow ledges at altitude for `rock_`), `glass_`, `frit_dots`, `fabric_net` (alpha scissor), `soil_top`, `emit_`. Only `concrete_vault` uses vertex colour among the kit materials (checked in the imported scene).
-- **Terrain shader.** Vertex colour = forest, meadow, wetness, snow bias; `UV.x` = canyon weight (rock and scree take the sandstone of `Cliff_A`). Each scan is sampled at 4 m and 26 m and tinted by a macro field; wet ground turns to `mud`; rock gets fracture normals from the macro normal map; `light()` adds the blue sky fill on snow out of the sun. All normal samplers must share one filter mode or `nxy()` fails to compile.
-- **Ground shape.** `height_at()` lifts knolls and banks to a few metres above the deck 20–150 m out (skipped over water, canyon, tunnel hill, eco-bridge and gorge) and eases the deck-clearance cap in instead of cutting a plane, so forest floor, herds and trunks show over the baffles. Cliff scans are laid back along the slope and sunk so only their relief shows; `Cliff_B` lines the gorge and the tunnel cuttings, `Cliff_A` the canyon.
+- **Terrain shader.** Vertex colour = forest, meadow, wetness, snow bias; `UV.x` = canyon weight (warm sandstone). Steep rock takes `surfaces/nature/cliff_*.png`. Each scan is sampled at 4 m and 26 m and tinted by a macro field; wet ground turns to `mud`; rock gets fracture normals from the macro normal map; `light()` adds the blue sky fill on snow out of the sun. All normal samplers must share one filter mode or `nxy()` fails to compile.
+- **Ground shape.** `height_at()` lifts knolls and banks to a few metres above the deck 20–150 m out (skipped over water, canyon, tunnel hill, eco-bridge and gorge) and eases the deck-clearance cap in instead of cutting a plane, so forest floor, herds and trunks show over the baffles. Rock walls are modelled into the terrain along the `FACES` spans: beds, joints, overhangs, planted ledges and talus. They add about 2 to 3 s to a load with no terrain cache; dropping the later rows is the cheapest cut.
 - **Review tools.** `--demo --verify --balanced --capture --shots=DIR` saves a frame at every distance in `SHOTS`; `--look=s[:right:up[:ahead[:aim right[:aim up]]]],…` parks the camera and saves `look-*.png` without racing. README frames: `godot --audio-driver Dummy --resolution 1920x1080 --fixed-fps 30 -- --stage=preserve --demo --balanced --capture --verify --shots=DIR`, then copy the chosen `s<metres>.png` to `captures/preserve-<name>.png` (current picks: 500, 1500, 3400, 5000, 7240, 7800, 9550, 11150, 11260, 12700) and run `python3 tools/captures.py --check`.
 - **Performance rules that matter.** The camera never leaves the road, so only trees within `HERO_BAND` (104 m) of the centreline exist as full meshes (48 m cells, shown inside `NEAR_TREES` = 130 m, `lod_bias` 64 so auto LODs never decimate trunks and leaf cards); every other tree is its single-quad `_far` impostor, which also casts the shadows. Measured 16 Dec on the M5, 1280×720 Balanced, cool: forest 83–84 fps (1.1–1.4 M triangles), wetland 115, meadow 114–116, canyon 111–113, alpine 104–119, glacier 117–120. The M5 is fanless: a second back-to-back run reads 15–25 % lower, so compare cool runs only.
 - **Verified.** Preserve seeds 2062, 7 and 101 and the headless run finish in position 1; the city result is unchanged.
@@ -945,13 +945,14 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 **22 Dec · Critic pass, shared pieces and the moon**
 - **Particles off the cars** use `streak.gdshader` through `car.gd` `_streak()`: each one is drawn along its path past the lens in one exposure. Dots at 150 m/s read as floating grains.
 - **Damage** in `paint.gdshader` is `pan()` (broad dents, normals from its gradient) plus fore-and-aft scratches. Do not go back to sine ripples: they read as foil.
-- **HUD** backing is a soft pad behind each small label (`hud.gd` `label()`); the corner shades stay faint so sky and sun keep their colour.
+- **HUD** labels carry stacked soft outlines (`hud.gd` `label()`), because pads behind them showed as smudges on bright sky. The corner shades stay faint so sky and sun keep their colour.
 - **Boost fringe** in `velocity.gdshader` adds red and blue as differences, so it keeps the motion blur.
 - **Moon.** Tube glass has black albedo: lit albedo made it a grey wall with rib shadows. Stars are left out of the reflection cubemap. A lit survey camp stands in the Copernicus shadow (11 900 to 12 100 m).
 
 **22 Dec · Preserve alpine third**
-- **Rock** comes from `tools/preserve_rock.py` (`nature/preserve_rock.glb`, scans already in the project). Snow lies by tilt, aspect, gully and ledge. The terrain cache is `preserve-grid-v13.bin`, so the first launch rebuilds it.
+- **Rock** comes from `tools/preserve_rock.py` (`nature/preserve_rock.glb`, scans already in the project). Snow lies by tilt, aspect, gully and ledge. The terrain cache is `preserve-grid-v14.bin`, so the first launch rebuilds it.
 - **Canopy towers** (`canopy` in `landmarks.glb`, `living_world.gd` `canopies()`) replaced the flower towers. They stand on their own footings on level ground only.
+- **Falling water** is `surfaces/fall.png` from `tools/fall_water.py`, shared with the moon's garden. Keep its white below clipping: a saturated sheet reads as paint.
 - **Falls** leave a narrow notch, wander and fan out (`falls()` rows), and `wild` in `falls.gdshader` parts the water round standing rock. A constant-width sheet read as a concrete chute.
 - **Meadow grass** takes the terrain's own colour fields (`macro` in `flora.gdshader`).
 - **Tunnel.** `SeedVault`'s back face is the bulkhead seen from inside, so it is cut open at the road. The lining, lamps and ribs stop at the vaults' back walls (32 m in).
@@ -963,7 +964,8 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - `district.gd`: the far tower clusters move outward until no road is near (`road_near()`); the quay basins are 160 m long.
 
 **22 Dec · Drowned Coast water and ruins**
-- **Water maps** come from `tools/ocean_water.py` (`ocean/chop.png`, `foam.png`, `blue.png`), synthesised with numpy.
+- **Water maps** come from `tools/ocean_water.py` (`ocean/chop.png`, `foam.png`), synthesised with numpy. The swell in `ocean_waves.gdshaderinc` is shared by the sea and `spindrift.gdshader`.
+- **Sea from below** takes its light only from the refracted sky. Any shading of its own makes it read as a wall of ice.
 - **Far sea** is a ring, open in the middle: a full plane hid the troughs of the swell. Water and scenery fade to the same scene fog, or the drowned city goes flat blue.
 - **Drowned city** has 90 near ruins at 30 to 37 m with survey lamps. If the stage needs GPU time back, cut lamps first, then near-ruin spacing.
 - **Kelp and reef** share the survey lamps at half power (`_city_floods`), and the reef bed climbs away from the glass so coral shows over the barrier.
@@ -972,6 +974,9 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Earth maps** (`tools/orbit_earth.py`, about 30 minutes) are 8192×2048 and cover only the latitudes the course sees. `surfaces/orbit_detail.png` adds close texture; keep its `.import`, which carries the texture settings.
 - **Cloud deck** fades out before the camera's far plane, which used to cut it off in a straight line.
 - **Hardware** (`tools/orbit_ship.py`, `orbit/orbit_ship.glb`): beacons, gates, terminal, assembly hall and the rocket that climbs beside the road from 3200 to 3560 m.
+- **Launch mountains** come from `tools/orbit_range.py` (`orbit/orbit_range.glb`, `surfaces/orbit_range.png`; keep the PNG's `.import`, which turns mipmaps on). They are hidden past 3100 m.
+- **Rocket exhaust** (`orbit_plume.gdshader`) is stepped through a box. If the climb near 3200 m needs GPU time back, lower `steps` in `set_tier()`; that spot costs about 3 to 7% more than the old plume, measured on a busy Mac.
+- **Boost pads** (`pad.gdshader`, every stage) use round glints. Whole lit cells showed as grey squares under the car.
 - **Cost:** about +2% GPU on the Mac, but average triangles rose from 0.49M to 0.86M and no phone or iPad has been tested. Cut the terminal modules and the hall first.
 
 **22 Dec · City rebuild**
@@ -981,7 +986,16 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Other seeds:** long pieces placed off one stretch can meet the next bend. `on_road()` in `district.gd` leaves those out; run `tools/drive_through.gd` with a few `--seed=` values after adding any.
 
 **22 Dec · Hekla rebuild**
-- `tools/hekla_surfaces.py` writes the horizon range and the ice texture; `hekla_fall.gdshader` draws the lava falls in their rock channels.
+- `tools/hekla_surfaces.py` writes the horizon range, the ice, the lava skin (`hekla_crust.png`) and the cloud tops (`hekla_cloud.png`); `hekla_fall.gdshader` draws the lava falls in their rock channels.
 - The eruption jump crosses its own crater mesh (`crater()`). The coarse ground drops out of sight under it.
 - Vent cables hang to road level, so they stay more than 12 m from the centre line.
 - **Cost:** measured on frozen frames in turns with the old version, no GPU increase. To freeze a frame for timing, set both `game.race.paused` and the tree's `paused`; the tree's alone leaves the race running.
+- **Cloud sea** has one look in three places: `hekla_cloud.gdshaderinc` is shared by the sky, the billow mesh near the summit road (`billows()`) and the ground skirts that sink into it. `_clouds()` sets all three.
+- **Snow** (`hekla_flake.gdshader`) stands in the world and is stretched by the camera's own speed. Reduced motion shortens the streaks; Particles off hides them.
+
+**22 Dec · Shared surfaces and the moon**
+- **Car paint** keeps its metal rough (about 0.4) under a sharp lacquer. A sharp mirror underneath made the car look like clear glass.
+- **Puddles** are long runs down the road. Round pools strobed at speed, and so did round ice spots on Hekla.
+- **Spray and vapour** trail back from the car and fade before they reach the lens.
+- **City crowd** (`city/crowd.gdshader`): dark clothes with about one bright top in six; arms differ per person.
+- **Moon trenches** are lit by two floor lamps per jump (`_rille_dressing()`), each on a `LightMast`. Without them the floor is a flat navy void. Rocks may lie under the road only where the ground is over 14 m below it.

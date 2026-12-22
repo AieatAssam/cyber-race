@@ -5,6 +5,7 @@ render_mode cull_disabled,depth_draw_never;
 // water does; the sheet frays into strands and comets on the way down.
 // Spray: soft billboards that rise, drift and fade; COLOR.a carries their life.
 uniform sampler2D streaks:repeat_enable,filter_linear_mipmap;
+uniform sampler2D water:repeat_enable,filter_linear_mipmap_anisotropic;
 uniform bool spray=false;
 uniform float dense=0.;
 uniform float wild=0.; // a mountain stream: ragged edges, white even in shade
@@ -33,26 +34,28 @@ void fragment(){
   float t=sqrt(drop*UV2.y/4.9);
   float x=UV.x, side=UV.y;
   float bend=(texture(streaks,vec2(x*.011,t*.09-TIME*.09)).r-.5)*5.;
-  // Strands hold their place on the lip and wander as they fall; comets ride down them.
-  float strand=texture(streaks,vec2((x+bend*t*.3)*.034,t*.05-TIME*.012)).r;
-  float fall=texture(streaks,vec2((x+bend*.5)*.047+.3,(t-TIME)*.17)).r;
-  float comet=texture(streaks,vec2((x+bend*.3)*.10,(t-TIME)*.34+strand)).r;
-  float fine=texture(streaks,vec2(x*.27+bend*.03,(t-TIME)*.71)).r;
-  float m=strand*.5+fall*.55+comet*.35+fine*.18-.79;
+  // tools/fall_water.py: R threads, G clumps with torn veils above them, B mist. Three sizes ride down together.
+  vec3 a=texture(water,vec2((x+bend*.2*t)/11.,(t-TIME)*.42)).rgb;
+  vec3 b=texture(water,vec2((x+bend*.3*t)/23.+.37,(t-TIME)*.27)).rgb;
+  vec2 c=texture(water,vec2((x+bend*.15*t)/6.1+.2,(t-TIME)*.58)).rg;
+  // Where the water is thick holds its place on the lip and wanders as it falls.
+  float hold=texture(water,vec2((x+bend*.2*t)/37.+.6,t*.05-TIME*.012)).b;
   float fray=smoothstep(0.,.5,drop);
-  float body=smoothstep(-.3-.1*(1.-fray),.32,m);
-   // Rock stands through a mountain fall: water parts round it, then bursts white off the ledge below.
+  float thread=a.r*.5+c.r*.3+b.r*.2, clump=a.g*.9+b.g*.8+c.g*.4;
+  float thick=hold*.7+b.b*.45+.3*(1.-fray)-.25;
+  // Rock stands through a mountain fall: water parts round it, then bursts white off the ledge below.
   float y=drop*UV2.y;
-  float crag=texture(streaks,vec2(x*.026+.7,y*.0085)).r;
-  float ledge=fract(y*.043+strand*1.3+x*.012);
-  body=mix(body,body*smoothstep(.74,.56,crag)*mix(1.,.45,smoothstep(.55,.95,ledge))+.35*smoothstep(.25,.0,ledge)*comet,wild*smoothstep(.03,.12,drop));
-  body=clamp(body,0.,1.);
-  float edge=smoothstep(1.,.5,abs(side)+(strand-.5)*mix(.9,.5+.9*fray,wild)+(comet-.5)*mix(.35,.5,wild)*fray);
-  // Thin water is grey-green and see-through, broken water white, lit from above by its own folds.
-  ALBEDO=mix(vec3(.50,.60,.62),vec3(.93,.96,.98),smoothstep(.1,.85,body*(.7+.6*(comet*.6+fine*.4))));
-  BACKLIGHT=vec3(.30,.34,.36)*body*wild; // spray passes light on, so a fall in shade still reads white
+  float crag=texture(streaks,vec2(x*.026+.7,y*.0085)).r, ledge=fract(y*.043+hold*.5+x*.012);
+  thick=mix(thick,thick*mix(.35,1.,smoothstep(.76,.56,crag))+.3*smoothstep(.25,0.,ledge),wild*smoothstep(.03,.12,drop));
+  // The rim comes apart into threads and drifting veil, never a cut edge.
+  float rim=1.-abs(side)+(hold-.5)*.6*fray+(thread-.5)*.5+(b.b-.5)*.35*fray-.12;
+  float edge=smoothstep(0.,mix(.35,.8,fray),rim);
+  // Thickness decides what shows through; the threads and clumps carry the light and shade, so white never clips flat.
+  float body=clamp(thick*(.45+.75*thread)+clump*.75,0.,1.6);
+  ALBEDO=mix(vec3(.30,.38,.43),vec3(.86,.90,.93),pow(clamp(.30+.35*thread+.75*clump+.25*(thick-.4),0.,1.),1.3));
+  BACKLIGHT=vec3(.24,.28,.30)*clamp(body,0.,1.)*wild; // spray passes light on, so a fall in shade still reads white
   ROUGHNESS=.8;
   SPECULAR=.3;
-  ALPHA=edge*mix(.16,.93,body)*smoothstep(0.,.012,drop);
+  ALPHA=edge*min(.96,1.-exp(-2.2*pow(body,1.5)))*smoothstep(0.,.012,drop);
  }
 }

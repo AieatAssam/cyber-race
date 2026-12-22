@@ -1226,6 +1226,7 @@ func _falls(mid:Transform3D):
 	noise.noise.frequency=.02
 	var water:=_smat("falls.gdshader")
 	water.set_shader_parameter("streaks",noise)
+	water.set_shader_parameter("water",load("res://surfaces/fall.png"))
 	st.set_material(water)
 	# On its own layer, so the warm lamps under the garden leave the water white.
 	_multi(st.commit(),[mid],[],900.).layers=16

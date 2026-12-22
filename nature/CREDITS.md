@@ -15,12 +15,10 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Rustic Stone Wall 02 | `stone_drystone` | https://polyhaven.com/a/rustic_stone_wall_02 | CC0 |
 | Grey Roof Tiles 02 | `stone_slate` | https://polyhaven.com/a/grey_roof_tiles_02 | CC0 |
 
-## Crags (`tools/preserve_rock.py` → `nature/preserve_rock.glb`)
+## Fallen blocks (`tools/preserve_rock.py` → `nature/preserve_rock.glb`)
 
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
-| Mountainside | `Crag_A`, `Crag_A_Red` (levelled, edges curved back, re-graded grey) | https://polyhaven.com/a/mountainside | CC0 |
-| Rock Face 01 | `Crag_B`, `Crag_B_Red` (as above) | https://polyhaven.com/a/rock_face_01 | CC0 |
 | Boulder 01 | `Block_A` (decimated, re-graded grey) | https://polyhaven.com/a/boulder_01 | CC0 |
 
 ## Flora and terrain (`tools/flora.py` → `nature/flora.glb`, `surfaces/nature/`)
@@ -51,8 +49,8 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Forrest Ground 01 | terrain `meadow` | https://polyhaven.com/a/forrest_ground_01 | CC0 |
 | Sparse Grass | terrain `meadow` | https://polyhaven.com/a/sparse_grass | CC0 |
 | Mossy Rock | `rock_mossy`, moss on bark | https://polyhaven.com/a/mossy_rock | CC0 |
-| Cliff Side | `rock_cliff` (Cliff_A) | https://polyhaven.com/a/cliff_side | CC0 |
-| Marble Cliff 01 | `rock_cliff_alpine` (Cliff_B) | https://polyhaven.com/a/marble_cliff_01 | CC0 |
+| Cliff Side | terrain `cliff` (ledged beds, re-graded grey) | https://polyhaven.com/a/cliff_side | CC0 |
+| Marble Cliff 01 | terrain `cliff` (jointed buttresses, re-graded grey) | https://polyhaven.com/a/marble_cliff_01 | CC0 |
 | Marble Cliff 04 | terrain `rock` | https://polyhaven.com/a/marble_cliff_04 | CC0 |
 | Ganges River Pebbles | terrain `gravel` | https://polyhaven.com/a/ganges_river_pebbles | CC0 |
 | River Small Rocks | terrain `gravel` | https://polyhaven.com/a/river_small_rocks | CC0 |

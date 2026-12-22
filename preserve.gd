@@ -38,21 +38,27 @@ const GROUND=[[-400,40],[0,40],[900,52],[1700,38],[2400,50],[2880,28.5],[3250,28
 const SHAPE=[[-400,34,150,700,5,22,0],[2500,34,150,700,5,22,0],[2850,22,400,820,4,14,0],[3300,22,400,820,2.5,14,0],[4100,22,380,820,3,14,0],[4500,60,250,900,12,30,0],[7400,60,250,900,12,30,0],[7600,130,42,112,6,22,0],[8600,130,42,112,6,22,0],[8850,250,60,800,8,50,90],[11000,220,80,800,8,50,120],[12000,280,220,900,4,40,150],[13800,280,220,900,4,40,150]]
 const CLEAR=[[-400,7],[2900,5],[4050,5],[4400,7],[9560,7],[9600,5],[9850,5],[9890,7],[13800,6]]
 const CAP_SLOPE=[[-400,1.2],[7195,1.2],[7215,5],[7285,5],[7305,1.2],[9570,1.2],[9600,8],[9850,8],[9880,1.2],[13800,1.2]]
+# Bedrock at the surface: s, how far the canyon's walls stand as cliffs, how far slopes step back in benches.
+const CLIFF=[[7480,0,0],[7600,1,.5],[8740,1,.6],[8860,0,1],[10330,0,1],[10420,0,.9],[13000,0,.8]]
+# Modelled rock faces, FACE m of road to a piece: s from, to, where to start looking for the wall, sample spacing, scale.
+# The canyon's walls, then the mountainsides of the pass, further off and coarser.
+const FACES=[[7488,8896,36.,3.6,1.],[8896,9536,84.,10.,2.5],[9920,10368,84.,10.,2.5],[10624,11008,84.,10.,2.5]]
+const FACE=64
 # Biome weights along the course: forest, wetland, meadow, canyon, alpine, glacier.
 const BIOME=[[[-400,1],[2550,1],[2950,0]],[[2600,0],[2900,1],[4100,1],[4350,0]],[[4150,0],[4450,1],[7400,1],[7560,0]],[[7450,0],[7600,1],[8650,1],[8800,0]],[[8650,0],[8900,1],[11500,1],[12100,0]],[[11500,0],[12100,1]]]
 # names, spacing, min and max metres from the centreline, biome weights, scale range, kind
 const RULES=[
 	# Old growth: a few giants, many young redwoods in the gaps between them, hemlock under both.
-	[["Sequoia_A","Sequoia_B"],19.,0.,330.,[.62,0,0,0,0,0],.72,1.22,"tree"],
-	[["Sequoia_C"],11.,0.,330.,[.5,0,0,0,0,0],.45,1.2,"tree"],
-	[["Sequoia_A_far","Sequoia_B_far","Sequoia_C_far"],26.,330.,1150.,[.9,.2,0,0,0,0],.7,1.2,"far"],
+	[["Sequoia_A","Sequoia_B","Sequoia_A","Sequoia_D"],19.,0.,330.,[.62,0,0,0,0,0],.72,1.22,"tree"],
+	[["Sequoia_C","Sequoia_E"],11.,0.,330.,[.5,0,0,0,0,0],.45,1.2,"tree"],
+	[["Sequoia_A_far","Sequoia_B_far","Sequoia_C_far","Sequoia_D_far","Sequoia_E_far"],26.,330.,1150.,[.9,.2,0,0,0,0],.7,1.2,"far"],
 	[["Hemlock_A"],8.,0.,115.,[.5,.05,.03,.12,.3,0],.3,1.3,"under"],
 	[["Snag_A"],46.,0.,220.,[.5,.12,0,.2,.35,.15],.5,1.25,"tree"],
-	[["Pine_A","Pine_A","Pine_B"],12.5,0.,260.,[.1,.03,.05,.28,.6,.03],.45,1.35,"tree"],
-	[["Pine_A_far","Pine_B_far"],26.,260.,1050.,[.1,.3,.1,.35,.65,0],.6,1.4,"far"],
+	[["Pine_A","Pine_D","Pine_A","Pine_B","Pine_C","Pine_D"],12.5,0.,260.,[.1,.03,.05,.28,.6,.03],.45,1.35,"tree"],
+	[["Pine_A_far","Pine_B_far","Pine_C_far","Pine_D_far"],26.,260.,1050.,[.1,.3,.1,.35,.65,0],.6,1.4,"far"],
 	[["Birch_A","Birch_B","Oak_A","Oak_B"],11.,0.,330.,[.12,.2,.9,.05,0,0],.55,1.25,"copse"],
 	[["Birch_A_far","Birch_B_far","Oak_A_far","Oak_B_far"],24.,330.,1050.,[0,.3,.9,0,0,0],.7,1.3,"copsefar"],
-	[["Willow_A"],13.,0.,420.,[0,.9,0,0,0,0],.8,1.2,"shoretree"],
+	[["Willow_A","Willow_B"],13.,0.,420.,[0,.9,0,0,0,0],.8,1.2,"shoretree"],
 	[["Fern_A","Fern_B"],3.6,0.,64.,[.7,0,0,0,0,0],.7,1.5,"small"],
 	[["Bush_A","Bush_B"],7.,0.,130.,[.3,.25,.14,.2,.2,0],.7,1.5,"small"],
 	[["Grass_A","Grass_B"],2.3,0.,44.,[0,.5,.9,0,.35,0],.7,1.5,"grass"],
@@ -61,19 +67,19 @@ const RULES=[
 	[["Lily_A"],5.,0.,90.,[0,.5,0,0,0,0],.8,1.6,"lily"],
 	[["Rock_A","Rock_B","Rock_C","Rock_D"],15.,0.,220.,[.12,.05,.08,.5,.4,.07],.6,2.2,"rock"],
 	[["Boulder_A","Boulder_B"],32.,0.,320.,[.05,0,.03,.4,.3,.05],.6,1.5,"rock"],
-	[["Crag_A_Red","Crag_B_Red"],30.,26.,380.,[0,0,0,.8,0,0],.7,1.3,"cliff"],
-	[["Crag_A","Crag_B"],30.,26.,420.,[0,0,0,0,.8,.8],.7,1.4,"cliff"],
 	[["Log_A","Log_B","Stump_A"],21.,0.,90.,[.4,0,0,0,0,0],.8,1.3,"small"],
 	# Dense meadow sward and wildflower drifts, used when flora.glb carries the patches.
 	[["GrassPatch_A","GrassPatch_B"],2.4,0.,78.,[0,.35,1.,0,.4,0],1.05,1.5,"patch"],
 	[["FlowerPatch_A"],4.5,0.,64.,[0,0,.9,0,.25,0],.8,1.3,"drift"],
 	# Stunted firs in sheltered clumps above the forest's edge, thinning with height.
-	[["Hemlock_A","Hemlock_A","Pine_B"],9.,0.,430.,[0,0,0,0,.7,.7],.2,.72,"dwarf"]]
+	[["Hemlock_A","Hemlock_A","Pine_B","Pine_D"],9.,0.,430.,[0,0,0,0,.7,.7],.2,.72,"dwarf"]]
 # Optional flora.glb objects: a rule drops them, never boxes them, when they are absent.
 const OPTIONAL=["GrassPatch_A","GrassPatch_B","FlowerPatch_A","Log_B"]
 # name: [size, placeholder kind, colour or trunk radius]. Sizes are width, height, depth.
 const FALLBACK={
 	"Sequoia_A":[Vector3(18,78,18),"conifer",2.9],"Sequoia_B":[Vector3(16,66,16),"conifer",2.5],
+	"Sequoia_D":[Vector3(17,70,17),"conifer",2.6],"Sequoia_E":[Vector3(14,54,14),"conifer",1.35],
+	"Pine_C":[Vector3(9,27,9),"conifer",.42],"Pine_D":[Vector3(8,20,8),"conifer",.27],"Willow_B":[Vector3(10,8,10),"broadleaf","6b8a45"],
 	"Pine_A":[Vector3(8,24,8),"conifer",.45],"Pine_B":[Vector3(7,18,7),"conifer",.4],
 	"Birch_A":[Vector3(7,14,7),"broadleaf","6f8f3a"],"Birch_B":[Vector3(6,11,6),"broadleaf","7a9a3e"],
 	"Oak_A":[Vector3(15,16,15),"broadleaf","3f6427"],"Willow_A":[Vector3(11,10,11),"broadleaf","6b8a45"],
@@ -85,8 +91,7 @@ const FALLBACK={
 	"Rock_A":[Vector3(1.6,1.,1.6),"rock",0],"Rock_B":[Vector3(1.1,.7,1.1),"rock",0],
 	"Rock_C":[Vector3(2.2,1.3,2.2),"rock",0],"Rock_D":[Vector3(.8,.5,.8),"rock",0],
 	"Boulder_A":[Vector3(5,3.6,5),"rock",0],"Boulder_B":[Vector3(7,4.4,7),"rock",0],
-	"Crag_A":[Vector3(30,31,12),"cliff",0],"Crag_B":[Vector3(28,20,12),"cliff",0],
-	"Crag_A_Red":[Vector3(30,31,12),"cliff",0],"Crag_B_Red":[Vector3(28,20,12),"cliff",0],"Block_A":[Vector3(2,1.4,2),"rock",0],
+	"Block_A":[Vector3(2,1.4,2),"rock",0],"Block_A_Red":[Vector3(2,1.4,2),"rock",0],
 	"Log_A":[Vector3(1.2,1.2,9),"log",0],"Stump_A":[Vector3(2.4,1.3,2.4),"stump",0],
 	"PylonCap":[Vector3(9,7,3.4),"hang","c9cdd0"],"PylonShaft":[Vector3(1.5,1,1.5),"shaft","c9cdd0"],
 	"PylonFoot":[Vector3(5,1.4,5),"box","9a9d9e"],"Subdeck":[Vector3(22.8,1.1,4),"subdeck","30363c"],
@@ -103,8 +108,8 @@ const FALLBACK={
 	"Deer_B":[Vector3(.5,1.25,1.4),"animal","8a6a48"],"Bison_A":[Vector3(1.3,1.9,3.),"animal","3d2c22"],
 	"Crane_A":[Vector3(.35,1.5,.9),"animal","e9e9e4"]}
 # Visibility by object family: [range end, casts shadow, cell size]
-const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"under":[1600.,true,96.],"dwarf":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
-const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"Brace":[1300.,true],"Block_A":[260.,true],"Crag_A":[1600.,true],"Crag_B":[1600.,true],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
+const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"under":[1600.,true,96.],"dwarf":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
+const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"Brace":[1300.,true],"Block_A":[260.,true],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
 
 var track
 var mats={}
@@ -132,6 +137,10 @@ var _cap:=PackedFloat32Array()
 var _capk:=PackedFloat32Array()
 var _shape:Array[PackedFloat32Array]=[]
 var _biome:Array[PackedFloat32Array]=[]
+var _cut:=PackedFloat32Array()
+var _bench:=PackedFloat32Array()
+var _faces:=[]   # start of the first column, side, start of the search, spacing, scale, across the road
+var _rows:=PackedVector3Array() # levels of the rock faces: bed coordinate, bed, height within it
 var _level:=PackedFloat32Array()
 var _zs:=PackedInt32Array()
 var _z0:float
@@ -254,10 +263,10 @@ func _adopt(m:Mesh):
 				rock.set_shader_parameter("rough",src.roughness)
 				rock.set_shader_parameter("bark",id.begins_with("bark_"))
 				rock.set_shader_parameter("macro",_macro())
-				# Scanned albedo needs no lift. A crag stands at three to six times its scanned size and wants a deeper normal.
-				rock.set_shader_parameter("bump",1.5 if id.begins_with("rock_crag") else 1.)
+				# Scanned albedo needs no lift.
+				rock.set_shader_parameter("bump",1.)
 				rock.set_shader_parameter("alpine",.8 if id.begins_with("rock_") else 0.)
-				rock.set_shader_parameter("lift",1.25 if id.begins_with("rock_crag") else 1.)
+				rock.set_shader_parameter("lift",1.)
 				rock.set_shader_parameter("sand",.85 if id.ends_with("_red") else 0.)
 				_mat_cache[id]=rock
 			m.surface_set_material(i,_mat_cache[id])
@@ -452,13 +461,13 @@ func _texture(id:String,kind:String):
 	t.generate_mipmaps=true
 	t.noise=FastNoiseLite.new()
 	t.noise.seed=id.hash()%9999
-	t.noise.frequency=.05 if id!="rock" else .022
+	t.noise.frequency=.05 if id!="cliff" else .022
 	t.noise.fractal_octaves=5
 	if kind=="normal":
 		t.as_normal_map=true
 		t.bump_strength=5. if id!="snow" else 1.5
 	else:
-		var tones={"forest_floor":["241a10","4a3a22","2c3a17"],"meadow":["33521d","5a7d2c","86973f"],"rock":["4b4741","7c766d","a39c90"],"gravel":["5a554b","8a8474","aba592"],"mud":["2a2118","4a3d2c","5c4e3a"],"snow":["d5dfea","eef3f8","ffffff"]}[id]
+		var tones={"forest_floor":["241a10","4a3a22","2c3a17"],"meadow":["33521d","5a7d2c","86973f"],"cliff":["4b4741","7c766d","a39c90"],"gravel":["5a554b","8a8474","aba592"],"mud":["2a2118","4a3d2c","5c4e3a"],"snow":["d5dfea","eef3f8","ffffff"]}[id]
 		t.color_ramp=Gradient.new()
 		t.color_ramp.offsets=PackedFloat32Array([.15,.5,.85])
 		t.color_ramp.colors=PackedColorArray([Color(tones[0]),Color(tones[1]),Color(tones[2])])
@@ -496,6 +505,8 @@ func _tables():
 			for p in SHAPE: row.append([p[0],p[k+1]])
 			_shape[k].append(curve(row,s))
 		for k in 6: _biome[k].append(curve(BIOME[k],s))
+		_cut.append(curve(CLIFF.map(func(p): return [p[0],p[1]]),s))
+		_bench.append(curve(CLIFF.map(func(p): return [p[0],p[2]]),s))
 		var level=-1000.
 		for w in WATER:
 			if s>w[0] and s<w[1]: level=w[2]
@@ -522,6 +533,19 @@ func _tables():
 	_patch.frequency=.0042
 	_patch.fractal_octaves=2
 	_mesa=height(ELEVATOR.x,ELEVATOR.y)+25.
+
+# The beds of terrain.gdshader: height above a warped plane that dips a few degrees, then bed number and height within it.
+func dip(x:float,z:float)->float:
+	return x*.05+z*.035+4.*sin(x*.0113+z*.0071)+2.*sin(z*.023-x*.017)
+
+func bed(b:float)->float:
+	return (b+1.6*sin(b*.31)+.4*sin(b*.83+1.))/7.
+
+func _hash(x:float,y:float)->float:
+	var a:=fposmod(x*.1031,1.)
+	var b:=fposmod(y*.1031,1.)
+	var q:=a*(b+33.33)+b*(a+33.33)+a*(a+33.33)
+	return fposmod((a+q+b+q)*(a+q),1.)
 
 # Frame index (fractional) and signed metres right of the centreline.
 func locate(x:float,z:float)->Vector2:
@@ -603,13 +627,34 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	var f:=fi-j
 	var ad:=absf(d)
 	var s:=(fi-_start)*4.
-	var t:=smoothstep(_shape[1][j],_shape[2][j],ad)
-	var rise:=_shape[0][j]*t*(.72+.5*_hills.get_noise_2d(x,z))
+	# Between two steps of the course, or ridges that cross it come out terraced.
+	var tall:=lerpf(_shape[0][j],_shape[0][j+1],f)
+	var start:=lerpf(_shape[1][j],_shape[1][j+1],f)
+	var t:=smoothstep(start,lerpf(_shape[2][j],_shape[2][j+1],f),ad)
+	var rise:=tall*t*(.72+.5*_hills.get_noise_2d(x,z))
+	var cut:=lerpf(_cut[j],_cut[j+1],f)
+	if d>0.: cut*=smoothstep(56.,100.,absf(s-7700.)) # the falls keep their lip
+	if cut>0.:
+		# Rubble, a face broken into buttresses and gullies, a bench, a second face set back.
+		var side:=signf(d)
+		var all:=tall*(.72+.5*_hills.get_noise_2d(x,z))
+		var first:=all*(.5+.35*_noise.get_noise_2d(s*1.7,side*900.))
+		var tread:=13.+10.*_noise.get_noise_2d(s*2.3,side*1300.)
+		var u:=ad-start-12.-20.*_noise.get_noise_2d(s*3.,side*500.)
+		var wall:=.55*clampf(u+14.,0.,14.)+minf(maxf(u,0.)*3.,first)
+		u-=first/3.
+		wall+=.25*clampf(u,0.,tread)
+		rise=lerpf(rise,wall+minf(maxf(u-tread,0.)*2.6,maxf(all-first-11.,0.)),cut)
 	# The river leaves the canyon through a gap in its left wall.
 	if d<0. and s>7500. and s<7960.: rise*=1.-smoothstep(7520.,7600.,s)*(1.-smoothstep(7800.,7940.,s))
 	var h:=lerpf(_g[j],_g[j+1],f)+rise+_noise.get_noise_2d(x,z)*lerpf(_shape[3][j],_shape[4][j],t)*1.7
-	if _shape[5][j]>0.: h+=_ridge.get_noise_2d(x,z)*_shape[5][j]*t+couloirs(x,z,j,d).x
-	if s>9540. and s<9910.: h+=85.*smoothstep(9550.,9650.,s)*(1.-smoothstep(9800.,9900.,s))
+	if _shape[5][j]>0.:
+		var crest:=_ridge.get_noise_2d(x,z)
+		h+=crest*_shape[5][j]*t+couloirs(x,z,j,d).x
+		# Summits split into towers and notches, clear of the falls.
+		var split:=smoothstep(-.1,.5,crest)*smoothstep(170.,320.,ad)
+		if split>0. and s>8900. and not (s>10900. and s<11700.): h+=_ridge.get_noise_2d(x*3.3+700.,z*3.3)*_shape[5][j]*.34*split
+	if s>9540. and s<9910.: h+=85.*smoothstep(9560.,9608.,s)*(1.-smoothstep(9800.,9900.,s))
 	var cap:=lerpf(_cap[j],_cap[j+1],f)
 	if s>ECO-60. and s<ECO+60.:
 		var land:=smoothstep(ECO-50.,ECO-25.,s)*(1.-smoothstep(ECO+25.,ECO+50.,s))*smoothstep(15.,24.,ad)*(1.-smoothstep(120.,260.,ad))
@@ -640,6 +685,16 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 		if kn>0.: h=maxf(h,lerpf(h,lerpf(_deck[j],_deck[j+1],f)+4.+5.*_noise.get_noise_2d(x*1.7,z*1.7),kn))
 	if _mesa>0. and z<ELEVATOR.y+950.:
 		h=lerpf(_mesa,h,smoothstep(420.,950.,Vector2(x,z).distance_to(ELEVATOR)))
+	# Benches: every fourth bed or so is hard. The slope steepens across it and lies back above, only ever by losing ground.
+	var from:=maxf(start,cut*145.)
+	var hard:=_bench[j]*smoothstep(44.,62.,h)*smoothstep(from-30.,from+30.,ad)
+	if s>7560. and s<7860.: hard*=smoothstep(140.,190.,absf(s-7700.)+absf(d-77.)) # the falls keep their lips
+	if s>8560. and s<8880.: hard*=smoothstep(60.,130.,ad)
+	if s>10980. and s<11640.: hard=0.
+	if hard>0.:
+		var u:=bed(h+dip(x,z))*.23+.4+.35*_noise.get_noise_2d(x*2.,z*2.)
+		var g:=u-floorf(u)
+		h-=30.*hard*(g-(g*.3 if g<.56 else .168+(g-.56)*1.891))*smoothstep(-.35,.1,_patch.get_noise_2d(x*.8+90.,z*.8))
 	# Keep clear of the deck: a bank no steeper than the cap slope, eased in so it is never a flat cut.
 	var k:=_capk[j]
 	if k<2.: k*=.62+.3*_patch.get_noise_2d(x*1.3,z*1.3)
@@ -665,7 +720,33 @@ func _plan_chunks():
 	for cc in nearest:
 		var dd:float=nearest[cc]
 		_chunks.append([cc.x,cc.y,4 if dd<200. else (8 if dd<620. else (16 if dd<1150. else 32)),dd])
-	_results.resize(_chunks.size())
+	for span:Array in FACES:
+		for s in range(span[0],span[1],int(FACE*span[4])):
+			for side:float in [-1.,1.]:
+				if side<0. or absf(s+32.-7700.)>90.: _faces.append([float(s),side,span[2],span[3],span[4],false,span])
+	# The mountain over the tunnel's mouth faces down the road: its columns run out from the portal.
+	for side:float in [-1.,1.]:
+		for k in 3: _faces.append([19.+k*FACE,side,0.,4.,1.,true,[]])
+	# Rows of the rock faces: a pair close together at every bedding plane, so ledges are crisp, and more
+	# where the blocks of _proud change over.
+	# The tilt of the beds carries them far below zero down the course.
+	var last:=floorf(bed(-700.))
+	for i in 13000:
+		var b:=i*.1-700.
+		var at:=bed(b)
+		if floorf(at)>last:
+			last=floorf(at)
+			var low:=b
+			var top:=b+3.
+			while bed(top)<last+1.: top+=.1
+			for f:float in [.1/(top-low),.17,.32,.345,.5,.655,.68,.84,1.-.12/(top-low)]: _rows.append(Vector3(lerpf(low,top,f),last,f))
+	_results.resize(_chunks.size()+_faces.size())
+
+func _build(index:int):
+	# Faces take longest, so they go first and no thread is left waiting on one at the end.
+	var job:=_results.size()-1-index
+	if job<_chunks.size(): _chunk(job)
+	else: _face(job)
 
 # Runs on worker threads: heights, normals, biome colours, water and scatter.
 # GDScript patches untyped operators in place the first time they run, which crashes when two threads
@@ -693,7 +774,13 @@ func _chunk(index:int):
 			var k:=iz*m+ix
 			fis[k]=l.x
 			ds[k]=l.y
-			hs[k]=height_at(x,z,l.x,l.y)
+			var back:=_behind((l.x-_start)*4.,l.y)
+			if back.x>0.:
+				# The ground ahead, drawn here: it stays inside the rock of _face, which the coarse grid would cut through.
+				var fw:Vector3=_fw[int(l.x)]
+				var side:=signf(l.y)
+				hs[k]=height_at(x-(-fw.z*side*back.x+fw.x*back.y),z-(fw.x*side*back.x+fw.z*back.y),l.x-back.y*.25,l.y-side*back.x)
+			else: hs[k]=height_at(x,z,l.x,l.y)
 			low=minf(low,hs[k])
 	var verts:=PackedVector3Array()
 	var normals:=PackedVector3Array()
@@ -761,6 +848,247 @@ func _chunk(index:int):
 		if wi.size(): out.water=[wv,wc,wi]
 	if reach<1300.: out.rejects=_scatter(c,m,step,x0,z0,hs,fis,ds,level,scatter)
 	_results[index]=out
+
+# One set of joints `wide` metres apart: x, y = how far this block stands out and how it is turned, -1..1, z = metres to
+# the nearest joint, w = a dice roll for the block.
+func _joints(s:float,wide:float,key:float,lean:float)->Vector4:
+	var a:=s/wide+_hash(key,20.)*9.+lean
+	var c:=floorf(a)
+	var t:=a-c
+	return Vector4(_hash(c,key)*2.-1.,(_hash(c,key+31.)*2.-1.)*(t-.5),minf(t,1.-t)*wide,_hash(c,key+60.))
+
+# How far the rock stands out from the smooth face at s metres along it. Pillars run through every bed, hard beds stand
+# proud of soft ones, each bed is parted into blocks by joints of its own, and each block into smaller ones, all flat
+# faces turned a little from one another. Some blocks have fallen out.
+func _proud(s:float,side:float,row:Vector3,bed_:PackedFloat32Array)->float:
+	var i:=row.y
+	var pillar:=_joints(s+bed_[0],21.,side*7.+900.,0.)
+	var out:=2.6+1.3*pillar.x+1.5*pillar.y
+	if pillar.w>.4: out-=1.6*(1.-smoothstep(0.,2.2,pillar.z))
+	out+=bed_[1]*(1.+.8*_noise.get_noise_2d(s*4.,i*40.))
+	var course:=i*3.+side
+	var block:=_joints(s,bed_[2],course,bed_[3])
+	out+=.8*block.x+.9*block.y+(row.z-.5)*(block.w-.5)*1.6
+	if block.w>.45: out-=.9*(1.-smoothstep(0.,1.1,block.z))
+	if block.w>.86: out-=1.6
+	course=i*3.+floorf(row.z*2.99)+400.+side
+	block=_joints(s,bed_[4],course,0.)
+	return clampf(out+.45*block.x+.5*block.y,.4,6.)
+
+# What _proud needs of a row that is the same all along it.
+func _bed_row(side:float,row:Vector3)->PackedFloat32Array:
+	var course:=row.y*3.+side
+	return PackedFloat32Array([4.*_noise.get_noise_2d(row.x*9.,side*300.),1.7*(_hash(row.y,1.)-.5),6.+8.*_hash(course,3.),
+		(row.z-.5)*(_hash(course,5.)-.5)*.5,3.+3.5*_hash(row.y*3.+floorf(row.z*2.99)+400.+side,3.)])
+
+# The rock face of one stretch of road cut: columns every 1.28 m along it, rows laid on the beds. Each point is where
+# its bed meets the ground, pushed out towards the road by _proud; where the ground is too gentle for rock it sinks out of sight.
+func _face(index:int):
+	var plan:Array=_faces[index-_chunks.size()]
+	var s0:float=plan[0]
+	var side:float=plan[1]
+	var near:float=plan[2]
+	var span:float=plan[3]
+	var big:float=plan[4]
+	var across:bool=plan[5]
+	var step:=1.28*big
+	const REACH_OUT:=26
+	const SIDE:=4 # columns shared with each neighbour, so both work out the same seam
+	const COLS:=int(FACE/1.28)+1+SIDE*2
+	var cols:=COLS
+	var from:=PackedVector3Array() # each column's foot and the way into the rock
+	var into:=PackedVector3Array()
+	var frame:=PackedInt32Array()
+	var beds:=[]
+	var tops:=[]
+	var low:=1e9
+	var high:=-1e9
+	for c in cols:
+		var s:=s0+(c-SIDE)*step
+		var fi:=(TUNNEL[0] if across else s)*.25+_start
+		var j:=int(fi)
+		var o:=_o[j].lerp(_o[j+1],fi-j)
+		var fw:=_fw[j].lerp(_fw[j+1],fi-j)
+		var right:=Vector3(-fw.z,0.,fw.x)*side
+		from.append(o+right*s-fw*84. if across else o+right*near)
+		into.append(fw if across else right)
+		frame.append(j)
+		var b:=PackedFloat32Array()
+		var h:=PackedFloat32Array()
+		beds.append(b)
+		tops.append(h)
+		if c%2: continue
+		b.resize(REACH_OUT)
+		h.resize(REACH_OUT)
+		for k in REACH_OUT:
+			var p:=from[c]+into[c]*(k*span)
+			h[k]=height(p.x,p.z) if across else height_at(p.x,p.z,fi,side*(near+k*span))
+			b[k]=h[k]+dip(p.x,p.z)
+			low=minf(low,b[k])
+			high=maxf(high,b[k])
+	# The ground is smooth between two columns: every other one is their mean.
+	for c in range(1,cols-1,2):
+		var b0:PackedFloat32Array=beds[c-1]
+		var b1:PackedFloat32Array=beds[c+1]
+		var h0:PackedFloat32Array=tops[c-1]
+		var h1:PackedFloat32Array=tops[c+1]
+		var b:=PackedFloat32Array()
+		var h:=PackedFloat32Array()
+		b.resize(REACH_OUT)
+		h.resize(REACH_OUT)
+		for k in REACH_OUT:
+			b[k]=(b0[k]+b1[k])*.5
+			h[k]=(h0[k]+h1[k])*.5
+		beds[c]=b
+		tops[c]=h
+	var first:=0
+	while first<_rows.size()-1 and _rows[first+1].x<low: first+=1
+	var last:=first
+	while last<_rows.size()-1 and _rows[last].x<high: last+=1
+	# Coarser faces take every other row, counted from the same one in every piece so that seams meet.
+	var skip:=1 if big<2. else 2
+	first-=first%(9*skip)
+	var rows:=(last-first)/skip+1
+	var along_beds:Array[PackedFloat32Array]=[]
+	for n in rows: along_beds.append(_bed_row(side,_rows[first+n*skip]))
+	var pos:=PackedVector3Array()
+	var show:=PackedFloat32Array()
+	var proud:=PackedFloat32Array()
+	var away:=PackedFloat32Array()
+	var steep:=PackedFloat32Array()
+	var toes:=PackedInt32Array()
+	pos.resize(cols*rows)
+	show.resize(cols*rows)
+	proud.resize(cols*rows)
+	away.resize(cols*rows)
+	steep.resize(cols*rows)
+	for c in cols:
+		var b:PackedFloat32Array=beds[c]
+		var h:PackedFloat32Array=tops[c]
+		var toe:=0
+		while toe<REACH_OUT-4 and h[toe+1]-h[toe]<span*1.1: toe+=1
+		toes.append(toe)
+		var k:=0
+		for n in rows:
+			var x:=_rows[first+n*skip].x
+			while k<REACH_OUT-3 and b[k+1]<x: k+=1
+			var f:=clampf((x-b[k])/maxf(b[k+1]-b[k],.01),0.,1.)
+			away[n*cols+c]=k+f
+			if toe<REACH_OUT-4 and x<b[REACH_OUT-1]: steep[n*cols+c]=1. if k<toe else smoothstep(.95,1.35,minf(h[k+1]-h[k],h[k+2]-h[k+1])/span)
+	# A lone steep column is no cliff: rock shows where its neighbours stand up too.
+	var stand_:=PackedFloat32Array()
+	stand_.resize(cols*rows)
+	for n in rows:
+		var run:=0.
+		for c in range(-3,cols):
+			run+=steep[n*cols+mini(c+3,cols-1)]
+			if c>3: run-=steep[n*cols+c-4]
+			if c>=0: stand_[n*cols+c]=run/7.
+	var scatter:={}
+	var rng:=RandomNumberGenerator.new()
+	rng.seed=hash([s0,side,track.course_seed])
+	for c in cols:
+		var s:=s0+(c-SIDE)*step+(5000. if across else 0.)
+		var ends:=smoothstep(5211.,5190.,s) if across else _ends(plan[6],s,side)
+		var o:=from[c]
+		var right:=into[c]
+		var b:PackedFloat32Array=beds[c]
+		var h:PackedFloat32Array=tops[c]
+		var toe:=toes[c]
+		for n in rows:
+			var row:=_rows[first+n*skip]
+			var at:=n*cols+c
+			var seen:=smoothstep(.45,.95,stand_[at])*ends
+			var k:=int(away[at])
+			var y:=lerpf(h[k],h[k+1],away[at]-k)
+			# The face starts close to the ground at its toe and gathers relief as it climbs. Below the toe it goes straight down.
+			var out:=0.
+			if seen>0.: out=lerpf(.3,_proud(s/big,side,row,along_beds[n]),.3+.7*smoothstep(-.5,5.,y-h[toe]))*big
+			var ad:=maxf(away[at],toe+.2)*span
+			proud[at]=out
+			show[at]=seen
+			pos[at]=o+right*(ad-lerpf(-5.*big,out,seen))
+			pos[at].y=y-1.5*big*(1.-seen) if k>=toe else row.x-(b[toe]-h[toe])
+			if c<SIDE or c>=cols-SIDE-1 or seen<.6 or k<=toe: continue
+			# Turf, shrubs and stunted trees hold on where a bed steps back.
+			if n>0 and row.z<.05 and proud[at-cols]-out>.7*big and rng.randf()<.2:
+				var place_:=pos[at]-right*rng.randf_range(.1,.7)
+				var tree:=rng.randf()<.22 and proud[at-cols]-out>1.2*big # only a wide ledge carries one
+				var id:String="Bush_A" if rng.randf()<.5 else "Bush_B"
+				if tree: id="Hemlock_A"
+				var sc:=rng.randf_range(.16,.34)*sqrt(big) if tree else rng.randf_range(.5,1.1)
+				_drop(scatter,id,"under" if tree else "small",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*sc),place_-Vector3(0,.5 if tree else .15,0)))
+		if c<SIDE or c>=cols-SIDE-1: continue
+		# Fallen blocks at the foot of the face, big ones rolled furthest.
+		if toe>=REACH_OUT-4: continue
+		for n in 2:
+			if rng.randf()>.27: continue
+			var huge:=pow(rng.randf(),4.)
+			var ad:=(toe+.5)*span-rng.randf()*lerpf(4.,12.,huge)
+			var sc:=lerpf(.4,2.6,huge)*big
+			var p:=o+right*ad+right.cross(Vector3.UP)*rng.randf_range(-1.,1.)
+			if absf(locate(p.x,p.z).y)<17.+sc*1.6: continue
+			var v:=clampf(ad/span,0.,REACH_OUT-2.)
+			p.y=lerpf(h[int(v)],h[int(v)+1],v-int(v))-sc*.25
+			_drop(scatter,"Block_A_Red" if _biome[3][frame[c]]>.5 else "Block_A","rock",Transform3D(Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3.ONE*sc),p))
+	var verts:=PackedVector3Array()
+	var normals:=PackedVector3Array()
+	var colors:=PackedColorArray()
+	var uvs:=PackedVector2Array()
+	var recess:=PackedVector2Array()
+	var indices:=PackedInt32Array()
+	var wide:=cols-SIDE*2
+	# Seen from the road the columns run right to left on the right-hand side, and the other way round on the portal.
+	var hand:=-side if across else side
+	for n in rows:
+		for c in range(SIDE,cols-SIDE):
+			var at:=n*cols+c
+			var up:=mini(n+1,rows-1)*cols
+			var down:=maxi(n-1,0)*cols
+			var nrm:=(pos[up+c]-pos[down+c]).cross(pos[at+1]-pos[at-1])*hand
+			verts.append(pos[at])
+			normals.append(nrm.normalized() if nrm.length_squared()>1e-6 else Vector3.UP)
+			var j:=frame[c]
+			var trees:=1.-smoothstep(385.,450.,pos[at].y)
+			colors.append(Color(clampf(_biome[0][j]+_biome[4][j]*trees*.4,0.,1.),clampf(_biome[2][j]+_biome[4][j]*trees*.4,0.,1.),0.,_biome[5][j]))
+			uvs.append(Vector2(_biome[3][j],0.))
+			var around:=(proud[at-1]+proud[at+1]+proud[mini(n+3,rows-1)*cols+c]*1.4+proud[maxi(n-3,0)*cols+c]*.6+proud[up+c])*.2
+			recess.append(Vector2(clampf((around-proud[at])*.42/big,0.,1.)*show[at],1.))
+	for n in rows-1:
+		for c in wide-1:
+			var at:=n*cols+c+SIDE
+			if show[at]+show[at+1]+show[at+cols]+show[at+cols+1]<.05: continue
+			var a:=n*wide+c
+			if hand>0.: indices.append_array(PackedInt32Array([a,a+1,a+wide,a+1,a+wide+1,a+wide]))
+			else: indices.append_array(PackedInt32Array([a,a+wide,a+1,a+1,a+wide,a+wide+1]))
+	_results[index]={"verts":verts,"normals":normals,"colors":colors,"uvs":uvs,"uv2s":recess,"indices":indices,"scatter":scatter}
+
+# How far the ground is drawn back behind the rock faces: x away from the road, y along it.
+func _behind(s:float,d:float)->Vector2:
+	if s<7480. or s>11010.: return Vector2.ZERO
+	var ad:=absf(d)
+	if s>float(TUNNEL[0])-90. and s<float(TUNNEL[0])+20.: return Vector2(0.,4.*smoothstep(19.,27.,ad)*smoothstep(211.,190.,ad)*smoothstep(float(TUNNEL[0])-90.,float(TUNNEL[0])-76.,s)*smoothstep(float(TUNNEL[0])+20.,float(TUNNEL[0]),s))
+	for span:Array in FACES:
+		var from:float=span[0]
+		var to:float=span[1]
+		var near:float=span[2]
+		var big:float=span[4]
+		if s<from or s>to or ad<near: continue
+		var end:=near+25.*float(span[3])
+		return Vector2(3.6*big*_ends(span,s,d)*smoothstep(near,near+8.,ad)*smoothstep(end,end-15.,ad),0.)
+	return Vector2.ZERO
+
+# 0 where a run of rock faces ends or breaks off for the falls, 1 from 20 m in.
+func _ends(span:Array,s:float,d:float)->float:
+	var gap:=maxf(7616.-s,s-7808.) if d>0. else 20.
+	return smoothstep(0.,20.,minf(gap,minf(s-float(span[0]),float(span[1])-s)))
+
+func _drop(out:Dictionary,id:String,tag:String,t:Transform3D):
+	var grid:=48. if tag!="rock" else CELL
+	var key:=id+"|"+tag+"|"+str(floori(t.origin.x/grid))+"|"+str(floori(t.origin.z/grid))
+	if not out.has(key): out[key]=[]
+	var batch:Array=out[key]
+	batch.append(t)
 
 func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,level:float,out:Dictionary)->int:
 	var rejected:=0
@@ -833,12 +1161,6 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					y=level+.02
 				elif kind=="shoretree":
 					if depth>-.2 or depth<-4.5 or steep>.5: continue
-				elif kind=="cliff":
-					# The gorge is dressed by gorge_ledges; a slab on its lip stands up like a box.
-					if steep<(.8 if id.ends_with("Red") else .95) or absf((fis[k]-_start)*4.-11300.)<170.: continue
-					# The slope must go on above it, or the slab overhangs the crest like a blade.
-					var up:=slope.normalized()*tall*sc*.7
-					if height(px+up.x,pz+up.y)<h+up.length()*steep*.6: continue
 				elif depth>-.15: continue
 				elif kind=="rock" and steep>.8: continue
 				if tree or kind=="small":
@@ -859,19 +1181,13 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 				if kind in ["small","grass","flower","patch","drift"] and (h>rng.randf_range(400.,440.) or steep>(1.1 if kind=="small" else .75)): continue
 				if kind=="flower" and _patch.get_noise_2d(px*3.,pz*3.)<.1: continue
 				# Nothing reaches into the driving corridor. Low growth may sit under the deck.
-				if y+tall*sc>_deck[j]-2.5 and ad<(20. if kind=="cliff" else 13.)+_reach(id,sc,_deck[j]+6.-y):
+				if y+tall*sc>_deck[j]-2.5 and ad<13.+_reach(id,sc,_deck[j]+6.-y):
 					rejected+=1
 					continue
 				var orientation:=Basis(Vector3.UP,rng.randf()*TAU)
 				if kind=="rock":
 					orientation=Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU)
 					y-=tall*sc*.18
-				elif kind=="cliff":
-					var bed:=_bedded(Vector3(px,y,pz),slope,tall*sc,rng.randf_range(-.2,.2))
-					orientation=bed.basis
-					px=bed.origin.x
-					y=bed.origin.y
-					pz=bed.origin.z
 				elif kind=="patch" or kind=="drift":
 					# Blades stay upright while the turf they stand in follows the slope.
 					orientation=Basis(Vector3(1.,slope.x,0.),Vector3.UP,Vector3(0.,slope.y,1.))*orientation
@@ -894,15 +1210,6 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 				batch.append(Transform3D(orientation.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
 
 	return rejected
-
-# A scanned crag laid into a slope at p: +Z looks out, a little more upright than the ground, its middle on the surface
-# and its rim under it, so it reads as bedrock breaking through.
-func _bedded(p:Vector3,slope:Vector2,tall:float,twist:float)->Transform3D:
-	var out:=Vector3(-slope.x,0.,-slope.y).normalized()
-	var face:=(Vector3(-slope.x,1.,-slope.y).normalized()+out*.3).normalized()
-	var across:=Vector3.UP.cross(face).normalized()
-	var b:=Basis(across,face.cross(across),face).rotated(face,twist)
-	return Transform3D(b,p-b.y*tall*.5+face*tall*.09)
 
 # ---- assembly ---------------------------------------------------------------
 func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->MultiMeshInstance3D:
@@ -943,8 +1250,8 @@ func _tree_batch(id:String,items:Array,enter:float,leave:float)->MultiMeshInstan
 func _assemble():
 	var ground=ShaderMaterial.new()
 	ground.shader=load("res://terrain.gdshader")
-	for id in ["forest_floor","meadow","rock","gravel","mud","snow"]:
-		var short=id.get_slice("_",0)
+	for id in ["forest_floor","meadow","cliff","gravel","mud","snow"]:
+		var short="rock" if id=="cliff" else id.get_slice("_",0)
 		ground.set_shader_parameter(short+"_a",_texture(id,"albedo"))
 		ground.set_shader_parameter(short+"_n",_texture(id,"normal"))
 	ground.set_shader_parameter("macro",_macro())
@@ -976,8 +1283,9 @@ func _assemble():
 		water.set_shader_parameter("chop",[.05,.3,.45][w])
 		mats["water%d"%w]=water
 	var instances=0
-	for i in _chunks.size():
+	for i in _results.size():
 		var r=_results[i]
+		var step:int=_chunks[i][2] if i<_chunks.size() else 0 # 0: a rock face
 		corridor_rejects+=r.get("rejects",0)
 		var arrays=[]
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -986,12 +1294,15 @@ func _assemble():
 		arrays[Mesh.ARRAY_COLOR]=r.colors
 		arrays[Mesh.ARRAY_TEX_UV]=r.uvs
 		arrays[Mesh.ARRAY_INDEX]=r.indices
+		if step==0:
+			if r.indices.is_empty(): continue
+			arrays[Mesh.ARRAY_TEX_UV2]=r.uv2s
 		var land=MeshInstance3D.new()
 		land.mesh=ArrayMesh.new()
 		land.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
 		land.material_override=ground
 		land.gi_mode=GeometryInstance3D.GI_MODE_STATIC
-		land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if _chunks[i][2]<=8 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		land.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if step<=8 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(land)
 		if r.has("water"):
 			var sheet=[]
@@ -1031,7 +1342,7 @@ func _assemble():
 				crowns[group].append_array(items)
 			elif kind=="rock":
 				# Each stone comes and goes on its own; fading a whole cell left half-clear boulders in view.
-				_tree_batch(id,items,0.,760. if id.begins_with("Boulder") else 430.).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				_tree_batch(id,items,0.,760. if id.begins_with("Boulder") else (260. if id.begins_with("Block_A") else 430.)).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			else:
 				var batch:=_node(id,items,RANGE[kind][0],RANGE[kind][1])
 				if kind in ["grass","flower","patch","drift","small"]:
@@ -1175,26 +1486,6 @@ func road():
 func _arch(angle:float,r:float)->Vector3:
 	return Vector3(r*signf(cos(angle))*sqrt(absf(cos(angle))),-3.5+(r+3.5)*sqrt(absf(sin(angle))),0)
 
-# Lay a crag into the hillside beside the road where the ground first stands `up` metres over the deck.
-func crag(id:String,s:float,side:int,up:float,sc:float,twist:float):
-	if not _height.has(id): _measure(id)
-	var deck:float=track.frame(s).origin.y
-	var box:=mesh(id).get_aabb()
-	for k in 60:
-		var p:Vector3=upright(s,Vector3(side*(17.+k*1.5),0,0)).origin
-		p.y=height(p.x,p.z)
-		if p.y<deck+up: continue
-		var slope=Vector2(height(p.x+6.,p.z)-height(p.x-6.,p.z),height(p.x,p.z+6.)-height(p.x,p.z-6.))/12.
-		if slope.length()<.45: return
-		var t:=_bedded(p,slope,_height[id]*sc,twist).scaled_local(Vector3.ONE*sc)
-		var clear:=true
-		for c in 8:
-			var q:Vector3=t*box.get_endpoint(c)
-			if locate(q.x,q.z).y*side<14.: clear=false
-		if not clear: continue # try further out: the lane is swept to 11.4 m
-		place(id,t)
-		return
-
 func tunnel():
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -1230,9 +1521,9 @@ func tunnel():
 	var lining=StandardMaterial3D.new()
 	# Bare rock between the ribs.
 	lining.albedo_color=Color("8a8378")
-	lining.albedo_texture=_texture("rock","albedo")
+	lining.albedo_texture=_texture("cliff","albedo")
 	lining.normal_enabled=true
-	lining.normal_texture=_texture("rock","normal")
+	lining.normal_texture=_texture("cliff","normal")
 	lining.normal_scale=1.6
 	lining.uv1_triplanar=true
 	lining.uv1_scale=Vector3.ONE*.07
@@ -1254,12 +1545,10 @@ func tunnel():
 			lamp.distance_fade_begin=260
 			lamp.distance_fade_length=60
 			add_child(lamp)
-	# Blasted rock in the cuttings either side of each portal, with the spoil at its foot.
+	# Blasted spoil in the cuttings either side of each portal.
 	var rng=RandomNumberGenerator.new()
 	rng.seed=9600
 	for s in [TUNNEL[0]-112.,TUNNEL[0]-90.,TUNNEL[0]-68.,TUNNEL[0]-48.,TUNNEL[1]+48.,TUNNEL[1]+68.,TUNNEL[1]+90.,TUNNEL[1]+112.]:
-		for side in [-1,1]:
-			for row in 3: crag("Crag_A" if rng.randf()<.7 else "Crag_B",s+rng.randf_range(-6.,6.),side,rng.randf_range(4.,9.)+row*15.,rng.randf_range(.85,1.2),rng.randf_range(-.12,.12))
 		for i in 26:
 			var d:float=(17.+absf(rng.randfn(0.,7.)))*(1. if i%2 else -1.)
 			stand("Block_A",s+rng.randf_range(-12.,12.),d,rng.randf()*TAU,rng.randf_range(.5,1.3)+(1.2 if i%9==0 else 0.),-.1)
@@ -1319,6 +1608,7 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 			mats[key].set_shader_parameter("streaks",streaks)
 		mats.spray.set_shader_parameter("spray",true)
 		mats.falls.set_shader_parameter("wild",1.)
+		mats.falls.set_shader_parameter("water",load("res://surfaces/fall.png"))
 	var rows=[]
 	var run=0.
 	for i in 33:
@@ -1612,6 +1902,15 @@ func structures():
 	for i in 12: stand("GlacierArray",12040+i*78,[30,-34,46,-40,36][i%5],rng.randf_range(-.4,.4),1.25)
 	for i in 15: stand("GlacierArray",12300+(int(i/3.))*44,62+(i%3)*30,.2,1.25)
 	for f in _spots: falls(f[0],f[1],f[2])
+	# The big canyon fall comes out between boulders on its lip.
+	var lip:Array=_spots[-2]
+	var over:Vector3=((lip[1]-lip[0])*Vector3(1,0,1)).normalized()
+	var beside:=over.cross(Vector3.UP)
+	for i in 9:
+		var at:Vector3=lip[0]+beside*((i-4)*4.6+rng.randf_range(-1.,1.))-over*rng.randf_range(1.,3.5)
+		var big:=rng.randf_range(.8,1.5)
+		at.y=height(at.x,at.z)-big*.9
+		place("Boulder_A" if i%2 else "Boulder_B",Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*big),at))
 	gorge_ledges()
 	_climb_rails()
 	# Spray from the falls drifting across the flight line at the leap.
@@ -2090,10 +2389,10 @@ func mist(t,size,density):
 
 # Cache only the standard course. Seeded events never grow the cache or
 # reuse another layout. Bump the version when changing terrain generation.
-const TERRAIN_CACHE := "user://preserve-grid-v13.bin"
+const TERRAIN_CACHE := "user://preserve-grid-v14.bin"
 
 func _terrain_key() -> int:
-	return hash([Engine.get_version_info().hex,track.course_seed,_chunks,_rules,_spots,_radius,_height,HERO_BAND])
+	return hash([Engine.get_version_info().hex,track.course_seed,_chunks,_faces,_rules,_spots,_radius,_height,HERO_BAND])
 
 func _restore_terrain(key:int) -> bool:
 	if not FileAccess.file_exists(TERRAIN_CACHE): return false
@@ -2101,7 +2400,7 @@ func _restore_terrain(key:int) -> bool:
 	if not file or file.get_length()<12 or file.get_64()!=key: return false
 	if file.get_32()!=file.get_length()-12: return false
 	var cached=file.get_var(false)
-	if not cached is Array or cached.size()!=_chunks.size(): return false
+	if not cached is Array or cached.size()!=_results.size(): return false
 	_results=cached
 	return true
 
@@ -2133,7 +2432,7 @@ func build(route_node):
 		r[0]=names
 		_rules.append(r)
 		for id in names: _measure(id)
-	_measure("Block_A") # before the workers start reading the tables
+	for id in ["Block_A","Block_A_Red"]: _measure(id) # before the workers start reading the tables
 	var game=get_parent()
 	var sky=ShaderMaterial.new()
 	sky.shader=load("res://sky_day.gdshader")
@@ -2154,7 +2453,7 @@ func build(route_node):
 	var key:=_terrain_key()
 	var cached:=cacheable and _restore_terrain(key)
 	var terrain_job:=-1
-	if not cached: terrain_job=WorkerThreadPool.add_group_task(_chunk,_chunks.size())
+	if not cached: terrain_job=WorkerThreadPool.add_group_task(_build,_results.size())
 	road()
 	tunnel()
 	if not cached:

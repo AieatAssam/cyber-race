@@ -24,6 +24,17 @@ float spot(vec2 p, float r){ return 1.-smoothstep(r, r+PX, length(p)); }
 float hash(vec2 p){ vec3 q=fract(p.xyx*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float noise(vec2 p){vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);}
 float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<5;i++){v+=a*noise(p);p=p*2.03+vec2(17.3,9.1);a*=.5;}return v;}
+// Ridged noise worn into crests and valleys, rising from nothing at the near foot of the range.
+float alps(vec2 p,int octaves){
+ float rise=smoothstep(.78,1.25,length(p)), v=0., a=.5, w=1.;
+ p=p*4.5+vec2(31.,17.);
+ for(int i=0;i<octaves;i++){
+  float r=1.-abs(2.*noise(p)-1.);
+  r*=r*w;v+=a*r;w=clamp(r*1.5+.2,0.,1.);a*=.46;
+  p=mat2(vec2(1.62,-1.2),vec2(1.2,1.62))*p+vec2(5.3,9.1);
+ }
+ return rise*(.12+v);
+}
 void sky(){
  vec3 d=EYEDIR;
  vec3 l=normalize(LIGHT0_DIRECTION);
@@ -48,17 +59,15 @@ void sky(){
   vec3 ru=normalize(cross(RING_N,vec3(1,0,0)));
   float phi=atan(dot(d,vec3(1,0,0)),dot(d,ru));
   float k=fract(phi/.1047+.5)-.5;
-  // A box girder seen from below: sunlit top flange, side web with bulkheads, underside in its own shadow.
-  float up=g/.0036;
-  float hull=line(g,.0036);
-  float bay=line((fract(phi/.01309)-.5)*.01309,.0004);
-  float web=mix(.04,.5,smoothstep(-.35,-.05,up))*(1.-.3*bay)+.55*smoothstep(.4,.7,up);
-  // A handrail and its posts stand on the flange; round stations hang on the girder.
-  float rail=max(line(g-.0064,.0002),bay*line(g-.005,.0014))*.55;
+  // A girder seen from below: sunlit top flange, web, underside in its own shadow. Its bays and rails are finer than
+  // a pixel from the ground and only fray the line, so they are left out.
+  float up=g/.0036, soft=max(PX,fwidth(g)*1.3);
+  float hull=1.-smoothstep(.0036-soft*.5,.0036+soft*.5,abs(g));
+  float web=mix(.08,.42,smoothstep(-.7,.1,up))+.55*smoothstep(.1,.9,up);
   vec2 q=vec2(k*.1047,g+.0006);
   float stn=1.-smoothstep(0.,PX,length(max(abs(q)-vec2(.0055,.002),0.))-.0034);
-  float drum=(.05+.95*smoothstep(-.0035,.0045,q.y))*(1.-.3*line(abs(q.x)-.0046,.0003));
-  float ring=max(max(hull,stn),rail)*smoothstep(0.,.08,d.y);
+  float drum=(.05+.95*smoothstep(-.0035,.0045,q.y));
+  float ring=max(hull,stn)*smoothstep(0.,.08,d.y);
   vec3 steel=mix(horizon*.28,sl*1.2,clamp(mix(web,drum,stn),0.,1.));
   col=mix(col,mix(horizon,steel,.9),ring*mix(.95,.75,haze));
   // Space elevator: tether from beyond the ranges up to its station on the ring.
@@ -108,16 +117,38 @@ void sky(){
  col+=LIGHT0_COLOR*smoothstep(.99994,.99998,dot(d,l))*60.*(1.-m);
  // The plain toward the spaceport keeps the ranges low.
  float plain=1.-smoothstep(.06,.2,abs(az-PORT_AZ));
- float r1=peaks*(.018+.11*fbm(vec2(az*2.6+11.,2.)))*(1.-.82*plain);
- float r2=peaks*(.012+.06*fbm(vec2(az*4.4+3.,7.)))*(1.-.7*plain);
- vec3 rock=mix(vec3(.30,.39,.55),horizon,.42+.4*haze);
- vec3 snow=mix(vec3(.95,.97,1.02),horizon,.25+.4*haze);
- if(d.y<r1+.002&&peaks>0.){
-  // Ribs and couloirs run down from the crest: snow fills the couloirs well below the general snowline.
-  vec2 q=vec2(az*62.+(r1-d.y)*sin(az*23.)*60.,d.y*26.);
-  float rib=fbm(q), side=rib-fbm(q+vec2(.35*sign(l.x*d.z-l.z*d.x),0.));
-  float cap=smoothstep(-.1,.1,d.y/max(r1,.001)-.52-(rib-.47)*1.7);
-  col=mix(col,mix(rock,snow,cap)*(1.+clamp(side*2.4,-.3,.25)*(1.-.5*haze)),1.-smoothstep(r1-.0015,r1+.0015,d.y));
+ // The far range is a height field, marched outward along the ground, its first crests at distance 1.
+ // Nothing ends in a line: the foot is woods sinking into the haze.
+ float tall=peaks*.135*(1.-.82*plain), t=d.y/max(length(d.xz),.001);
+ if(t>-.01&&t<tall*.95){
+  vec2 b=normalize(d.xz);
+  int steps=AT_CUBEMAP_PASS?12:26;
+  float r=.78, last=.78, miss=-1.;
+  bool hit=false;
+  for(int i=1;i<=steps;i++){
+   float at=.78+float(i)/float(steps), over=tall*alps(b*at,4)/at-t;
+   if(over>miss){miss=over;r=at;}
+   if(over>0.){hit=true;break;}
+   last=at;
+  }
+  if(hit) for(int i=0;i<4;i++){
+   float mid=(last+r)*.5;
+   if(tall*alps(b*mid,4)>t*mid) r=mid; else last=mid;
+  }
+  float cov=hit?1.:smoothstep(-.0012,0.,miss);
+  if(cov>0.){
+   vec2 q=b*r;
+   const float e=.004;
+   float h=alps(q,6);
+   vec2 g=vec2(alps(q+vec2(e,0.),6)-h,alps(q+vec2(0.,e),6)-h)*(.135/e);
+   float lit=max(dot(normalize(vec3(-g.x,1.,-g.y)),l),0.), rough=noise(q*110.)-.5, grit=noise(q*260.)-.5;
+   // Snow lies where it can: not on the steepest faces, not below the snowline. Woods take the feet.
+   float cap=smoothstep(.2,.34,h+.16*rough+.06*grit)*(1.-.92*smoothstep(.66,1.,length(g)+.5*rough+.35*grit));
+   vec3 c=mix(vec3(.17,.18,.21),vec3(.05,.09,.07),smoothstep(.27,.17,h+.1*rough));
+   c=mix(c,vec3(.82,.86,.92),cap)*(vec3(.16,.23,.36)+1.05*warm*lit);
+   float clear=(.84-.4*haze)*(1.-.62*exp(-max(t,0.)/.016))*exp(-(r-1.)*.5);
+   col=mix(col,mix(horizon,c,min(clear,1.)),cov);
+  }
  }
  // Megastructures stand in front of the far range and behind the near one.
  if(!AT_CUBEMAP_PASS){
@@ -178,7 +209,6 @@ void sky(){
    col+=vec3(1.,.8,.55)*burn*veil*(spot(q,.002)*16.+exp(-r/.008)*2.5+exp(-r/.04)*.35);
   }
  }
- col=mix(col,mix(rock*.82,horizon,.2+.45*haze),1.-smoothstep(r2-.0015,r2+.0015,d.y));
  col=mix(col,horizon*.62,smoothstep(0.,-.06,d.y));
  COLOR=col*bright;
 }
