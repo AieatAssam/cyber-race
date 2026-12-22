@@ -164,17 +164,17 @@ func telemetry():
 	if race.controls.touch:
 		var ui=race.get_parent().console
 		for x0 in [144,width-378]:
-			ui.card(self,Rect2(x0,29,234,134),Color("03112493"),31,Color.TRANSPARENT)
+			ui.card(self,Rect2(x0,29,234,140),Color("03112493"),31,Color.TRANSPARENT)
 		label("%02d" % race.place,158,96,_place_size(65),_place_tint(),HORIZONTAL_ALIGNMENT_LEFT,true)
-		label("TRIAL" if race.trial else "/ 06",253,94,22)
+		label("TRIAL" if race.trial else "/ 06",266 if place_flash>1.3 else 253,94,22)
 		label(clock(race.elapsed),161,133,24)
 		label("%03d" % race.controls.speed(race.speed),width-155,96,69,ICE if race.boosting else WHITE,RIGHT,true)
 		label(race.controls.speed_unit(),width-298,94,17,SOFT,RIGHT)
-		label("%s   /   %03d%% %s" % [race.controls.far(race.track.length_m-race.distance),race.boost*100,"RDY" if race.boost_ready else ""],width-156,133,20,VOLT if race.boost_ready else SOFT,RIGHT)
+		label("%s  /  %03d%%%s" % [race.controls.far(race.track.length_m-race.distance),race.boost*100," RDY" if race.boost_ready else ""],width-156,133,18,VOLT if race.boost_ready else SOFT,RIGHT)
 		if race.health < 0.99:
 			label("HULL %03d%%" % roundi(race.health*100.),width-156,157,16,MINT if race.health>=0.7 else (Color("ffa143") if race.health>=0.35 else RED),RIGHT)
-		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,184,23,VOLT,RIGHT,true)
-		_place_cue(268,66)
+		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,194,23,VOLT,RIGHT,true)
+		_place_cue(290,66)
 		return
 	scrim(0,0,640,430,.46)
 	scrim(width,0,700,430,.46)
@@ -292,7 +292,7 @@ func progress():
 		label("CP %02d    /    %s" % [race.checkpoint,delta_text],cx,99,26,tint,CENTER,true)
 	elif race.countdown>0:
 		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY RACE" if daily else "TIME TRIAL" if race.trial else "RACE")
-		label(mode+"    /    "+("EVERY 4 BOOST PADS PAYS 50 CR" if flux else "BONUS STAR:  "+race.objective.to_upper()),cx,88,19,WHITE,CENTER)
+		label(mode+"    /    "+("EVERY 4 BOOST PADS PAYS 50 CR" if flux else "BONUS STAR:  "+race.objective.to_upper()),cx,88,17,WHITE,CENTER)
 	elif hints or race.pad_flash>0.:
 		var tint := VOLT if race.pad_flash>0. else ICE
 		label("PADS  %02d    /    BEST  %02d%s" % [hits,maxi(hits,race.pad_best),next_lane],cx,89,24,tint,CENTER,true)

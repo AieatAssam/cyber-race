@@ -649,11 +649,11 @@ func _draw():
 		hud.draw_controls_card(self, Rect2(x + b + 60.0, y0 + 167.0, minf(560.0, w - (x + b + 96.0)), 520.0))
 	if page=="Garage":
 		var bd: Dictionary = r.selected_body_data()
-		var sy: float = y0 + 544.
+		var sy: float = y0 + 558.
 		text(bd.name.to_upper() + "   —   " + bd.tagline.to_upper(), x + 10, sy, 19, CYAN)
 		var stats := [["TOP SPEED", bd.speed], ["ACCELERATION", bd.accel], ["AERO GRIP", bd.aero], ["BOOST", bd.boost], ["ARMOUR", bd.armor]]
 		for s_i in stats.size():
-			var row_y: float = sy + 28. + s_i * 34.
+			var row_y: float = sy + 24. + s_i * 33.
 			text(stats[s_i][0], x + 10, row_y + 14, 16, Color(Color.WHITE, 0.85))
 			var bar_x: float = x + 170.
 			var bar_w: float = b - 240.
