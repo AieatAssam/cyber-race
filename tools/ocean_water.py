@@ -1,9 +1,8 @@
-"""Tileable maps for the Drowned Coast's water -> ocean/chop.png, ocean/foam.png, ocean/blue.png. Synthesised with numpy.
+"""Tileable maps for the Drowned Coast's water -> ocean/chop.png, ocean/foam.png. Synthesised with numpy.
 
 Run from the project root:  python3 tools/ocean_water.py
-chop: RG surface slope of a wind sea (wind along +U), B its height. Slopes are stored as slope * .5 + .5.
+chop: RG surface slope of a wind sea (wind along +U), B its height, A where its crests fold over and break, smeared upwind.
 foam: R lace, equalised so that thresholding at 1 - c covers a fraction c of the water; G bubbles; B broad patches, equalised.
-blue: void-and-cluster blue noise, to dither the marched spray without a visible pattern.
 """
 import numpy as np, struct, zlib
 rng = np.random.default_rng(2062)
@@ -12,7 +11,7 @@ def png(path, a):
     a = (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8); h, w = a.shape[:2]; c = 1 if a.ndim == 2 else a.shape[2]
     raw = np.hstack([np.zeros((h, 1), np.uint8), a.reshape(h, w * c)]).tobytes()
     k = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
-    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + k(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, {1: 0, 3: 2}[c], 0, 0, 0)) + k(b'IDAT', zlib.compress(raw, 9)) + k(b'IEND', b''))
+    open(path, 'wb').write(b'\x89PNG\r\n\x1a\n' + k(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, {1: 0, 3: 2, 4: 6}[c], 0, 0, 0)) + k(b'IDAT', zlib.compress(raw, 9)) + k(b'IEND', b''))
 def ss(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def freqs(n): f = np.fft.fftfreq(n, 1 / n); return np.meshgrid(f, f)
 def field(n, amp): return np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((n, n))) * amp))
@@ -28,8 +27,15 @@ def warp(a, dx, dy):
 # ---- chop: directional spectrum, steep short crests across the wind
 n = 512; x, y = freqs(n); k = np.hypot(x, y); k[0, 0] = 1
 amp = k ** -2. * np.exp(-(3.5 / k) ** 4) * np.exp(-(k / 110) ** 2) * (.12 + np.abs(x / k) ** 3); H = np.fft.fft2(rng.standard_normal((n, n))) * amp
-h = np.real(np.fft.ifft2(H)); sx = np.real(np.fft.ifft2(1j * x * H)); sy = np.real(np.fft.ifft2(1j * y * H)); q = 1 / (3.2 * sx.std())
-png('ocean/chop.png', np.dstack([sx * q * .5 + .5, sy * q * .5 + .5, norm(h) * .16 + .5]))
+h = np.real(np.fft.ifft2(H)); dx, dy = (np.real(np.fft.ifft2(1j * a / k * H)) for a in (x, y))
+# Water in a wave moves round in circles, which draws the crests together: sharp tops, wide flat troughs.
+d = lambda a, u: np.real(np.fft.ifft2(1j * u * np.fft.fft2(a))) * 2 * np.pi / n
+g = .36 / d(dx, x).std(); dx, dy = dx * g, dy * g; px, py = dx, dy
+for _ in range(12): px, py = warp(dx, -px, -py), warp(dy, -px, -py)
+fold = ss(.35, .8, 1 - (1 + d(dx, x)) * (1 + d(dy, y)) + d(dx, y) * d(dy, x)); fold = warp(fold, -px, -py); h = norm(warp(h, -px, -py))
+sx, sy = ((np.roll(h, -1, a) - np.roll(h, 1, a)) / 2 for a in (1, 0)); q = 1 / (3.6 * sx.std()); print('chop: slope a texel per unit of height', 2 / q, 'folding', (fold > .5).mean(), 'height', h.min(), h.max())
+tail = sum(np.roll(fold, -i, 1) * .84 ** i for i in range(26)) * .34
+png('ocean/chop.png', np.dstack([sx * q * .5 + .5, sy * q * .5 + .5, h * .13 + .45, np.maximum(fold, tail)]))
 
 # ---- foam: long strands drawn out by the wind with a web of torn cells between them
 n = 1024; bx, by = fractal(n, 2, 14, 1.6), fractal(n, 2, 14, 1.6)
@@ -45,15 +51,3 @@ strand = warp(ridge(3, 40, 1.9), bx * 14, by * 14); thin = warp(ridge(9, 90, 1.7
 patch = fractal(n, 1, 7, 1.5)
 lace = 1.15 * strand + .75 * thin + .55 * mid * (.4 + strand) + .4 * fine * (.3 + strand) + .13 * fray + .16 * patch
 bub = web(110, 4.); png('ocean/foam.png', np.dstack([rank(lace), np.clip(.55 * bub + .35 + .16 * fractal(n, 60, 500, .5), 0, 1), rank(fractal(n, 1, 10, 1.4))]))
-
-# ---- blue noise, 64 x 64
-n = 64; x, y = freqs(n); G = np.exp(-(x * x + y * y) / (n * n) * 2 * np.pi ** 2 * 1.5 ** 2); blur = lambda a: np.real(np.fft.ifft2(np.fft.fft2(a) * G))
-on = np.zeros(n * n, bool); on[rng.permutation(n * n)[:n * n // 10]] = True
-while True:
-    a = np.argmax(np.where(on, blur(on.reshape(n, n).astype(float)).ravel(), -9)); on[a] = False; b = np.argmin(np.where(on, 9, blur(on.reshape(n, n).astype(float)).ravel())); on[b] = True
-    if a == b: break
-r = np.zeros(n * n); s = on.copy(); c = s.sum()
-while s.any(): a = np.argmax(np.where(s, blur(s.reshape(n, n).astype(float)).ravel(), -9)); s[a] = False; r[a] = s.sum()
-s = on.copy()
-for i in range(c, n * n): b = np.argmin(np.where(s, 9, blur(s.reshape(n, n).astype(float)).ravel())); s[b] = True; r[b] = i
-png('ocean/blue.png', (r / (n * n)).reshape(n, n))

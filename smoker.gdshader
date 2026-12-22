@@ -24,5 +24,5 @@ void fragment(){
  float body=smoothstep(.3,.98,face+1.1*(n-.5));
  float glow=exp(-up*7.);
  ALBEDO=mix(vec3(.012,.03,.038),vec3(.07,.12,.13),n)+vec3(1.9,.52,.1)*glow*(.35+1.1*n);
- ALPHA=body*smoothstep(.15,.55,n+.35*(1.-up))*(1.-smoothstep(.45,1.,up))*.85;
+ ALPHA=body*smoothstep(.15,.55,n+.35*(1.-up))*(1.-smoothstep(.45,1.,up))*smoothstep(0.,.06,up)*.85;
 }
