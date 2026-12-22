@@ -1103,7 +1103,7 @@ func test_ui():
 				if hit[1]=="Settings":
 					click(hit[0].get_center()/k,0)
 					break
-		36: click(Vector2(300,335),0)
+		36: click(Vector2(300,425),0)
 		42:
 			assert(page=="Display")
 			if forward: game.snapshot("res://captures/settings.png")

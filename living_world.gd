@@ -112,7 +112,15 @@ func model(kind: String):
 				return library[kind]
 			"bloom": bloom()
 			"swarm": swarm()
-			"glider","ray","probe": flyers(kind)
+			"glider","ray":
+				var made: ArrayMesh=preload("res://flyer.gd").new().call("manta" if kind=="ray" else "crane")
+				var skin := ShaderMaterial.new()
+				skin.shader=preload("res://flyer.gdshader")
+				skin.set_shader_parameter("wet",float(kind=="ray"))
+				made.surface_set_material(0,skin)
+				library[kind]=made
+				return made
+			"probe": flyers()
 			_: array_mesh(kind=="dish")
 		surface.generate_normals()
 		surface.set_material(material)
@@ -210,33 +218,19 @@ const CROSSINGS = {
 var crossings := []
 var game
 
-func flyers(kind: String):
-	if kind=="probe":
-		# Foil-wrapped bus, bifacial cell banks, antenna and attitude lights.
-		beam(Vector3.FORWARD*2.,Vector3.BACK*2.,.94,Color(.78,.42,.08,.045))
-		beam(Vector3.LEFT*6.,Vector3.RIGHT*6.,.1,FRAME)
-		beam(Vector3.UP*2.,Vector3.DOWN*2.,.12,SHELL)
-		for side in [-1.,1.]:
-			var z := Vector3(0.,.68,1.12)
-			for i in 9:
-				var a: Vector3=Vector3.RIGHT*side*(1.1+i*.58)
-				var b: Vector3=a+Vector3.RIGHT*side*.54
-				strip([[a-z,a+z,0],[b-z,b+z,0]],Color(.024,.09,.26,.045))
-			var tip: Vector3=Vector3.RIGHT*side*6.34
-			beam(tip-z,tip+z,.065,LIGHT)
-		return
-	var ray := kind=="ray"
+func flyers():
+	# Foil-wrapped bus, bifacial cell banks, antenna and attitude lights.
+	beam(Vector3.FORWARD*2.,Vector3.BACK*2.,.94,Color(.78,.42,.08,.045))
+	beam(Vector3.LEFT*6.,Vector3.RIGHT*6.,.1,FRAME)
+	beam(Vector3.UP*2.,Vector3.DOWN*2.,.12,SHELL)
 	for side in [-1.,1.]:
-		var rows := []
-		for i in 21:
-			var t := i/20.
-			var x: float = side*t*(5.8 if ray else 3.8)
-			var chord := (2.8 if ray else 1.35)*pow(1.-t,.72)+.025
-			var p := Vector3(x,.45*sin(t*PI),t*t*1.7)
-			rows.append([p+Vector3.FORWARD*chord*.55,p+Vector3.BACK*chord,t*t])
-		strip(rows,Color(.045,.155,.24,.21) if ray else Color(.93,.74,.22,.12))
-	beam(Vector3.FORWARD*1.4,Vector3.BACK*1.6,.29,FRAME)
-	if ray: beam(Vector3.BACK,Vector3.BACK*6.,.055,SHELL)
+		var z := Vector3(0.,.68,1.12)
+		for i in 9:
+			var a: Vector3=Vector3.RIGHT*side*(1.1+i*.58)
+			var b: Vector3=a+Vector3.RIGHT*side*.54
+			strip([[a-z,a+z,0],[b-z,b+z,0]],Color(.024,.09,.26,.045))
+		var tip: Vector3=Vector3.RIGHT*side*6.34
+		beam(tip-z,tip+z,.065,LIGHT)
 
 func add_crossings(route):
 	game=get_parent().get_parent()
@@ -258,21 +252,23 @@ func add_crossings(route):
 			body.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			body.extra_cull_margin=4.
 			var rank := (j+1)>>1
-			body.position=Vector3(rank*(9 if j%2 else -9),sin(float(j)*4.)*2.,rank*11.+sin(j)*3.)
+			body.position=Vector3(rank*(6. if kind=="glider" else 9.)*(1. if j%2 else -1.),sin(float(j)*4.)*2.,rank*11.+sin(j)*3.)
 			body.rotation.z=.42*sin(j+1.)
 			body.rotation.x=.26 if j%2 else -.24
-			body.scale=Vector3.ONE*(1.35 if j==0 else .93)
+			body.scale=Vector3.ONE*(1.35 if j==0 else .93)*(1.7 if kind=="glider" else 1.)
 			group.add_child(body)
 			body.set_instance_shader_parameter("phase",float(j)*2.4)
-			body.set_instance_shader_parameter("tint",Color("ffa454") if kind=="glider" else Color("5de3ff"))
+			if kind=="probe": body.set_instance_shader_parameter("tint",Color("5de3ff"))
 			body.set_instance_shader_parameter("drift",1.7)
-			body.set_instance_shader_parameter("flap",1.4 if kind=="ray" else 2.3 if kind=="glider" else 0.)
+			body.set_instance_shader_parameter("flap",1.9 if kind=="ray" else 11. if kind=="glider" else 0.)
 
 func configure(detail: bool, shadows: bool, motes: bool, motion: bool):
 	animated=motion
 	traffic.visible=motion
 	traffic.detailed=detail
 	material.set_shader_parameter("motion",float(motion))
+	for kind in ["glider","ray"]:
+		if library.has(kind): library[kind].surface_get_material(0).set_shader_parameter("motion",float(motion))
 	for obj in solids:
 		obj.visibility_range_end=650. if detail else 320.
 		obj.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED if shadows and detail else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

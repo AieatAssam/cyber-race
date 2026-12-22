@@ -630,7 +630,7 @@ func results(since:float):
 		var punch := 0. if still else 1.-smoothstep(0.,.35,since)
 		label("YOU FINISHED",x,y+66,18,SOFT)
 		label(ordinal(race.place),x-5,y+172,roundi(124+40*punch),podium(race.place),HORIZONTAL_ALIGNMENT_LEFT,true)
-		label("of %d"%(race.AI_COUNT+1),x+372,y+172,28,SOFT,RIGHT)
+		label("of %d"%(race.AI_COUNT+1),x+16+display.get_string_size(ordinal(race.place),HORIZONTAL_ALIGNMENT_LEFT,-1,124).x,y+172,28,SOFT)
 		time_y=y+232
 	label(clock(race.elapsed*tick),x-2,time_y,46 if not race.trial else 64,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
 	var ahead: float=race.pb-race.elapsed
