@@ -538,6 +538,7 @@ func structures():
 		place("FusionCore",t.scaled_local(Vector3.ONE*1.3))
 	# Magma tube ribs and stalactites; the launch rail up the vent.
 	for s in range(int(TUBE)+40,int(RAIL)-20,48): place("TubeRib",track.frame(s))
+	for s in range(int(TUBE)+40,int(RAIL)-20,96): _glow(track.frame(s)*Vector3(-3.,8.5,2.),Color(1.,.70,.40),48.,16.,s)   # every other rib lights its rock
 	for i in 110:
 		var s=rng.randf_range(TUBE+30.,RAIL+60.)
 		var a=rng.randf_range(.3,.7)*PI
@@ -810,6 +811,10 @@ func terrain():
 			var low=1.-smoothstep(_lake_y,_lake_y+90.,p.y)
 			row.append([p,Color(.75*low*low,.12+.6*low*low,0.)])
 		rows.append(row)
+	# Close onto the tube's first ring; the two bores differ in size and heading, and sky showed between them.
+	var mouth=[]
+	for i in M: mouth.append([track.frame(TUBE)*tube_point(TUBE,TAU*i/M),Color(.4,.12,0.)])
+	rows.append(mouth)
 	_skin(rows,_rock,true,false)
 	# Magma tube and vent.
 	rows=[]
@@ -820,10 +825,11 @@ func terrain():
 			var a=TAU*i/N
 			var p=tube_point(s,a)
 			var rise=smoothstep(RAIL,track.GAP_START,s)
-			row.append([f*p,Color(lerpf(.75+.25*n2(s*2.,a*25.),.5,rise),.5+.5*smoothstep(4.,-6.,p.y),smoothstep(10540.,10600.,s)*.5)])
+			row.append([f*p,Color(lerpf(.75+.25*n2(s*2.,a*25.),.5,rise),lerpf(.05,.75,rise)+lerpf(.85,.25,rise)*smoothstep(6.,-6.,p.y)*lerpf(smoothstep(-6.,16.,p.x),1.,rise),smoothstep(10540.,10600.,s)*.5)])
 		rows.append(row)
-	_bore=_rock.duplicate()   # runs below the lake's level
-	_bore.set_shader_parameter("glare",0.)
+	_bore=_rock.duplicate()   # runs below the lake's level, so the lake must not light it: COLOR.g does
+	_bore.set_shader_parameter("glare",.35)
+	_bore.set_shader_parameter("lava_y",-1e4)
 	_skin(rows,_bore,true,false)
 
 # Two ice walls from the lip to the cave mouth: fault blocks stepped back from the road, shell-shaped
@@ -948,6 +954,8 @@ func lava():
 	cm.material_override=chan
 	cm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(cm)
+	# Pools of light off the melt, with dark basalt between them.
+	for s in range(int(TUBE)+50,int(RAIL),85): _glow(track.frame(s)*Vector3(16.,2.5,0),Color(1.,.42,.13),66.,60.,s)
 	# Crater floor under the eruption jump.
 	# COLOR.r falls to 0 at the bank, where the skin churns.
 	rows=[]
@@ -1201,6 +1209,9 @@ func _motes(amount:int,life:float,box:Vector3,dir:Vector3,v0:float,v1:float,size
 	m.billboard_keep_scale=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	if add: m.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+	m.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA   # gone before one fills the lens
+	m.distance_fade_min_distance=3.
+	m.distance_fade_max_distance=13.
 	q.material=m
 	p.mesh=q
 	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1553,18 +1564,18 @@ func atmosphere(game,s:float):
 	env.fog_enabled=true
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var cold:=Color(.035,.075,.1).lerp(Color(.012,.07,.13),cave)
-	var warm:=Color(.27,.095,.035).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)
+	var warm:=Color(.27,.095,.035).lerp(Color(.21,.085,.045),tube).lerp(Color(.95,.36,.07),vent*vent)
 	var sky_color:=Color(.03,.06,.085)
 	env.fog_light_color=cold.lerp(Color(.5,.2,.06),near*.7).lerp(warm,hot).lerp(sky_color,out)
 	var dens:=lerpf(.0034,.0075,cave)
-	dens=lerpf(dens,lerpf(lerpf(.0034,.006,tube),.0055,vent),hot)
+	dens=lerpf(dens,lerpf(lerpf(.0034,.0042,tube),.0055,vent),hot)
 	env.fog_density=lerpf(dens,.00045,out)
 	env.fog_sky_affect=lerpf(.35,.08,out)
 	env.fog_aerial_perspective=0.
 	env.fog_sun_scatter=0.
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY if open>.5 else Environment.REFLECTION_SOURCE_DISABLED
-	var amb:=Color(.13,.25,.32).lerp(Color(.06,.22,.4),cave).lerp(Color(.40,.29,.23).lerp(Color(.8,.42,.25),tube),hot).lerp(Color(.17,.255,.33),out)
+	var amb:=Color(.13,.25,.32).lerp(Color(.06,.22,.4),cave).lerp(Color(.40,.29,.23).lerp(Color(.74,.55,.46),tube).lerp(Color(.8,.42,.25),vent),hot).lerp(Color(.17,.255,.33),out)
 	env.ambient_light_color=amb
 	env.ambient_light_energy=lerpf(lerpf(.62,.34,cave),lerpf(.3,.36,tube),hot)*(1.-out)+out*.7+flash*1.5
 	# Moonlight outside, a cold glow from above in the ice, warm lamplight high in the foundry.
@@ -1572,14 +1583,14 @@ func atmosphere(game,s:float):
 	var az:=deg_to_rad(lerpf(-40.,30.,out))
 	game.sun.look_at_from_position(Vector3.ZERO,-Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)))
 	game.sun.light_color=Color(.55,.72,1.).lerp(Color(.3,.75,1.),cave).lerp(Color(1.,.80,.62).lerp(Color(1.,.5,.18),tube),hot).lerp(Color(.6,.8,1.),out)
-	game.sun.light_energy=lerpf(lerpf(.75,.22,cave),lerpf(.7,.5,tube),hot)*(1.-out)+out*1.05
-	_up.light_energy=hot*lerpf(1.3,1.6,tube)
+	game.sun.light_energy=lerpf(lerpf(.75,.22,cave),lerpf(.7,.16+.34*vent,tube),hot)*(1.-out)+out*1.05
+	_up.light_energy=hot*lerpf(1.3,.28+1.32*vent,tube)   # in the tube the channel's own lamps do this, so the far wall stays black
 	# The breakthrough: a white-hot spike that settles into the furnace grade.
 	var blast:=smoothstep(breach-3.,breach+1.,s)*(1.-smoothstep(breach+6.,breach+190.,s))
 	var burst:=smoothstep(gap-8.,gap+4.,s)*(1.-smoothstep(gap+10.,gap+120.,s))
 	env.tonemap_exposure=lerpf(lerpf(1.35,1.25,cave),lerpf(.92,1.,tube),hot)*(1.-out)+out*1.3+blast*.1+burst*.2+flash*.5-vent*.15
 	env.glow_hdr_threshold=lerpf(1.,.85,hot)
-	env.adjustment_saturation=lerpf(1.05,lerpf(.95,1.1,tube),hot)
+	env.adjustment_saturation=lerpf(1.05,lerpf(.95,.98+.12*vent,tube),hot)
 	env.adjustment_contrast=lerpf(1.04,1.1,hot)
 	_haze.visible=hot>0. or blast>0. or near>.2 or out>0. and s<gap+260.
 	_haze_mat.set_shader_parameter("heat",maxf(hot*lerpf(.55,1.,maxf(tube,blast)),near*.5))
