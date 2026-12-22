@@ -326,6 +326,8 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 		var h1:float=hp[1]
 		if sp<h0-60. or sp>h1+60.: continue
 		var c:float=(h0+h1)*.5+sin(d*.011+h0)*9.+sin(d*.037)*3.
+		# Slumped rims: a clean curve read as a painted panel from the road.
+		c+=_ridge.get_noise_2d(x*9.,z*9.)*7.+_ridge.get_noise_2d(x*31.,z*31.)*3.
 		var half:float=(h1-h0)*.5-14.
 		# Sloped walls (not cliffs) so the sun reaches the far face, with stepped strata terraces.
 		var w:=1.-smoothstep(half-16.,half+6.,absf(sp-c))

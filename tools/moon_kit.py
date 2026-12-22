@@ -900,9 +900,17 @@ def LightMast():
 @obj
 def JumpRamp():
     # Spans the 22.8 m deck; runs 30 m from z=+15 (y=0) to the lip at z=-15 (y=4). Sintered traction top, hazard lip.
+    # Fine steps along the curve: the low sun grazes it, and coarse ones shadow themselves in bands.
+    rise = lambda z: 4 * max(0, (15 - z) / 30) ** 1.7
     n = 16; prof = [(15 - 30 * t, 4 * t ** 1.7) for t in lin(n)]
-    top = [[(x, y, z) for x in (-11.4, 11.4)] for z, y in prof]
-    grid(top, CS, close=False, orient=False)
+    grid([[(x, rise(z), z) for x in (-11.4, 11.4)] for z in lin(72, 15, -15)], CS, close=False, orient=False)
+    def mark_on(xs, z0, w, m, k=0):
+        # Paint that follows the curve; k sweeps it back from the centre line into a chevron.
+        grid([[(x, rise(z0 + abs(x) * k - w * j / 6) + .08, z0 + abs(x) * k - w * j / 6) for x in xs] for j in range(7)], m, close=False, orient=False)
+    mark_on([-11.4, 11.4], 15, 1.5, HZ)
+    for z in (8.5, 2.5, -3.5):
+        for s in (1, -1): mark_on(sorted([s * .5, s * 7.5]), z, .55, EA, .45)
+    for s in (1, -1): mark_on(sorted([s * 10.3, s * 10.6]), 13.2, 27, MW)
     box(0, 3.96, -14.6, 22.8, .1, .8, HZ)
     for s in (1, -1):
         poly([(s * 11.4, 0, 15)] + [(s * 11.4, y, z) for z, y in prof] + [(s * 11.4, 0, -15)], MW, (s, 0, 0))
