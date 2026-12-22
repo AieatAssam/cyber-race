@@ -54,11 +54,13 @@ vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	vec2 cloud_at=at+vec2(longitude*.024,0.);
 	float cover=texture(layers,cloud_at).r;
 	float toward=texture(layers,cloud_at+vec2(-.0009,.0011)).r;
-	float billow=texture(detail,near_uv*1.37+vec2(.31,.17)).g;
+	vec2 heads_at=near_uv*1.37+vec2(.31,.17);
+	float billow=texture(detail,heads_at).g;
+	float shaded=texture(detail,heads_at+vec2(-.011,.014)).g;
 	// The tile breaks a cloud's edge and top into smaller heads; it leaves clear sky and solid decks alone.
-	float cloud=smoothstep(.04,.95,cover+(billow-.5)*2.6*cover*(1.05-cover));
+	float cloud=smoothstep(.04,1.12,cover+(billow-.5)*1.9*cover*(1.05-cover));
 	// High thick tops are brightest; thin and shaded cloud is grey-blue.
-	float light=clamp(.34+.42*cover+1.5*(cover-toward)+.75*(billow-.5),.06,1.);
+	float light=clamp(.30+.40*cover+1.9*(cover-toward)+.5*(billow-.5)+1.3*(billow-shaded),.06,1.);
 	// A stretched sun path on the water breaks into smaller wave facets.
 	float glint=max(0.,dot(reflect(d,n),sun));
 	float ripple=texture(weather_map,uv*vec2(74.,155.)).r;
@@ -67,7 +69,7 @@ vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	ground+=sea*(vec3(.002,.018,.056)+vec3(0.,.012,.026)*ripple);
 	ground+=sea*vec3(1.,.82,.52)*(.24*pow(glint,28.)+pow(glint,260.)*ripple*3.);
 	ground*=1.-.6*toward*(1.-cloud);
-	vec3 vapour=mix(vec3(.17,.26,.42),vec3(.86,.85,.82),light);
+	vec3 vapour=mix(vec3(.17,.26,.42),vec3(.95,.93,.89),light);
 	vec3 col=mix(ground,vapour,cloud)*(.014+day);
 	col+=vec3(.008,.032,.102)*(1.-day)*(.33+cloud);
 	col+=vec3(1.25,.38,.09)*dusk*(.16+.53*cloud);
