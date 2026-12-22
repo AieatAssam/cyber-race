@@ -936,3 +936,8 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Foundry lake.** `_lava(true,.032,1.,.62)`, heat .5: dark crust with glowing cracks. Extra tilted `ViaductBreak` decks and `ViaductPier` stubs in the lake.
 - **Vent world-vertical cues (camera is the shared climb camera in `race.gd`, not edited here).** `_fall` streaks, embers and drips use `f.basis.inverse()*DOWN` as gravity on the climb; `hekla_rock` `strata` uniform draws world-horizontal beds; 46 plumb cables with lamps; `hekla_skyhole.gdshader` disc of stars and aurora at the mouth.
 - **Catalogue.** `vo_hk_online`, `vo_hk_jump`, `vo_hk_tundra` text set to the recorded wording. `vo_hk_hop` is subtitle only until recorded.
+
+**22 Dec · Landmarks and underwater**
+- **Landmarks.** `tools/landmarks.py` builds `landmarks.glb` (radio dish, spinning station, flower tower) and `landmark.gdshader` draws them in the model's own space. `living_world.gd` places them. They replaced ribbon meshes with no thickness.
+- **Caustic overlay.** `ocean.gd` puts it on car bodywork only. On jets, spin discs and arcs it overflowed and tone-mapped to black holes.
+- **Drowned city and kelp.** The water itself is lit there (`sea_col`), so ruins read as silhouettes.

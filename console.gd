@@ -23,7 +23,7 @@ var pages={
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Race intro","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Aero test","Buy / equip","Back"],
-	"Career":["Location","Start stage","Back"],
+	"Career":["Location","Start course","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
 	"Surfaces":["SSR","Probes","Planar","Refraction","SSAO","SSIL","Detail","Back"],
@@ -31,7 +31,7 @@ var pages={
 	"World":["Weather","Particles","View range","Traffic","Animation","Back"]}
 # What the player reads, where the setting's own name is engine shorthand.
 const NAMES={"Race intro":"Race announcer","Daily":"Daily race","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD"}
-const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five stages at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
+const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
 const CYAN=Color("4ff5fc")
 const INK=Color("050e20ed")
@@ -177,8 +177,8 @@ func activate(a,d=1):
 				game.tour_index+=1
 				selected_stage=game.TOUR[game.tour_index]
 				await launch(false)
-			"Race","Time Trial","Retry","Restart","Daily","New course","Start stage":
-				if a in ["Daily","New course","Start stage"]:
+			"Race","Time Trial","Retry","Restart","Daily","New course","Start course":
+				if a in ["Daily","New course","Start course"]:
 					game.seed_value=Time.get_date_string_from_system().hash() if a=="Daily" else (randi()%100000 if a=="New course" else stages[stage()])
 					await launch(false)
 					return
@@ -447,7 +447,7 @@ func tile(a,x,y,b,h,caption="",selected_row=false,d=1):
 
 func symbol(a,p,c):
 	match a:
-		"Race","Resume","Start stage":
+		"Race","Resume","Start course":
 			draw_colored_polygon([p+Vector2(-9,-15),p+Vector2(15,0),p+Vector2(-9,15)],c)
 		"Flux Tour":
 			for offset in [-6,6]:
@@ -577,7 +577,7 @@ func _draw():
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
 	var place_name: String=game.LOCATIONS[selected_stage]
-	var title={"Title":place_name+"    ·    "+("8.1 MI" if pad.miles else "13 KM"),"Career":"STAGE %d OF %d    ·    2 STARS TO ADVANCE"%[stage()+1,stages.size()],"Garage":"%s   /   %s   /   BALANCE  %d CR"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,NAMES.get(page,page).to_upper())
+	var title={"Title":place_name+"    ·    "+("8.1 MI" if pad.miles else "13 KM"),"Career":"COURSE %d OF %d    ·    2 STARS TO ADVANCE"%[stage()+1,stages.size()],"Garage":"%s   /   %s   /   BALANCE  %d CR"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,NAMES.get(page,page).to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
 		if page!="Title": tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
@@ -671,7 +671,7 @@ func ladder(x,y,b):
 	for i in stages.size():
 		var stars=int(r.profile.runs.get(r._stage_key("13km",selected_stage)%stages[i],{}).get("stars",0))
 		var cx=x+b*(i+.5)/stages.size()
-		draw_string(hud.body,Vector2(cx-60,y+24),"STAGE %d"%(i+1),HORIZONTAL_ALIGNMENT_CENTER,120,18,CYAN if i==current else Color(1,1,1,.7))
+		draw_string(hud.body,Vector2(cx-60,y+24),"COURSE %d"%(i+1),HORIZONTAL_ALIGNMENT_CENTER,120,18,CYAN if i==current else Color(1,1,1,.7))
 		for j in 4:
 			draw_circle(Vector2(cx-27+j*18,y+52),6,hud.VOLT if j<stars else Color(1,1,1,.2),true,-1,true)
 		if i==current: draw_line(Vector2(cx-32,y+74),Vector2(cx+32,y+74),CYAN,3,true)

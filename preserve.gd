@@ -1696,7 +1696,11 @@ func tech():
 	_far_add("LaunchMount",port.translated_local(Vector3(30,0,-260)))
 	_far_add("Rocket",port.translated_local(Vector3(30,24,-260)))
 	_far_add("TankFarm",port.translated_local(Vector3(-170,0,-120)))
-	for k in 3: _far_add("LandingPad",port.translated_local(Vector3(140+k*110,0,120)))
+	# In a line away from the road, each on its own ground.
+	for k in 3:
+		var pad=port.translated_local(Vector3(-100-k*90,0,110+k*70))
+		pad.origin.y=height(pad.origin.x,pad.origin.z)+4.
+		_far_add("LandingPad",pad)
 	# Arcologies at the reserve boundary, over the treeline.
 	for a in ARCOLOGY: _far_add(a[1],Transform3D(Basis(Vector3.UP,a[2]),_ground(a[0])))
 	# Atmosphere pylons and weather masts on the ridgelines, alternating sides.

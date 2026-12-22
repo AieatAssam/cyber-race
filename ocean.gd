@@ -1174,6 +1174,9 @@ func atmosphere(game,s:float):
 			_overlaid=true
 			for car in [game.race.player]+game.race.opponents:
 				for mi in car.find_children("*","MeshInstance3D",true,false):
+					# Bodywork only: on the jets, spin discs and arcs the overlay overflows to black holes.
+					var part:=String(mi.name)
+					if part.begins_with("@") or part.begins_with("Axle") or part.begins_with("Turbine"): continue
 					if mi.material_overlay==null: _overlay_nodes.append([mi,_overlay_car,car])
 			_overlay_on=not _caustic.visible
 		if _overlay_on:
@@ -1222,6 +1225,9 @@ func atmosphere(game,s:float):
 	sea_col=sea_col.lerp(Color(.0,.07,.1),w_reef(s)*.6)
 	# Dark tubes: the deep haze is dim; headlights, life and windows carry the light.
 	sea_col=sea_col*lerpf(.5,1.,rise*rise)
+	# Divers' photographs of wrecks: the hulks stand dark against water that is lit from above.
+	sea_col=sea_col.lerp(Color(.035,.3,.42),.85*w_city(s))
+	sea_col=sea_col.lerp(Color(.04,.26,.22),.7*w_kelp(s))
 	env.fog_light_color=Color(.15,.19,.2).lerp(sea_col,under).lerp(Color(.34,.62,.86),sunny)
 	env.fog_density=lerpf(lerpf(.0019,.019-.006*rise-.009*w_city(s),under),.00006,sunny)
 	env.fog_density=lerpf(env.fog_density,.0035,bore)
@@ -1260,7 +1266,7 @@ func atmosphere(game,s:float):
 	var az:=deg_to_rad(lerpf(-20.,35.,sunny))
 	game.sun.look_at_from_position(Vector3.ZERO,-Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)))
 	game.sun.light_color=Color(.7,.78,.88).lerp(Color(.5,.9,.95),under).lerp(Color(1.,.96,.88),sunny)
-	game.sun.light_energy=lerpf(lerpf(.4+flash*5.,.6*dark*(1.-trench),under),3.,sunny)*(1.-bore)
+	game.sun.light_energy=lerpf(lerpf(.4+flash*5.,.6*dark*(1.-trench)+.7*maxf(w_city(s),w_kelp(s)),under),3.,sunny)*(1.-bore)
 	if game.race and mats.has("dive"): mats.dive.set_shader_parameter("motion",1.-game.race.controls.options.get("Reduced motion",0))
 	if mats.has("seabed"): mats.seabed.set_shader_parameter("caustic",1.-trench)
 	if game.verify and game.race and game.race.countdown<=0.:

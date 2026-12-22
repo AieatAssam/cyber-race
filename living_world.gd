@@ -7,6 +7,7 @@ var particles := []
 var animated := true
 var traffic:=preload("res://stage_traffic.gd").new()
 var material := ShaderMaterial.new()
+var landmark := ShaderMaterial.new()
 var rng := RandomNumberGenerator.new()
 
 func strip(rows: Array, color: Color, offset := 0.0):
@@ -19,75 +20,7 @@ func strip(rows: Array, color: Color, offset := 0.0):
 			surface.set_uv2(Vector2(row[2],offset))
 			surface.add_vertex(row[k&1])
 
-func beam(a: Vector3,b: Vector3,width: float,color: Color):
-	var v := (b-a).normalized()
-	var x := v.cross(Vector3.BACK if absf(v.z)<.95 else Vector3.UP).normalized()*width
-	var y := v.cross(x)
-	for d in [x,y]:
-		strip([[a-d,a+d,0],[b-d,b+d,0]],color)
-
-const FRAME = Color(.18,.24,.32,0)
 const LIGHT = Color(1,.94,.74,1)
-const SHELL = Color(.76,.88,.96,.34)
-
-func bloom():
-	# Two whorls of swept petals round a spray of filaments.
-	for i in 24:
-		var ang := TAU*i/24.
-		var out := Vector3(cos(ang),0,sin(ang))
-		var axis := out.cross(Vector3.UP)
-		var rows := []
-		for j in 17:
-			var t := j/16.
-			var r := (9.-3.*(i%2))*t
-			var h := 6.*sin(t*2.6)+t*(i%2)*4.
-			var p := out*r+Vector3.UP*h
-			var w := 1.25*sin(PI*t)
-			var wing := axis*w
-			rows.append([p-wing,p+wing,t*.42])
-		strip(rows,Color(.55,.26,.7,.52) if i%2 else SHELL,ang)
-		rows=[]
-		for j in 21:
-			var t := j/20.
-			var p := out*(.3+t*t*2.)+Vector3.UP*t*(6.+sin(ang*3.))
-			var w := Vector3.RIGHT*(.1-.06*t)
-			rows.append([p-w,p+w,t*.2])
-		strip(rows,LIGHT,ang)
-	beam(Vector3.DOWN*78.,Vector3.ZERO,.63,Color(.09,.27,.12,.08))
-
-func array_mesh(dish: bool):
-	# Parabolic receiver or rotating segmented flywheel.
-	for i in 48:
-		var a := Vector3.RIGHT.rotated(Vector3.BACK,i*TAU/48.)
-		var b := Vector3.RIGHT.rotated(Vector3.BACK,(i+1)*TAU/48.)
-		if dish:
-			var rows := []
-			for j in 9:
-				var r := 1.+j*1.4
-				var z := Vector3.BACK*r*r*.025
-				rows.append([a*r+z,b*r+z,0])
-			strip(rows,Color(.66,.74,.84,.05) if i%4 else FRAME)
-			if i%12==0: beam(rows.back()[0],Vector3.BACK*9.,.115,FRAME)
-			beam(rows.back()[0],rows.back()[1],.1,LIGHT)
-		else:
-			for r in [8.,12.,13.]:
-				beam(a*r,b*r,.42 if r==12. else .12,FRAME if r==12. else LIGHT)
-			if i%3:
-				strip([[a*8.,b*8.,0],[a*11.7,b*11.7,0]],Color(.13,.22,.56,.14))
-			if i%6==0:
-				beam(a*2.,a*12.,.32,FRAME)
-				beam(a*12.,a*14.,.26,LIGHT)
-		beam(a*2.,b*2.,.35,LIGHT)
-	if dish:
-		beam(Vector3.BACK*8.,Vector3.BACK*10.,.67,LIGHT)
-		beam(Vector3.ZERO,Vector3.DOWN*64.,1.,FRAME)
-		for side in [-1.,1.]:
-			for j in 8:
-				var p := Vector3.DOWN*j*5.
-				var q: Vector3 = p+Vector3.RIGHT*side*2.6
-				beam(q,q+Vector3.DOWN*5.,.24,FRAME)
-				beam(q,p+Vector3.DOWN*5.,.19,FRAME)
-				beam(q,p,.11,LIGHT if j%3==0 else FRAME)
 
 # Pollen, plankton and incandescent cinders share a single mesh per course.
 # Two crossed diamonds keep the sparks visible when the course banks.
@@ -110,7 +43,6 @@ func model(kind: String):
 			"bell":
 				library[kind]=preload("res://jellyfish.gd").mesh(5.5)
 				return library[kind]
-			"bloom": bloom()
 			"swarm": swarm()
 			"glider","ray":
 				var made: ArrayMesh=preload("res://flyer.gd").new().call("manta" if kind=="ray" else "crane")
@@ -123,7 +55,16 @@ func model(kind: String):
 			"probe":
 				library[kind]=probe()
 				return library[kind]
-			_: array_mesh(kind=="dish")
+			"dish","wheel","bloom":
+				# Built by tools/landmarks.py.
+				landmark.shader=preload("res://landmark.gdshader")
+				landmark.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
+				var kit:=preload("res://landmarks.glb").instantiate()
+				for item in kit.find_children("*","MeshInstance3D",true,false):
+					item.mesh.surface_set_material(0,landmark)
+					library[str(item.name)]=item.mesh
+				kit.free()
+				return library[kind]
 		surface.generate_normals()
 		surface.set_material(material)
 		library[kind]=surface.commit()
@@ -263,6 +204,7 @@ func configure(detail: bool, shadows: bool, motes: bool, motion: bool):
 	traffic.visible=motion
 	traffic.detailed=detail
 	material.set_shader_parameter("motion",float(motion))
+	landmark.set_shader_parameter("motion",float(motion))
 	for kind in ["glider","ray"]:
 		if library.has(kind): library[kind].surface_get_material(0).set_shader_parameter("motion",float(motion))
 	for obj in solids:
