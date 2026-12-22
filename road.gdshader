@@ -70,7 +70,8 @@ void fragment(){
  vec2 slide=vec2(dot(VIEW,TANGENT),dot(VIEW,BINORMAL))*detail*.023*(micro_map.b-.5);
  float n=texture(grain,UV*.006).r;
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
- vec2 ground=UV*vec2(.46,.34);
+ // Water lies in long runs down the road. Round pools flick past at 160 m/s and the reflections strobe.
+ vec2 ground=UV*vec2(.40,.034);
  float wetness=(weather>.5 && weather<1.5)?0.:(weather>1.5?1.:1.-smoothstep(4200.,4750.,s));
  // Water drains away at the tunnel mouth. The sealed tube stays dry.
  if(storm_coast>.5 && weather<.5) wetness=1.-smoothstep(3270.,3450.,s);

@@ -20,12 +20,14 @@ void vertex(){
  float w=max(width,length(eye)*.0012);
  float puff=fract(sin(float(INSTANCE_ID)*12.9898)*43758.5453);
  w*=1.+soft*(2.+5.*puff)*INSTANCE_CUSTOM.y;
- vec3 p=at+dir*len*VERTEX.y+side*w*VERTEX.x;
+ // Vapour trails back from where it leaves the car, never forward through the bodywork.
+ vec3 p=at+dir*len*(VERTEX.y+.5*soft)+side*w*VERTEX.x;
  VERTEX=(VIEW_MATRIX*vec4(p,1.)).xyz;
  NORMAL=vec3(0.,0.,1.);
  // Streaked puffs overlap many deep: each is thin and uneven, so the trail stays a haze.
  fade=(1.-INSTANCE_CUSTOM.y)*mix(width/w,puff*puff*mix(.5,.12,glow),soft);
- fade*=smoothstep(.3,1.6,length(eye));
+ // A puff about to pass the lens would show as a hard bar.
+ fade*=smoothstep(mix(.3,1.5,soft),mix(1.6,5.5,soft),length(eye));
 }
 void fragment(){
  float x=UV.x*2.-1.;
