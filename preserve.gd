@@ -2305,6 +2305,7 @@ func _process(_dt):
 # Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck, on a braced steel trestle.
 func _climb_rails():
 	var rails=[]
+	var steel=[]
 	models["Brace"]=ArrayMesh.new()
 	var tube:=_cyl(.16,.16,1.)
 	tube.radial_segments=14
@@ -2346,27 +2347,40 @@ func _climb_rails():
 		var at:float=w[0]-40.
 		while at<w[1]+30.:
 			var f:Transform3D=track.frame(at)
-			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
-			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
-			# Rail gantries over the climb: two posts and a lit crossbar every 24 m.
+			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled_local(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
+			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled_local(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
+			# Rail gantries over the climb every 24 m: a braced steel portal with a light strip let into its inner edge.
 			if int(at)%24==0:
-				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
-				rails.append(Transform3D(f.basis.scaled(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
+				var bar=func(list:Array,x:float,y:float,z:float,size:Vector3): list.append(Transform3D(f.basis.scaled_local(size),f*Vector3(x,y,z)))
+				for side in [-1.,1.]:
+					for z in [-.42,.42]: bar.call(steel,side*11.65,3.4,z,Vector3(.34,7.4,.16))
+					for y in 6: bar.call(steel,side*11.65,.7+y*1.2,0,Vector3(.24,.14,.84))
+					bar.call(steel,side*11.65,.1,0,Vector3(1.1,.5,1.5))
+					bar.call(rails,side*11.46,3.6,0,Vector3(.07,6.6,.16))
+				for z in [-.42,.42]:
+					for y in [7.,7.75]: bar.call(steel,0,y,z,Vector3(23.7,.16,.16))
+				for x in range(-9,10): bar.call(steel,x*1.27,7.37,0,Vector3(.12,.62,.92))
+				bar.call(rails,0,6.88,0,Vector3(22.8,.07,.16))
 			at+=2.
 	if rails.is_empty(): return
-	var m=BoxMesh.new()
-	var mat=StandardMaterial3D.new()
-	mat.albedo_color=Color(.35,.85,1.)
-	mat.emission_enabled=true
-	mat.emission=Color(.35,.85,1.)
-	mat.emission_energy_multiplier=3.
-	m.material=mat
-	var mm=MultiMesh.new()
-	mm.transform_format=MultiMesh.TRANSFORM_3D
-	mm.mesh=m
-	mm.instance_count=rails.size()
-	for i in rails.size(): mm.set_instance_transform(i,rails[i])
-	var node=MultiMeshInstance3D.new()
-	node.multimesh=mm
-	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(node)
+	var lit=StandardMaterial3D.new()
+	lit.albedo_color=Color(.35,.85,1.)
+	lit.emission_enabled=true
+	lit.emission=Color(.35,.85,1.)
+	lit.emission_energy_multiplier=3.
+	var paint=StandardMaterial3D.new()
+	paint.albedo_color=Color("59636a")
+	paint.metallic=.7
+	paint.roughness=.42
+	for pair in [[rails,lit],[steel,paint]]:
+		var m=BoxMesh.new()
+		m.material=pair[1]
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=m
+		mm.instance_count=pair[0].size()
+		for i in pair[0].size(): mm.set_instance_transform(i,pair[0][i])
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=mm
+		if pair[1]==lit: node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)

@@ -955,3 +955,4 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Falls** leave a narrow notch, wander and fan out (`falls()` rows), and `wild` in `falls.gdshader` parts the water round standing rock. A constant-width sheet read as a concrete chute.
 - **Meadow grass** takes the terrain's own colour fields (`macro` in `flora.gdshader`).
 - **Tunnel.** `SeedVault`'s back face is the bulkhead seen from inside, so it is cut open at the road. The lining, lamps and ribs stop at the vaults' back walls (32 m in).
+- **Mag-rail climb.** Scale road-aligned pieces with `scaled_local`; `basis.scaled` works in world axes and sheared the rungs into shards on the slope. Gantries are steel with inset strips.
