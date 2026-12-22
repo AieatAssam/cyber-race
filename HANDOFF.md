@@ -959,7 +959,7 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 
 **22 Dec · Drive-through check**
 - `godot --audio-driver Dummy -s tools/drive_through.gd -- --demo --stage=<stage>` flies the driving line and the chase camera through the built stage's real triangles and lists what crosses them. It needs a window: headless Godot keeps no MultiMesh transforms, so batched scenery goes untested. `clearance.gd` skips hollow frames such as portals; this does not.
-- Expected crossings: clouds, steam, light shafts, the sea surface, the moon's force fields and dome openings, Hekla's membrane, Orbit's gate markers, and the preserve's hill terrain round the tunnel (clipped in its shader).
+- Expected crossings: clouds, steam, light shafts, the sea surface, the moon's force fields and dome openings, Hekla's membrane, and Orbit's gate markers. It skips the preserve's horizon copy of the hills, which never draws near the camera.
 - `district.gd`: the far tower clusters move outward until no road is near (`road_near()`); the quay basins are 160 m long.
 
 **22 Dec · Drowned Coast water and ruins**

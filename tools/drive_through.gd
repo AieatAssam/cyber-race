@@ -50,6 +50,8 @@ func check():
 func walk(n: Node,skip: Array):
 	if n in skip or n.get_class() in SOFT or n.name.begins_with("BoostPad"): return
 	if n is Node3D and not n.visible: return
+	# The preserve's horizon copy of the hills: its shader discards everything near the camera.
+	if n is MeshInstance3D and n.material_override is ShaderMaterial and n.material_override.get_shader_parameter("distant")==true: return
 	if n is MeshInstance3D and n.mesh: solid(n.mesh,n.global_transform,label(n,n.mesh))
 	elif n is MultiMeshInstance3D and n.multimesh and n.multimesh.mesh:
 		var mm: MultiMesh=n.multimesh
