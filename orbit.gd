@@ -486,7 +486,7 @@ func _kit_node(m:Mesh,t:Transform3D,reach:float) -> MeshInstance3D:
 func _steam(count:int,size:Vector2,column:bool,scale_:float,rise:float) -> MultiMesh:
 	var m:=ShaderMaterial.new()
 	m.shader=preload("res://hekla_steam.gdshader")
-	for p in [["billboard",true],["column",column],["scale",scale_],["rise",rise]]: m.set_shader_parameter(p[0],p[1])
+	for p in [["billboard",true],["column",column],["scale",scale_],["rise",rise],["moving",not column],["near",9. if column else 50.]]: m.set_shader_parameter(p[0],p[1])
 	var q:=QuadMesh.new()
 	q.size=size
 	if column: q.center_offset=Vector3(0,size.y*.5,0)

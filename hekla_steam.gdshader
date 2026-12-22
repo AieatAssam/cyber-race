@@ -13,9 +13,10 @@ uniform vec3 lit:source_color=vec3(1.);
 uniform vec3 core:source_color=vec3(0.);
 uniform bool billboard=false;
 uniform bool column=true;
+uniform bool moving=false; // puffs that travel: seeded by position, their pattern would jump every frame
 varying float seed;
 void vertex(){
- seed=fract(MODEL_MATRIX[3].x*.137+MODEL_MATRIX[3].z*.211);
+ seed=moving?fract(float(INSTANCE_ID)*.618):fract(MODEL_MATRIX[3].x*.137+MODEL_MATRIX[3].z*.211);
  if(billboard){
   vec3 o=MODEL_MATRIX[3].xyz;
   vec3 f=normalize(vec3(CAMERA_POSITION_WORLD.x-o.x,0.,CAMERA_POSITION_WORLD.z-o.z));
