@@ -52,15 +52,21 @@ vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	// Weather drifts slowly over the ground. The sun stands in the south-west, so a second look that way
 	// gives both the lit flank of a cloud and the shadow it drops.
 	vec2 cloud_at=at+vec2(longitude*.024,0.);
-	float cover=texture(layers,cloud_at).r;
-	float toward=texture(layers,cloud_at+vec2(-.0009,.0011)).r;
-	vec2 heads_at=near_uv*1.37+vec2(.31,.17);
+	vec2 px=fwidth(uv);
+	float level=log2(max(1.,max(px.x*11520.,px.y*5760.)));
+	float cover=textureLod(layers,cloud_at,level).r;
+	float toward=textureLod(layers,cloud_at+vec2(-.0009,.0011),level).r;
+	vec2 heads_at=near_uv*1.37+vec2(.31,.17)+(fine.rb-.5)*.05;
 	float billow=texture(detail,heads_at).g;
 	float shaded=texture(detail,heads_at+vec2(-.011,.014)).g;
-	// The tile breaks a cloud's edge and top into smaller heads; it leaves clear sky and solid decks alone.
-	float cloud=smoothstep(.04,1.12,cover+(billow-.5)*1.9*cover*(1.05-cover));
+	// A finer copy frays the round heads, or they print as flecks of paint.
+	float heads=billow*.62+texture(detail,near_uv*5.1+.37).g*.38;
+	// Mostly the soft mass of the weather round about, so lone puffs fade and decks hold together; the tile then
+	// thins and thickens it, and edges go through veils instead of stopping dead.
+	float mass=cover*.25+textureLod(layers,cloud_at,max(2.,level)).r*.40+textureLod(layers,cloud_at,max(4.,level)).r*.50;
+	float cloud=smoothstep(.16,1.05,mass*(.40+1.2*heads));
 	// High thick tops are brightest; thin and shaded cloud is grey-blue.
-	float light=clamp(.30+.40*cover+1.9*(cover-toward)+.5*(billow-.5)+1.3*(billow-shaded),.06,1.);
+	float light=clamp(.10+.52*mass+1.3*(cover-toward)+.9*(heads-.5)+1.5*(billow-shaded),.04,1.);
 	// A stretched sun path on the water breaks into smaller wave facets.
 	float glint=max(0.,dot(reflect(d,n),sun));
 	float ripple=texture(weather_map,uv*vec2(74.,155.)).r;
@@ -74,7 +80,6 @@ vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	col+=vec3(.008,.032,.102)*(1.-day)*(.33+cloud);
 	col+=vec3(1.25,.38,.09)*dusk*(.16+.53*cloud);
 	float city=textureLod(layers,at,2.).b*land;
-	vec2 px=fwidth(uv);
 	if(city*(1.-day)>.01) col+=(settlements(uv,city,ripple,(fine.rb-.5)*.0013,px)+vec3(1.,.42,.1)*city*city*.1)*(1.-day)*(1.-cloud*.87);
 	// Air: a thin blue veil straight down that thickens and pales along the sight line to the limb.
 	float air=1.-exp(-.075/mu);

@@ -110,11 +110,12 @@ void fragment(){
 		float bus=max(line(metres.x/1.28,.014,fw/1.28),line(metres.y/1.28,.014,fw/1.28));
 		float tint=mix(fract(sin(dot(floor(g),vec2(12.7,41.3)))*917.),.5,smoothstep(.2,.8,max(w.x,w.y)));
 		float turn=1.-abs(dot(NORMAL,VIEW));
-		ALBEDO=mix(vec3(.010,.022,.085),vec3(.03,.05,.17),tint*.6+turn*.4)*(1.-.25*gap)+vec3(.30,.32,.36)*(gap*.25+bus*.5);
+		float gold=step(COLOR.b,COLOR.r); // the telescope's cells have a brassy sheen
+		ALBEDO=mix(mix(vec3(.010,.022,.085),vec3(.03,.05,.17),tint*.6+turn*.4),mix(vec3(.11,.062,.024),vec3(.36,.21,.07),tint*.45+turn*.55),gold)*(1.-.25*gap)+vec3(.30,.32,.36)*(gap*.25+bus*.5);
 		METALLIC=.35;
-		ROUGHNESS=.2;
-		CLEARCOAT=.7;
-		CLEARCOAT_ROUGHNESS=.08;
+		// The glass is a tight highlight, not CLEARCOAT: writing that anywhere makes every surface of the kit pay for it.
+		ROUGHNESS=.13;
+		SPECULAR=.75;
 	} else if(finish<8.5){
 		ALBEDO*=.8+.4*s.b;
 		ROUGHNESS=.7;

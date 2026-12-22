@@ -1,5 +1,5 @@
 """STRATA 2062 orbital hardware -> orbit/orbit_ship.glb: lane beacons, relay gates, the great collars and the terminal's wheels,
-and at the launch site the assembly hall, the road's lamps and its barrier.
+the space telescope, the mass driver's coils, and at the launch site the assembly hall, the road's lamps and its barrier.
 
 Run from the project root:  blender -b --factory-startup --python tools/orbit_ship.py
 Metres, Y-up, road along -Z. Ring parts are built round the Z axis with their middle at the top (+Y).
@@ -477,6 +477,97 @@ def strap():
     for x in (-3.3, 3.3): box(m, (x, 7, 0), (.4, 6, 1.8), GREY, METAL, I3, .1)
     return m
 
+def hubble():
+    """The space telescope in its own metres: 13.2 m of silver-blanketed tube, aperture towards +Y, 4.3 m across the aft shroud
+    and 3.1 m across the forward shell, with the two flat arrays of its last refit along X."""
+    m = Ship(); SHEET = hexc('d6d8da'); F, A = 1.55, 2.14; SUNNY = hexc('a5834e')
+    skin(m, [(-6.6, 0, SHEET, FOIL), (-6.6, 2.02, SILVER, METAL), (-6.55, A, SHEET, FOIL), (-5.2, A, SHEET, FOIL), (-4.1, A, SHEET, FOIL), (-3.05, A, SILVER, METAL), (-3., A + .05, SILVER, METAL), (-2.94, A + .05, SHEET, FOIL),
+        (-1.62, A + .05, SILVER, METAL), (-1.56, A, SHEET, FOIL), (-1.35, F + .06, SHEET, FOIL), (.4, F, SHEET, FOIL), (2.05, F, SILVER, METAL), (2.12, F + .03, SILVER, METAL), (2.2, F, SHEET, FOIL), (4.2, F, SHEET, FOIL), (6.42, F, SILVER, METAL), (6.5, F + .04, SILVER, METAL),
+        (6.6, F + .03, SILVER, METAL), (6.6, F - .05, BLACK, RUBBER), (1.6, F - .08, BLACK, RUBBER), (1.6, 0, BLACK, RUBBER)])
+    for i in range(8): turn(m, (0, 2.4 + i * .52, 0), (0, 1, 0), [(0, F - .08, BLACK, RUBBER), (.01, F - .2, DARK, RUBBER), (.03, F - .2, BLACK, RUBBER), (.04, F - .08, BLACK, RUBBER)], 40)       # baffles down the tube
+    for y in (-5.9, -4.65, -3.6, .9, 3.3, 5.2):                                # joints between blankets, taped
+        r = A if y < -2 else F; turn(m, (0, y, 0), (0, 1, 0), [(-.03, r, SILVER, METAL), (-.02, r + .012, SILVER, METAL), (.02, r + .012, SILVER, METAL), (.03, r, SILVER, METAL)], 40)
+    # Equipment bays: ten doors round the waist, each with its frame and latches.
+    for k in range(10):
+        a = tau * (k + .5) / 10; M = Matrix.Rotation(-a + pi / 2, 3, 'Y'); o = Vector((cos(a), 0, sin(a))); q = Vector((-sin(a), 0, cos(a))); c = o * (A + .075) + Vector((0, -2.28, 0))
+        box(m, c, (1.16, 1.14, .06), SHEET, FOIL if k % 3 else PAINT, M, .02)
+        for s in (-1, 1):
+            box(m, c + q * s * .62, (.05, 1.2, .1), SILVER, METAL, M, .012); box(m, c + Vector((0, s * .6, 0)), (1.2, .05, .1), SILVER, METAL, M, .012)
+            box(m, c + q * s * .45 + o * .04 + Vector((0, .3, 0)), (.07, .12, .04), DARK, METAL, M, .01)
+        if k % 2: rail(m, c + q * -.35 + o * .04 + Vector((0, -.35, 0)), c + q * .35 + o * .04 + Vector((0, -.35, 0)), o, .09, .016)
+    # Aft shroud: tall instrument doors, dark vents and crew rails.
+    for k in range(8):
+        a = tau * (k + .25) / 8; M = Matrix.Rotation(-a + pi / 2, 3, 'Y'); o = Vector((cos(a), 0, sin(a))); q = Vector((-sin(a), 0, cos(a))); c = o * (A + .02) + Vector((0, -4.8, 0))
+        for s in (-1, 1): box(m, c + q * s * .5, (.035, 2.5, .07), SILVER, METAL, M, .01)
+        if k % 2 == 0: box(m, c + o * .03 + Vector((0, .1, 0)), (.86, 1.5, .05), SHEET, FOIL, M, .02); box(m, c + o * .06 + Vector((0, -.95, 0)), (.6, .22, .05), BLACK, RUBBER, M, .015)
+        rail(m, c + q * .66 + o * .03 + Vector((0, -.9, 0)), c + q * .66 + o * .03 + Vector((0, .9, 0)), o, .1, .018)
+    for k in range(4):                                                         # rails and magnetic torquer bars up the forward shell
+        a = tau * (k + .5) / 4 + .12; o = Vector((cos(a), 0, sin(a))); q = Vector((-sin(a), 0, cos(a)))
+        for y in (-.7, 1.1, 2.9, 4.6): rail(m, o * F + Vector((0, y, 0)), o * F + Vector((0, y + 1.3, 0)), o, .1, .018)
+        e = o * (F + .11) + q * .5; tube(m, e + Vector((0, -.6, 0)), e + Vector((0, 1.8, 0)), .055, BLACK, RUBBER, 8, None, True)
+        for y in (-.4, .6, 1.6): box(m, e - o * .06 + Vector((0, y, 0)), (.1, .06, .1), SILVER, METAL, Matrix.Rotation(-a, 3, 'Y'), .012)
+    for s in (-1, 1): tube(m, (s * A, -2.3, .2), (s * (A + .34), -2.3, .2), .09, STEEL, METAL, 12, None, True); tube(m, (0, -5.6, s * A), (0, -5.6, s * (A + .22)), .08, STEEL, METAL, 12, None, True)       # berthing trunnions
+    # Aperture door, open past a right angle on its hinge, dull inside.
+    d = Vector((0, .985, -.17)); c = Vector((0, 6.72, -F - .1)); x_ = Vector((1, 0, 0)); nrm = x_.cross(d); mid = c + d * 1.62
+    turn(m, mid, nrm, [(-.05, 0, SHEET, FOIL), (-.05, 1.52, SILVER, METAL), (-.03, 1.57, SILVER, METAL), (.03, 1.57, SILVER, METAL), (.05, 1.52, DARK, PAINT), (.05, 0, DARK, PAINT)], 40)
+    for i in range(3): e = (i - 1) * .75; w = sqrt(1.45 ** 2 - e * e); D = Matrix((x_, d, nrm)).transposed(); box(m, mid + x_ * e + nrm * .07, (.05, 2 * w, .06), GREY, METAL, D, .01); box(m, mid + d * e + nrm * .07, (2 * w, .05, .06), GREY, METAL, D, .01)
+    for s in (-1, 1): box(m, (s * .5, 6.62, -F - .06), (.22, .3, .2), SILVER, METAL, I3, .03); tube(m, (s * .5, 6.45, -F - .02), Vector((s * .5, 0, 0)) + c + d * .5, .03, STEEL, METAL, 6)
+    tube(m, mid + d * 1.55, mid + d * 1.95, .045, WHITE, PAINT, 8); turn(m, mid + d * 1.95, d, [(0, .11, WHITE, PAINT), (.03, .13, WHITE, PAINT), (.16, .03, WHITE, PAINT), (.17, 0, WHITE, PAINT)], 14)
+    # High-gain dishes on long booms, fore and aft of the tube.
+    for s in (-1, 1):
+        a, b = Vector((0, .1, s * (F + .02))), Vector((s * .25, 1.3, s * 5.)); tube(m, a, b, .045, GREY, METAL, 8); box(m, a, (.3, .34, .22), SILVER, METAL, I3, .04); box(m, b, (.24, .24, .24), GOLD, FOIL, I3, .04)
+        ax = Vector((.45 * s, .75, .5 * s)).normalized(); turn(m, b + ax * .16, ax, [(0, .05, GREY, METAL), (.03, .16, SHEET, PAINT), (.1, .42, SHEET, PAINT), (.24, .66, SHEET, PAINT), (.255, .66, GREY, METAL), (.12, .38, WHITE, PAINT), (.06, .02, WHITE, PAINT)], 28)
+        for k in range(3): u, w = frame(ax); g = u * cos(tau * k / 3) + w * sin(tau * k / 3); tube(m, b + ax * .38 + g * .55, b + ax * .78, .012, STEEL, METAL, 5)
+        turn(m, b + ax * .74, ax, [(0, .06, DARK, METAL), (.12, .06, DARK, METAL), (.12, 0, DARK, METAL)], 10)
+    # Rigid solar arrays: 7.1 x 2.6 m each side, two hinged leaves in a frame on a short mast.
+    for s in (-1, 1):
+        T = Matrix.Rotation(.42, 3, 'X'); o = Vector((0, .2, 0)); P = lambda x, y, z: o + T @ Vector((s * x, y, z))
+        tube(m, P(F - .05, 0, 0), P(2.7, 0, 0), .11, SILVER, FOIL, 14); turn(m, P(F, 0, 0), (s, 0, 0), [(0, .26, GREY, METAL), (.2, .26, GREY, METAL), (.26, .16, GREY, METAL), (.26, 0, GREY, METAL)], 18)
+        tube(m, P(2.7, 0, 0), P(5.45, 0, 0), .06, SILVER, METAL, 10)
+        for g in (-1, 1):
+            for j in range(2):                                                 # two leaves, each of two strings of cells, gold sheet behind
+                c = P(3.42 + j * 1.34, g * 1.8, 0); box(m, c + T @ Vector((0, 0, .03)), (1.28, 3.42, .025), SUNNY, CELL, T, .006); box(m, c - T @ Vector((0, 0, .01)), (1.3, 3.46, .03), GOLD, FOIL, T, .008)
+            for x in (2.74, 4.09, 5.44): tube(m, P(x, g * .06, 0), P(x, g * 3.56, 0), .035, SILVER, METAL, 6)
+            for y in (.05, 1.8, 3.55): tube(m, P(2.72, g * y, -.03), P(5.46, g * y, -.03), .03, SILVER, METAL, 6)
+        rail(m, P(2.85, -.5, .08), P(2.85, .5, .08), T @ Vector((0, 0, 1)), .1, .016)
+    # Aft bulkhead: foil, access plates, the grapple ring and loops of harness.
+    turn(m, (0, -6.62, 0), (0, -1, 0), [(0, .62, SILVER, METAL), (.12, .66, SILVER, METAL), (.2, .6, SILVER, METAL), (.2, .48, BLACK, RUBBER), (.02, .42, BLACK, RUBBER), (.02, 0, BLACK, RUBBER)], 32)
+    for k in range(10):
+        a = tau * k / 10; r = 1.35 + .2 * (k % 2); c = Vector((cos(a) * r, -6.63, sin(a) * r)); turn(m, c, (0, -1, 0), [(0, .24, SILVER, METAL), (.05, .24, SHEET, FOIL if k % 3 else METAL), (.06, .2, BLACK if k % 4 == 0 else SHEET, METAL), (.06, 0, SHEET, METAL)], 16)
+        b = tau * (k + .6) / 10; pipe(m, [(cos(b) * .75, -6.68, sin(b) * .75), (cos(b + .1) * 1.1, -6.82, sin(b + .1) * 1.1), (cos(b + .3) * 1.6, -6.75, sin(b + .3) * 1.6), (cos(b + .35) * 1.95, -6.63, sin(b + .35) * 1.95)], .022, GOLD if k % 2 else WHITE, RUBBER, 5, 3)
+    return m
+
+COPPER = hexc('74503c')
+def coil():
+    """30 degrees of a launch coil, 14.8 m to the light ring and 5 m deep: a laminated yoke round copper windings, clamped every segment."""
+    m = Ship(); h = pi / 12; e = .003
+    arc(m, [(15.2, -2.2), (15.5, -2.5), (16.9, -2.5), (17.25, -2.1), (17.25, 2.1), (16.9, 2.5), (15.5, 2.5), (15.2, 2.2)], -h, h, 4, GREY, PAINT, False)
+    for s in (-1, 1):
+        for i in range(2): a = -h + i * h; arc(m, rect(14.95, 15.25, s * 1.45 - .85, s * 1.45 + .85, .06), a + e, a + h - e, 2, WHITE, PAINT)
+        turns = [(15.62 + k * .125, s * (2.66 if k % 2 else 2.54)) for k in range(11)] + [(16.87, s * 2.45), (15.62, s * 2.45)]                                  # windings
+        arc(m, turns if s < 0 else turns[::-1], -h, h, 4, COPPER, METAL, False)
+        for i in range(4): a = -h * .75 + i * h * .5; box(m, at(a, 16.25, s * 2.6), (.34, 1.5, .3), DARK, PAINT, spin(a), .05)
+    for i in range(2): a = -h + i * h; arc(m, rect(14.84, 15.1, -.42, .42, .1), a + .012, a + h - .012, 2, CYAN, GLOW)
+    box(m, at(-h, 16.15), (.5, 2.7, 5.5), STEEL, METAL, spin(-h), .1)                 # clamp on the joint
+    for z in (-1.9, 0, 1.9): tube(m, at(-h, 17.4, z), at(-h, 17.72, z), .2, STEEL, METAL, 6, None, True)
+    for i in range(3): a = -h * .5 + i * h * .5; box(m, at(a, 17.45), (.9, .6, 4.), TI if i % 2 else DARK, METAL if i % 2 else PAINT, spin(a), .1)       # yoke iron
+    box(m, at(0, 18.35), (2.9, 1.3, 3.), WHITE, PAINT, I3, .18)                       # capacitor bank
+    for k in range(5): box(m, (0, 19.05, -1.1 + k * .55), (2.5, .28, .1), SILVER, METAL, I3, .02)
+    for s in (-1, 1): box(m, at(0, 18.35, s * 1.53), (1.7, .7, .08), DARK, PAINT, I3, .02)
+    return m
+
+def girder():
+    """24 m of the beam that ties the coils together, 15.6 m from the axis on +Y, with the service light on its inner face."""
+    m = Ship()
+    for x in (-.85, .85):
+        for y in (15.55, 17.): box(m, (x, y, 0), (.3, .3, 24), WHITE, PAINT, I3, .05)
+        for i in range(8): z = -12 + i * 3; tube(m, (x, 15.6 if i % 2 else 16.9, z), (x, 16.9 if i % 2 else 15.6, z + 3), .09, GREY, METAL, 5)
+    for i in range(9): box(m, (0, 15.6, -11.8 + i * 2.95), (1.6, .16, .16), GREY, METAL, I3, .03)
+    box(m, (0, 15.42, 0), (.62, .1, 23.6), DARK, PAINT, I3, .03)
+    for i in range(6): box(m, (0, 15.35, -9.8 + i * 3.92), (.4, .1, 3.7), ICE, GLOW, I3, .03)
+    for x, c, r in ((-.4, BLACK, .13), (0, COPPER, .1), (.4, STEEL, .12)): tube(m, (x, 16.95, -12), (x, 16.95, 12), r, c, RUBBER if c == BLACK else METAL, 6)
+    return m
+
 def lamp():
     """Road lamp on the barrier, 8 m high: tapered mast, swept arm towards -X, a pair of finned lamp heads."""
     m = Ship(); turn(m, (0, .0, 0), (0, 1, 0), [(0, .26, GREY, METAL), (.05, .26, GREY, METAL), (.07, .19, GREY, METAL), (.4, .17, WHITE, PAINT), (6.4, .10, WHITE, PAINT), (6.45, .13, DARK, METAL), (6.6, .13, DARK, METAL), (6.65, .09, WHITE, PAINT), (7.2, .08, WHITE, PAINT), (7.2, 0, WHITE, PAINT)], 20)
@@ -520,7 +611,7 @@ def emit(name, m):
 MAT = bpy.data.materials.new('orbit_ship'); MAT.use_nodes = True; nt = MAT.node_tree; bs = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
 vc = nt.nodes.new('ShaderNodeVertexColor'); vc.layer_name = 'Col'; nt.links.new(vc.outputs['Color'], bs.inputs['Base Color']); bs.inputs['Roughness'].default_value = .5; MAT.use_backface_culling = True
 ALL = {'Beacon': beacon, 'Hoop': hoop, 'Collar': collar, 'Hab': hab, 'RimA': lambda: rim(68., 24, CYAN, 6.4), 'RimB': lambda: rim(133., 40, AMBER, 6.4), 'MastA': lambda: mast(32.2, 64.6), 'MastB': lambda: mast(75.8, 129.6),
-       'RaceA': lambda: bearing(30.8, 24, 3.4), 'RaceB': lambda: bearing(74.2, 48, 3.4), 'Pylon': lambda: mast(0., 62.), 'Wing': wing, 'Hall': hall, 'Riser': riser, 'Strap': strap, 'Lamp': lamp, 'Barrier': barrier}
+       'RaceA': lambda: bearing(30.8, 24, 3.4), 'RaceB': lambda: bearing(74.2, 48, 3.4), 'Pylon': lambda: mast(0., 62.), 'Wing': wing, 'Hall': hall, 'Riser': riser, 'Strap': strap, 'Lamp': lamp, 'Barrier': barrier, 'Hubble': hubble, 'Coil': coil, 'Girder': girder}
 only = os.environ.get('ONLY', '').split(',') if os.environ.get('ONLY') else ALL
 for name, fn in ALL.items():
     R.seed(name)

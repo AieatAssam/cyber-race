@@ -4,7 +4,7 @@ const SHOTS = [300,870,1160,1460,1870,2220,2450,2700,2950,3090,3260,3380,3560,37
 const PALETTE = {
 	"carbon":"172337", "metal":"76859b", "porcelain":"dce3ed", "foil":"dd912d",
 	"red":"e44721", "cell":"172562", "beam":"50eaff", "fire":"ff803f",
-	"white":"eaffff", "sea":"255675", "ridge":"40516b"
+	"white":"eaffff", "sea":"255675"
 }
 var track
 var road_material := ShaderMaterial.new()
@@ -24,9 +24,10 @@ func zone(s:float) -> String:
 	if s<1000.: return "LAUNCH COMPLEX  /  06"
 	if s<1390.: return "FLIGHT RIG  /  CAPTURING"
 	if s<1850.: return "RIG LOCKED  /  COILS ARMED"
-	if s<2500.: return "MASS DRIVER  /  FULL POWER"
-	if s<3200.: return "CLOUD DECK  /  VERTICAL ASCENT"
-	if s<3650.: return "STRATOSPHERE  /  STAGE SEPARATION"
+	if s<2100.: return "MASS DRIVER  /  FULL POWER"
+	if s<2400.: return "CLOUD DECK  /  VERTICAL ASCENT"
+	if s<3200.: return "STRATOSPHERE  /  VERTICAL ASCENT"
+	if s<3650.: return "MESOSPHERE  /  STAGE SEPARATION"
 	if s<3990.: return "KÁRMÁN LINE  /  ION IGNITION"
 	if s<4150.: return "ION DRIVE  /  WINGS DEPLOYED"
 	if s<5320.: return "1957  /  SPUTNIK REPLICA"
@@ -40,6 +41,7 @@ func zone(s:float) -> String:
 
 func set_tier(level):
 	for node in _minor: node.visibility_range_end=650. if level==0 else 1500.
+	for hull in _plumes: hull.mesh.material.set_shader_parameter("steps",6 if level==0 else 10)
 
 func configure_bounce(_source:Environment):
 	pass
@@ -101,21 +103,31 @@ func build(route):
 	mats.cell.shader=preload("res://orbit_solar.gdshader")
 	_strip(-240,3200,road_material)
 	_strip(3152,13600,_lane)
-	for marker in [[990,"06    /    FLIGHT RIG"],[1660,"MAGNETIC LAUNCH"],[12980,"ORBITAL RELAY    /    06"]]:
-		var label:=Label3D.new()
-		label.text=marker[1]
-		label.font_size=84
-		label.pixel_size=.015
-		label.outline_size=14
-		label.transform=route.frame(marker[0]).translated_local(Vector3.UP*9.)
-		label.visibility_range_end=320.
-		add_child(label)
 	_ship_kit(tex)
 	_companion(tex)
 	_cloud_decks(route)
-	_spaceport()
+	_spaceport(tex)
 	_corridor()
 	_relics()
+	# Boards hung in the crown of a gate: metres along, centre above the road, title, half the gap they hang in.
+	for board in [[1000,16.9,"06  /  FLIGHT RIG",7.6],[1600,16.9,"MAGNETIC LAUNCH",7.6],[13000,20.1,"ORBITAL RELAY  /  06",10.2]]:
+		_section=floori(board[0]/500.)
+		var f:Transform3D=route.frame(board[0]).translated_local(Vector3(0,board[1],0))
+		_put(f,Vector3.ZERO,Vector3(12.6,1.9,.34),"carbon")
+		for side in [-1,1]:
+			_put(f,Vector3(0,side*1.,0),Vector3(12.9,.14,.5),"metal")
+			_put(f,Vector3(side*6.4,0,0),Vector3(.16,2.1,.5),"metal")
+			_strut(f,Vector3(side*6.4,0,0),Vector3(side*(board[3]+.5),0,0),.22,"metal")
+			_strut(f,Vector3(side*4.,1.,0),Vector3(side*4.3,3.,0),.16,"metal")
+		var label:=Label3D.new()
+		label.text=board[2]
+		label.font_size=84
+		label.pixel_size=.0135
+		label.outline_size=0
+		label.modulate=Color(1.35,1.25,1.1)
+		label.transform=f.translated_local(Vector3(0,0,.2))
+		label.visibility_range_end=420.
+		add_child(label)
 	_flush(self)
 	_terminal()
 	process_priority = 95
@@ -162,12 +174,12 @@ func _cloud_decks(route):
 	field.seamless = true
 	field.generate_mipmaps = true
 	field.noise = noise
-	var centre:Vector3 = route.frame(2700.).origin
-	var span := Vector2(route.frame(1830.).origin.y, route.frame(4250.).origin.y)
+	var centre:Vector3 = route.frame(2300.).origin
+	var span := Vector2(route.frame(1900.).origin.y, route.frame(3000.).origin.y)
 	_clouds = Node3D.new()
 	add_child(_clouds)
 	# Track distance of the deck base, thickness, shells, coverage, seed.
-	for deck in [[2530.,110.,5,.58,0.],[2860.,55.,3,.44,.31],[3110.,20.,2,.32,.67]]:
+	for deck in [[2130.,80.,4,.60,0.],[2290.,26.,2,.40,.31]]:
 		var base:float = route.frame(deck[0]).origin.y
 		var shells:int = deck[2]
 		for i in shells:
@@ -194,7 +206,7 @@ func _cloud_decks(route):
 # The planet view in the sky shader takes over once the car is above the decks.
 func _cloud_tick():
 	var race = get_parent().race
-	if race: _clouds.visible = race.distance < 4400.
+	if race: _clouds.visible = race.distance > 900. and race.distance < 3000.
 
 func _load_cockpit():
 	var trim := {}
@@ -323,7 +335,7 @@ func _flush(parent:Node3D):
 		node.material_override=mats[parts[1]]
 		if int(parts[2])>=9: node.layers=1<<6
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if parts[1] in ["metal","carbon","porcelain","foil","cell"] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if parent==self and parts[1] not in ["sea","ridge"]:
+		if parent==self and parts[1]!="sea":
 			node.visibility_range_end=1500.
 			_minor.append(node)
 		parent.add_child(node)
@@ -335,56 +347,29 @@ func _ring(f:Transform3D,r:float,depth:float,width:float,key:String,count:=32,fi
 		var g := f.rotated_local(Vector3.BACK,theta)
 		_put(g,Vector3.UP*r,Vector3(2.*r*tan(PI/count)*fill,width,depth),key)
 
-func _spaceport():
+func _spaceport(grain:Texture2D):
 	_put(Transform3D.IDENTITY,Vector3(0,-3,-500),Vector3(5000,4,5500),"sea")
-	# Layered ridgeline behind the launch platforms.
-	var noise := FastNoiseLite.new()
-	noise.seed=1961
-	noise.frequency=.0042
-	# Gullies and arêtes over the broad massif: 16 m facets, below the size of its shadows.
-	var crags := FastNoiseLite.new()
-	crags.seed=62
-	crags.frequency=.0052
-	crags.fractal_type=FastNoiseLite.FRACTAL_RIDGED
-	crags.fractal_octaves=5
-	var terrain := SurfaceTool.new()
-	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for side in [-1,1]:
-		var first:int = 0 if side<0 else 238*78
-		for i in 238:
-			for j in 78:
-				var x:=320.+16.*j
-				var z:=-2600.+16.*i
-				var ramp:=smoothstep(320.,1060.,x)
-				var h:=ramp*(258.+noise.get_noise_2d(x*side,z)*335.)+ramp*(.3+.7*ramp)*crags.get_noise_2d(x*side,z)*105.
-				terrain.add_vertex(Vector3(x*side,h-16.,z))
-				if i==237 or j==77: continue
-				var a:=first+i*78+j
-				var quad:=[a,a+1,a+78,a+1,a+79,a+78]
-				if side<0: quad.reverse()
-				for k in quad: terrain.add_index(k)
-	terrain.generate_normals()
-	var range_mesh:=MeshInstance3D.new()
-	range_mesh.mesh=terrain.commit()
-	mats.ridge.cull_mode=BaseMaterial3D.CULL_DISABLED
-	mats.ridge.albedo_color=Color(.62,.55,.5)
-	mats.ridge.metallic=0.
-	mats.ridge.roughness=.95
-	mats.ridge.albedo_texture=load("res://surfaces/nature/rock_albedo.png")
-	mats.ridge.normal_enabled=true
-	mats.ridge.normal_texture=load("res://surfaces/nature/rock_normal.png")
-	mats.ridge.uv1_triplanar=true
-	mats.ridge.uv1_world_triplanar=true
-	mats.ridge.uv1_scale=Vector3.ONE*.011
-	range_mesh.material_override=mats.ridge
-	range_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(range_mesh)
+	# The mountains round the inlet, from tools/orbit_range.py. They run on past the camera's far plane.
+	_range.shader=preload("res://orbit_range.gdshader")
+	for map in [["ground","orbit_range"],["rock","nature/rock_albedo"],["rock_normal","nature/rock_normal"],["scree","nature/gravel_albedo"]]:
+		_range.set_shader_parameter(map[0],load("res://surfaces/%s.png"%map[1]))
+	_range.set_shader_parameter("grain",grain)
+	var land=load("res://orbit/orbit_range.glb").instantiate()
+	for part in land.find_children("*","MeshInstance3D",true,false):
+		part.material_override=_range
+		part.extra_cull_margin=16384.
+		part.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_land.append(part)
+	add_child(land)
 	for s in range(-120,1850,80):
 		_section = floori(s/500.)
 		_put(track.frame(s),Vector3(0,-31,0),Vector3(9,60,6),"metal")
 	_launch_complex()
 	var walls:=[]
 	for i in 24: walls.append([])
+	var coils:=[]
+	var girders:=[]
+	for i in 10: coils.append([]); girders.append([])
 	for s in range(-160,3200,8):
 		_section = floori(s/500.)
 		var f:Transform3D = track.frame(s+4)
@@ -394,28 +379,31 @@ func _spaceport():
 			if s<1700 and s%48==0: _part("Lamp",out.translated_local(Vector3(.3,.3,0)),900.).layers=1
 		if s>=1700 and s%24==0 and (s<2450 or s%72==0):
 			var barrel:=f.translated_local(Vector3.UP*6.)
-			_ring(barrel,16.,5.,2.3,"metal",24)
-			_ring(barrel,14.75,1.,.36,"beam" if s<2800 else "fire",24,.92)
-			_ring(barrel,18.,9.,2.,"carbon",12,.67)
-			for j in 8:
-				var rail:=barrel.rotated_local(Vector3.BACK,TAU*j/8.)
-				_put(rail,Vector3.UP*17.,Vector3(2.5,1.9,25),"porcelain")
-				_put(rail,Vector3.UP*15.95,Vector3(.45,.2,24),"white")
+			# Those under the road deck are never seen.
+			for j in [0,1,2,3,4,8,9,10,11]: coils[(s-1700)/150].append(barrel.rotated_local(Vector3.BACK,TAU*j/12.))
+			for j in [0,1,2,6,7]: girders[(s-1700)/150].append(barrel.rotated_local(Vector3.BACK,TAU*j/8.))
 		elif s in [1000,1136,1360,1600]:
 			_ring(f.translated_local(Vector3.UP*5.),15.,3.,1.8,"carbon")
 			_ring(f.translated_local(Vector3.UP*5.),14.,.8,.35,"fire")
-	for i in walls.size():
-		if walls[i].is_empty(): continue
-		var batch:=MultiMesh.new()
-		batch.transform_format=MultiMesh.TRANSFORM_3D
-		batch.mesh=ship.Barrier
-		batch.instance_count=walls[i].size()
-		for j in walls[i].size(): batch.set_instance_transform(j,walls[i][j])
-		var node:=MultiMeshInstance3D.new()
-		node.multimesh=batch
-		node.set_instance_shader_parameter("amber",float(i%2))
-		node.visibility_range_end=1500.
-		add_child(node)
+	for i in walls.size(): _row("Barrier",walls[i],float(i%2))
+	for i in coils.size():
+		_row("Coil",coils[i],float(i>7))
+		_row("Girder",girders[i],0.)
+
+func _row(id:String,items:Array,amber:float):
+	if items.is_empty(): return
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.mesh=ship[id]
+	batch.instance_count=items.size()
+	for j in items.size(): batch.set_instance_transform(j,items[j])
+	var node:=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	node.set_instance_shader_parameter("amber",amber)
+	node.visibility_range_end=1500.
+	if id=="Girder": node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if id!="Barrier": node.lod_bias=.6
+	add_child(node)
 
 # The working launch complex from tools/orbit_kit.py: quays along both sides of the raised road carrying the
 # assembly halls, tank farms, control blocks and pads. Rows are s, side, metres from the centreline, object, yaw.
@@ -426,6 +414,8 @@ const COMPLEX=[[150,1,150,"Hall",0.],[60,-1,92,"TankFarm",-PI*.5],[210,-1,88,"Co
 const PAD_S=740
 const QUAY_Y=6.
 var _launch: Node3D
+var _range:=ShaderMaterial.new()
+var _land: Array[MeshInstance3D] = []
 var _trail: MultiMesh
 var _vents: MultiMesh
 var _trucks: Array[Node3D] = []
@@ -522,41 +512,45 @@ var _plumes: Array[MeshInstance3D] = []
 func _companion(grain:Texture2D):
 	_riser=_part("Riser",Transform3D.IDENTITY,2200.)
 	for side in [-1,1]: _straps.append(_part("Strap",Transform3D.IDENTITY,2200.))
-	for spec in [[0.,150.,330.,_riser],[1.,7.,95.,_riser],[1.,4.,60.,_straps[0]],[1.,4.,60.,_straps[1]]]:
-		var profile:=[]
-		for i in 17:
-			var v:=i/16.
-			profile.append(Vector2(lerpf(.05,.5,pow(v,.55)) if spec[0]==0. else .5*sin(PI*pow(v,.6)*.96+.1),v-.5))
-		var air:=ShaderMaterial.new()
-		air.shader=preload("res://orbit_plume.gdshader")
-		air.set_shader_parameter("grain",grain)
-		air.set_shader_parameter("core",spec[0])
-		var cone:=MeshInstance3D.new()
-		cone.mesh=_turned(profile)
-		cone.material_override=air
-		cone.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		cone.transform=Transform3D(Basis.from_scale(Vector3(spec[1],-spec[2],spec[1])),Vector3(0,-spec[2]*.5,0))
-		spec[3].add_child(cone)
-		_plumes.append(cone)
+	# Vehicle, reach and greatest radius of its exhaust, radius of the engine cluster, strength of the wide veil.
+	for spec in [[_riser,560.,120.,5.,1.],[_straps[0],150.,16.,3.,.35],[_straps[1],150.,16.,3.,.35]]:
+		var gas:=ShaderMaterial.new()
+		gas.shader=preload("res://orbit_plume.gdshader")
+		gas.set_shader_parameter("grain",grain)
+		gas.set_shader_parameter("size",Vector2(spec[1],spec[2]))
+		gas.set_shader_parameter("mouth",spec[3])
+		gas.set_shader_parameter("veil",spec[4])
+		var hull:=MeshInstance3D.new()
+		hull.mesh=BoxMesh.new()
+		hull.mesh.size=Vector3(spec[2]*2.,spec[1]*1.12,spec[2]*2.)
+		hull.mesh.material=gas
+		hull.position=Vector3.DOWN*spec[1]*.44
+		hull.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spec[0].add_child(hull)
+		_plumes.append(hull)
 
 func _companion_tick(s:float):
-	_riser.visible=s>2350. and s<4700.
+	_riser.visible=s>2330. and s<4700.
 	for strap in _straps: strap.visible=_riser.visible
 	if not _riser.visible: return
 	var away:=smoothstep(3500.,4700.,s)
 	var road:Transform3D=track.frame(3200.)
-	var climb:=(-road.basis.z).lerp(Vector3(0,.5,-.86),.5*smoothstep(3200.,4300.,s)).normalized()
-	var at:Vector3=road.origin+road.basis.x*(-88.-190.*away)-road.basis.z*(235.+(s-3200.)*1.02+420.*away*away)+road.basis.y*(34.+90.*away)
+	# It comes up from behind and below, nose across the view so the exhaust is seen from the side.
+	var climb:=(-road.basis.z+road.basis.x*.62+road.basis.y*.16).lerp(Vector3(.3,.5,-.86),.5*smoothstep(3200.,4300.,s)).normalized()
+	var at:Vector3=road.origin+road.basis.x*(-118.-60.*away)-road.basis.z*(235.+(s-3200.)*1.02+420.*away*away-820.*(1.-smoothstep(2330.,3080.,s)))+road.basis.y*(34.+90.*away)
 	var across:=(Vector3.RIGHT-climb*climb.x).normalized()
 	_riser.transform=Transform3D(Basis(across,climb,across.cross(climb)),at)
+	var still:=float(not get_parent().race.controls.options.get("Reduced motion",0))
+	for hull in _plumes: hull.mesh.material.set_shader_parameter("drift",still)
 	# Separation: thrown clear sideways, falling behind and turning end over end.
 	var t:=maxf(0.,s-3260.)/100.
 	for i in 2:
 		var side:=1. if i else -1.
 		var pose:=_riser.transform.translated_local(Vector3(side*(9.4+16.*t+3.*t*t),-(5.*t+13.*t*t),0)).rotated_local(Vector3.UP,-side*PI*.5)
 		_straps[i].transform=pose.translated_local(Vector3.UP*28.).rotated_local(Vector3.RIGHT,-.34*t*t-.1*t).translated_local(Vector3.UP*-28.)
-		_plumes[2+i].set_instance_shader_parameter("burn",1.-smoothstep(3170.,3260.,s))
-	_plumes[0].set_instance_shader_parameter("burn",smoothstep(2500.,3150.,s)*(1.-.7*away))
+		_plumes[1+i].set_instance_shader_parameter("burn",1.-smoothstep(3170.,3260.,s))
+	_plumes[0].set_instance_shader_parameter("burn",(1.-.6*away)*(1.-smoothstep(4450.,4690.,s)))
+	_plumes[0].mesh.material.set_shader_parameter("veil",smoothstep(2380.,3150.,s))
 
 # The launch follows race distance, so a restart or replay shows the same climb: ignition as the pad comes
 # into view, and the vehicle already high overhead when the road passes it.
@@ -817,36 +811,8 @@ func _relics():
 		var skirt:=f.translated_local(Vector3.UP*27).rotated_local(Vector3.RIGHT,.32)
 		_put(skirt,Vector3.ZERO,Vector3(13.5,3.,13.5),"metal","baffle")
 		for side in [-1,1]: _put(skirt,Vector3.UP*side*1.5,Vector3(14.,.34,14.),"foil","baffle")
-	# Foil-wrapped telescope with an open aperture door and twin arrays.
-	_section=15
-	f=track.frame(7460).translated_local(Vector3(-38,10,0)).rotated_local(Vector3.BACK,-.62).rotated_local(Vector3.RIGHT,.45)
-	for part in [[-8,15,16,"metal"],[4,11,10,"porcelain"],[-16,16,2,"foil"],[9.1,10,.25,"carbon"]]:
-		_put(f,Vector3.UP*part[0],Vector3(part[1],part[2],part[1]),part[3],"tube")
-	_put(f,Vector3.UP*11.1,Vector3(11,4.3,11),"porcelain","baffle")
-	_put(f,Vector3.UP*13.2,Vector3(11.6,.65,11.6),"metal","baffle")
-	_put(f,Vector3.UP*10.95,Vector3(10.6,4.,10.6),"carbon","baffle")
-	for j in 4:
-		_put(f,Vector3.UP*(9.8+j*.86),Vector3(9.7,.18,9.7),"metal","baffle")
-	var lid:=f.translated_local(Vector3(0,18.5,-6)).rotated_local(Vector3.RIGHT,1.42)
-	_put(lid,Vector3.ZERO,Vector3(11,.55,11),"metal","tube")
-	_put(lid,Vector3.UP*.33,Vector3(10.7,.32,10.7),"foil","baffle")
-	for j in 6:
-		_put(lid.rotated_local(Vector3.UP,TAU*j/6.),Vector3(0,.45,2.4),Vector3(.19,.24,4.7),"porcelain")
-	_put(f,Vector3(0,13.5,-5.35),Vector3(4.4,1.3,1.55),"foil")
-	for y in [-14.,-10.,-5.,-2.,3.,10.]:
-		var radius:=15.25 if y<0 else 11.3
-		_put(f,Vector3.UP*y,Vector3(radius,.44,radius),"foil" if y<0 else "metal","tube")
-	for j in 10:
-		var bay:=f.rotated_local(Vector3.UP,TAU*j/10.)
-		_put(bay,Vector3(0,-8,7.5),Vector3(3.4,5.8,.65),"porcelain")
-		_put(bay,Vector3(0,-8,7.9),Vector3(2.6,4.9,.18),"metal")
-	for side in [-1,1]:
-		_strut(f,Vector3(side*6,-9,0),Vector3(side*14,-11,1),.5,"metal")
-		_dish(f.translated_local(Vector3(side*14,-11,1)).rotated_local(Vector3.RIGHT,1.08),5.)
-		for y in [2,5,8]:
-			_put(f,Vector3(side*5.51,y,0),Vector3(.45,2.1,.65),"foil")
-	_put(f,Vector3.ZERO,Vector3(46,.6,.6),"foil")
-	for side in [-1,1]: _panel(f.translated_local(Vector3(side*19.,0,0)),20.,10.)
+	# The space telescope, 2.6 times life size so that its detail reads at speed.
+	_part("Hubble",track.frame(7460).translated_local(Vector3(-38,10,0)).rotated_local(Vector3.BACK,-.62).rotated_local(Vector3.RIGHT,.45).rotated_local(Vector3.UP,.5).scaled_local(Vector3.ONE*2.6),1800.)
 	_station()
 	for s in range(4600,12800,80):
 		_section=floori(s/500.)
@@ -874,13 +840,14 @@ func _relics():
 
 func atmosphere(game,s:float):
 	if DisplayServer.get_name()=="headless": return
-	var k:=smoothstep(1830.,4480.,s)
+	# Thin blue air by 30 km, black sky from about 60: the climb leaves the weather behind early.
+	var k:=.62*smoothstep(1900.,2620.,s)+.38*smoothstep(2500.,4480.,s)
 	var env:Environment=game.env
 	env.fog_enabled=k<1.
-	env.fog_density=.0008*(1.-k)+.0035*exp(-pow((s-2690.)/210.,2.))
+	env.fog_density=.0008*(1.-smoothstep(1850.,2420.,s))+.0035*exp(-pow((s-2210.)/90.,2.))
 	env.fog_light_color=Color("c79a8c")
 	# The haze is only at the ground: left on the sky it turned space brown.
-	env.fog_sky_affect=.35*(1.-smoothstep(1830.,2900.,s))
+	env.fog_sky_affect=.35*(1.-smoothstep(1830.,2300.,s))
 	var release:=exp(-pow((s-3200.)/62.,2.)) if not game.race.controls.options.get("Reduced motion",0) else 0.
 	env.tonemap_exposure=.96+.64*release
 	env.ambient_light_energy=.72-k*.31
@@ -898,6 +865,9 @@ func _process(_dt):
 	if not race or not is_instance_valid(race.player): return
 	_launch_tick(race.distance,_dt)
 	_companion_tick(race.distance)
+	var low:bool=race.distance<3100.
+	for part in _land: part.visible=low
+	if low and get_viewport().get_camera_3d(): _range.set_shader_parameter("far_plane",get_viewport().get_camera_3d().far)
 	# Drive from race distance so a restart or replay restores the same view.
 	for index in _rotors.size():
 		var rotor:=_rotors[index]

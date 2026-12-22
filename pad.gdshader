@@ -50,7 +50,9 @@ void fragment(){
 		float ph = fract((s + ax*3.2)/4.2 - TIME*2.2);
 		float chev = smoothstep(.0,.04,ph)*smoothstep(.28,.20,ph);
 		float edge = smoothstep(.82,.98,ax);
-		float spark = step(.985, h21(floor(vec2(UV.x*6., s*1.5)) + floor(TIME*10.)));
+		// Glints are round and soft: a whole lit cell showed as a grey square under the car.
+		vec2 cell = vec2(UV.x*6., s*1.5);
+		float spark = step(.985, h21(floor(cell) + floor(TIME*10.)))*pow(max(0.,1.-2.*length(fract(cell)-.5)),3.);
 		float grid = .12*smoothstep(.9,1.,abs(sin(s*3.14159)))*(1.-ax);
 		c = col_a*(chev*1.6*(1.-.35*ax) + .045 + grid) + mix(col_a,col_b,.5+.5*sin(s*.4-TIME*3.))*edge*1.8 + vec3(1.)*spark*.8;
 		c *= pulse;
