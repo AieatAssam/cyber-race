@@ -53,6 +53,10 @@ void fragment(){
 	float reach=length(world_pos.xz-MODEL_MATRIX[3].xz);
 	alpha*=1.-smoothstep(5200.,8800.,reach);
 	alpha*=1.-smoothstep(200.,560.,cam.y-slab.y);
+	// The far plane would cut the deck off along a straight line: fade out before it.
+	vec4 edge=INV_PROJECTION_MATRIX*vec4(0.,0.,0.,1.);
+	float reach_z=-edge.z/edge.w;
+	alpha*=1.-smoothstep(reach_z*.5,reach_z*.97,-VERTEX.z);
 	// Soft contact with the road and rings instead of a cut line.
 	float z=textureLod(depth,SCREEN_UV,0.).r;
 	vec4 scene=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);

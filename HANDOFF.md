@@ -967,3 +967,9 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Far sea** is a ring, open in the middle: a full plane hid the troughs of the swell. Water and scenery fade to the same scene fog, or the drowned city goes flat blue.
 - **Drowned city** has 90 near ruins at 30 to 37 m with survey lamps. If the stage needs GPU time back, cut lamps first, then near-ruin spacing.
 - **Kelp and reef** share the survey lamps at half power (`_city_floods`), and the reef bed climbs away from the glass so coral shows over the barrier.
+
+**22 Dec · Orbit rebuild**
+- **Earth maps** (`tools/orbit_earth.py`, about 30 minutes) are 8192×2048 and cover only the latitudes the course sees. `surfaces/orbit_detail.png` adds close texture; keep its `.import`, which carries the texture settings.
+- **Cloud deck** fades out before the camera's far plane, which used to cut it off in a straight line.
+- **Hardware** (`tools/orbit_ship.py`, `orbit/orbit_ship.glb`): beacons, gates, terminal, assembly hall and the rocket that climbs beside the road from 3200 to 3560 m.
+- **Cost:** about +2% GPU on the Mac, but average triangles rose from 0.49M to 0.86M and no phone or iPad has been tested. Cut the terminal modules and the hall first.

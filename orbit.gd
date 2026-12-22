@@ -63,6 +63,7 @@ func build(route):
 	_sky.set_shader_parameter("moon_rock",load("res://surfaces/moon/highland_albedo.png"))
 	_sky.set_shader_parameter("earth",load("res://surfaces/orbit_earth.png"))
 	_sky.set_shader_parameter("layers",load("res://surfaces/orbit_weather.png"))
+	_sky.set_shader_parameter("detail",load("res://surfaces/orbit_detail.png"))
 	var noise := FastNoiseLite.new()
 	noise.frequency = .026
 	noise.fractal_octaves = 6
@@ -109,6 +110,8 @@ func build(route):
 		label.transform=route.frame(marker[0]).translated_local(Vector3.UP*9.)
 		label.visibility_range_end=320.
 		add_child(label)
+	_ship_kit(tex)
+	_companion(tex)
 	_cloud_decks(route)
 	_spaceport()
 	_corridor()
@@ -117,6 +120,29 @@ func build(route):
 	_terminal()
 	process_priority = 95
 
+
+# Orbital hardware from tools/orbit_ship.py.
+var ship := {}
+
+func _ship_kit(grain:Texture2D):
+	var finish:=ShaderMaterial.new()
+	finish.shader=preload("res://orbit_ship.gdshader")
+	finish.set_shader_parameter("grain",grain)
+	finish.set_shader_parameter("scuff",load("res://surfaces/concrete.png"))
+	var root=load("res://orbit/orbit_ship.glb").instantiate()
+	for item in root.find_children("*","MeshInstance3D",true,false):
+		item.mesh.surface_set_material(0,finish)
+		ship[str(item.name)]=item.mesh
+	root.free()
+
+func _part(id:String,t:Transform3D,reach:=1500.,parent:Node3D=self) -> MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	node.mesh=ship[id]
+	node.transform=t
+	node.layers=1<<6
+	node.visibility_range_end=reach
+	parent.add_child(node)
+	return node
 
 # Dawn cloud decks the climb punches through. Each deck is a stack of shells
 # sharing one vertical axis, so transparent sorting always follows height.
@@ -357,16 +383,15 @@ func _spaceport():
 		_section = floori(s/500.)
 		_put(track.frame(s),Vector3(0,-31,0),Vector3(9,60,6),"metal")
 	_launch_complex()
+	var walls:=[]
+	for i in 24: walls.append([])
 	for s in range(-160,3200,8):
 		_section = floori(s/500.)
 		var f:Transform3D = track.frame(s+4)
 		for side in [-1,1]:
-			_put(f,Vector3(11.7*side,.15,0),Vector3(.86,1.42,8.3),"carbon")
-			_put(f,Vector3(11.7*side,.94,0),Vector3(.6,.11,7.6),"fire" if s<1700 else "beam")
-			if s<1700 and s%48==0:
-				var post:=f.translated_local(Vector3(side*12,4,0))
-				_put(post,Vector3.ZERO,Vector3(.32,8,.38),"metal")
-				_put(post,Vector3(-side*1.3,4,0),Vector3(3,.19,.44),"white")
+			var out:=f.translated_local(Vector3(11.7*side,0,0)).rotated_local(Vector3.UP,PI*.5*(1-side))
+			walls[(s+160)/320*2+int(s<1700)].append(out)
+			if s<1700 and s%48==0: _part("Lamp",out.translated_local(Vector3(.3,.3,0)),900.).layers=1
 		if s>=1700 and s%24==0 and (s<2450 or s%72==0):
 			var barrel:=f.translated_local(Vector3.UP*6.)
 			_ring(barrel,16.,5.,2.3,"metal",24)
@@ -379,13 +404,25 @@ func _spaceport():
 		elif s in [1000,1136,1360,1600]:
 			_ring(f.translated_local(Vector3.UP*5.),15.,3.,1.8,"carbon")
 			_ring(f.translated_local(Vector3.UP*5.),14.,.8,.35,"fire")
+	for i in walls.size():
+		if walls[i].is_empty(): continue
+		var batch:=MultiMesh.new()
+		batch.transform_format=MultiMesh.TRANSFORM_3D
+		batch.mesh=ship.Barrier
+		batch.instance_count=walls[i].size()
+		for j in walls[i].size(): batch.set_instance_transform(j,walls[i][j])
+		var node:=MultiMeshInstance3D.new()
+		node.multimesh=batch
+		node.set_instance_shader_parameter("amber",float(i%2))
+		node.visibility_range_end=1500.
+		add_child(node)
 
 # The working launch complex from tools/orbit_kit.py: quays along both sides of the raised road carrying the
 # assembly halls, tank farms, control blocks and pads. Rows are s, side, metres from the centreline, object, yaw.
-const COMPLEX=[[150,1,150,"AssemblyHall",0.],[60,-1,92,"TankFarm",-PI*.5],[210,-1,88,"Control",0.],[400,-1,118,"LaunchTower",0.],[400,-1,118,"Rocket",0.],
-	[360,1,92,"TankFarm",-PI*.5],[520,1,138,"Crawler",0.],[590,-1,92,"TankFarm",-PI*.5],[PAD_S,1,112,"LaunchTower",0.],[930,-1,155,"AssemblyHall",0.],[960,1,88,"Control",0.],
+const COMPLEX=[[150,1,150,"Hall",0.],[60,-1,92,"TankFarm",-PI*.5],[210,-1,88,"Control",0.],[400,-1,118,"LaunchTower",0.],[400,-1,118,"Rocket",0.],
+	[360,1,92,"TankFarm",-PI*.5],[520,1,138,"Crawler",0.],[590,-1,92,"TankFarm",-PI*.5],[PAD_S,1,112,"LaunchTower",0.],[930,-1,155,"Hall",0.],[960,1,88,"Control",0.],
 	[1130,1,92,"TankFarm",-PI*.5],[1240,-1,112,"LaunchTower",0.],[1240,-1,112,"Rocket",0.],[1330,1,130,"Crawler",PI*.5],[1420,-1,92,"TankFarm",-PI*.5],
-	[1500,1,120,"LaunchTower",0.],[1500,1,120,"Rocket",0.],[1660,-1,150,"AssemblyHall",0.],[1700,1,92,"TankFarm",-PI*.5]]
+	[1500,1,120,"LaunchTower",0.],[1500,1,120,"Rocket",0.],[1660,-1,150,"Hall",0.],[1700,1,92,"TankFarm",-PI*.5]]
 const PAD_S=740
 const QUAY_Y=6.
 var _launch: Node3D
@@ -411,6 +448,7 @@ func _launch_complex():
 		for i in item.mesh.get_surface_count(): item.mesh.surface_set_material(i,paint)
 		kit[str(item.name)]=item.mesh
 	root.free()
+	kit.Hall=ship.Hall
 	for row in COMPLEX:
 		var up:=12. if row[3]=="Rocket" else 0.
 		_kit_node(kit[row[3]],_quay(row[0],row[1],row[2],row[4]).translated_local(Vector3.UP*up),2000.)
@@ -475,6 +513,51 @@ func _steam(count:int,size:Vector2,column:bool,scale_:float,rise:float) -> Multi
 	add_child(node)
 	return batch
 
+# A heavy lifter climbs beside the road out of the muzzle: its boosters fall away as the car leaves the barrel,
+# then it pulls ahead into orbit. Driven by race distance alone, like the launch below.
+var _riser: Node3D
+var _straps: Array[Node3D] = []
+var _plumes: Array[MeshInstance3D] = []
+
+func _companion(grain:Texture2D):
+	_riser=_part("Riser",Transform3D.IDENTITY,2200.)
+	for side in [-1,1]: _straps.append(_part("Strap",Transform3D.IDENTITY,2200.))
+	for spec in [[0.,150.,330.,_riser],[1.,7.,95.,_riser],[1.,4.,60.,_straps[0]],[1.,4.,60.,_straps[1]]]:
+		var profile:=[]
+		for i in 17:
+			var v:=i/16.
+			profile.append(Vector2(lerpf(.05,.5,pow(v,.55)) if spec[0]==0. else .5*sin(PI*pow(v,.6)*.96+.1),v-.5))
+		var air:=ShaderMaterial.new()
+		air.shader=preload("res://orbit_plume.gdshader")
+		air.set_shader_parameter("grain",grain)
+		air.set_shader_parameter("core",spec[0])
+		var cone:=MeshInstance3D.new()
+		cone.mesh=_turned(profile)
+		cone.material_override=air
+		cone.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		cone.transform=Transform3D(Basis.from_scale(Vector3(spec[1],-spec[2],spec[1])),Vector3(0,-spec[2]*.5,0))
+		spec[3].add_child(cone)
+		_plumes.append(cone)
+
+func _companion_tick(s:float):
+	_riser.visible=s>2350. and s<4700.
+	for strap in _straps: strap.visible=_riser.visible
+	if not _riser.visible: return
+	var away:=smoothstep(3500.,4700.,s)
+	var road:Transform3D=track.frame(3200.)
+	var climb:=(-road.basis.z).lerp(Vector3(0,.5,-.86),.5*smoothstep(3200.,4300.,s)).normalized()
+	var at:Vector3=road.origin+road.basis.x*(-88.-190.*away)-road.basis.z*(235.+(s-3200.)*1.02+420.*away*away)+road.basis.y*(34.+90.*away)
+	var across:=(Vector3.RIGHT-climb*climb.x).normalized()
+	_riser.transform=Transform3D(Basis(across,climb,across.cross(climb)),at)
+	# Separation: thrown clear sideways, falling behind and turning end over end.
+	var t:=maxf(0.,s-3260.)/100.
+	for i in 2:
+		var side:=1. if i else -1.
+		var pose:=_riser.transform.translated_local(Vector3(side*(9.4+16.*t+3.*t*t),-(5.*t+13.*t*t),0)).rotated_local(Vector3.UP,-side*PI*.5)
+		_straps[i].transform=pose.translated_local(Vector3.UP*28.).rotated_local(Vector3.RIGHT,-.34*t*t-.1*t).translated_local(Vector3.UP*-28.)
+		_plumes[2+i].set_instance_shader_parameter("burn",1.-smoothstep(3170.,3260.,s))
+	_plumes[0].set_instance_shader_parameter("burn",smoothstep(2500.,3150.,s)*(1.-.7*away))
+
 # The launch follows race distance, so a restart or replay shows the same climb: ignition as the pad comes
 # into view, and the vehicle already high overhead when the road passes it.
 func _launch_tick(s:float,dt:float):
@@ -519,67 +602,40 @@ func _corridor():
 		_section=floori(s/500.)
 		var f:Transform3D=track.frame(s)
 		for side in [-1,1]:
-			var p:=f.translated_local(Vector3(side*12,-.6,0))
-			_put(p,Vector3.ZERO,Vector3(.8,.9,5),"carbon")
-			_put(p,Vector3.UP*.55,Vector3(.45,.18,4.7),"beam")
-			_put(p,Vector3.UP,Vector3(.18,1.6,.25),"fire")
+			_part("Beacon",f.translated_local(Vector3(side*12.,-.5,0)).rotated_local(Vector3.UP,PI*.5*(1-side)),900.)
 		if s%320==0 and s>=4160:
-			var gate:=f.translated_local(Vector3.UP*3.)
-			_ring(gate,15.5,.65,.55,"metal",32)
-			_ring(gate,15.12,.4,.16,"beam" if s<13000 else "fire",32,.84)
 			for j in 4:
-				var lock:=gate.rotated_local(Vector3.BACK,(j+.5)*PI*.5)
-				_put(lock,Vector3.UP*16,Vector3(5,2.6,2.5),"porcelain")
-				_put(lock,Vector3(0,16,1.3),Vector3(3,.35,.1),"fire")
+				_part("Hoop",f.translated_local(Vector3.UP*3.).rotated_local(Vector3.BACK,j*PI*.5)).set_instance_shader_parameter("amber",float(s>=13000))
 	for s in [3200,11600,13000]:
-		_section=floori(s/500.)
 		var gate:Transform3D=track.frame(s).translated_local(Vector3.UP*4)
-		_ring(gate,21.,8.,4.,"carbon",48)
-		_ring(gate,19.,2.,.6,"white",48,.95)
-		_ring(gate,25.,10.,5.,"porcelain",24,.8)
-		_ring(gate,29.,3.,1.,"fire",48)
-# The outer habitation drum and inner freight ring turn in opposite
-# directions. All fixtures in a ring share one local frame and one batch
-# per material. The docking corridor itself stays fixed.
+		for j in 24: _part("Collar",gate.rotated_local(Vector3.BACK,TAU*j/24.),2200.)
+
+# Two wheels of pressurised modules turn against each other on bearings round the last gate. Pylons from the
+# gate hold the far bearing; the docking corridor itself stays fixed.
 func _terminal():
-	_section=26
+	var gate:Transform3D=track.frame(13000).translated_local(Vector3(0,4,0))
+	for j in 6:
+		var foot:=gate.rotated_local(Vector3.BACK,TAU*(j+.5)/6.)
+		var a:=Vector3(0,27.4,-3.)
+		var b:=Vector3(0,72.2,-43.)
+		var y:=(b-a).normalized()
+		_part("Pylon",foot*Transform3D(Basis(Vector3.RIGHT,y,Vector3.RIGHT.cross(y)).scaled_local(Vector3(1.,a.distance_to(b)/62.,1.)),a),3000.)
 	for index in 2:
 		var rotor:=Node3D.new()
 		add_child(rotor)
 		_rotors.append(rotor)
-		rotor.transform=track.frame(13000).translated_local(Vector3(0,4,-index*43))
-		var f:=Transform3D.IDENTITY
+		rotor.transform=gate.translated_local(Vector3(0,0,-index*43))
 		var radius:=68. if index==0 else 133.
 		var bays:=24 if index==0 else 40
-		var pitch:=TAU*radius/bays
-		_ring(f,radius,14.,6.,"carbon",96)
-		_ring(f,radius+4.,19.,2.,"metal",96)
-		_ring(f,radius-3.2,2.,.65,"beam" if index==0 else "fire",96,.86)
-		_ring(f,radius+16.,6.,2.,"metal",96)
+		var races:=24 if index==0 else 48
+		for j in races: _part("RaceB" if index else "RaceA",Transform3D(Basis(Vector3.BACK,TAU*j/races)),3000.,rotor)
 		for j in bays:
-			var spoke:=f.rotated_local(Vector3.BACK,TAU*j/bays)
-			var bay:=spoke.translated_local(Vector3.UP*radius)
-			_put(bay,Vector3(0,5,3),Vector3(pitch*.82,10,23),"porcelain","capsule",Vector3(PI*.5,0,0))
-			_put(bay,Vector3(0,5,13),Vector3(pitch*.56,5.,3.6),"carbon")
-			_put(bay,Vector3(0,5,15),Vector3(pitch*.52,1.4,.55),"metal")
-			for k in range(-2,3):
-				_put(bay,Vector3(k*pitch*.09,5,15.35),Vector3(pitch*.055,.62,.22),"white" if (k+j)%3 else "fire")
-			for side in [-1,1]:
-				_strut(bay,Vector3(side*pitch*.36,8,7),Vector3(0,16,0),.9,"foil")
+			var bay:=Transform3D(Basis(Vector3.BACK,TAU*j/bays))
+			_part("RimB" if index else "RimA",bay,3000.,rotor)
+			_part("Hab",bay.translated_local(Vector3(0,radius,2.6)),3000.,rotor)
 			if j%4==0:
-				var start:=30. if index==0 else 74.
-				for z in [-4,4]:
-					_strut(spoke,Vector3(0,start,z),Vector3(0,radius,z),2.3,"metal")
-				for k in 6:
-					var p:=lerpf(start,radius,k/6.)
-					var q:=lerpf(start,radius,(k+1)/6.)
-					var z:=4 if k%2 else -4
-					_strut(spoke,Vector3(0,p,z),Vector3(0,q,-z),1.1,"porcelain")
-				_put(bay,Vector3(0,16,3),Vector3(3,12,4),"foil")
-				_put(bay,Vector3(0,22,3),Vector3(1.4,1.3,1.4),"fire")
-				if index==1:
-					_panel(bay.translated_local(Vector3(0,36,0)),17.,27.)
-		_flush(rotor)
+				_part("MastB" if index else "MastA",bay,3000.,rotor)
+				if index==1: _part("Wing",bay.translated_local(Vector3(0,143.6,2.6)),3000.,rotor)
 
 # Radial profiles run from the lower lip up the axis. Diameters are
 # normalised so _put can scale both the housings and smaller service ports.
@@ -841,6 +897,7 @@ func _process(_dt):
 	var race=get_parent().race
 	if not race or not is_instance_valid(race.player): return
 	_launch_tick(race.distance,_dt)
+	_companion_tick(race.distance)
 	# Drive from race distance so a restart or replay restores the same view.
 	for index in _rotors.size():
 		var rotor:=_rotors[index]

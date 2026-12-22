@@ -205,7 +205,7 @@ Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold
 | **Eclipse over Earth** | **Orbital terminal** |
 | ![The car crosses the relay gap beneath a green aurora](captures/orbit-aurora.png) | ![Concentric illuminated docking rings surround the finish line](captures/orbit-terminal.png) |
 
-The 4K terrain and weather maps are procedural, with approximate coastlines and fictional city lights. To rebuild them, run `python3 tools/orbit_earth.py` with NumPy installed.
+The 8192×2048 terrain and weather maps are procedural, with approximate coastlines and fictional city lights. To rebuild them, run `python3 tools/orbit_earth.py` with NumPy installed.
 
 ## At track level
 

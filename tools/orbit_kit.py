@@ -118,33 +118,6 @@ def tank_farm():
     for x, z in ((-46, 28), (46, 28), (-46, -28), (46, -28)): cyl(m, (x, 0, z), (x, 24, z), .3, .2, STEEL, 2, 6); box(m, (x, 24, z), (3.4, 1., .6), LAMP, 3)
     return m
 
-def assembly_hall():
-    """Vehicle assembly hall, 130 m along z, 84 m deep, 108 m tall; x = -42 faces the road with two tall doors open on lit bays."""
-    m = Mesh(); H = 108.; F = -42.
-    for z in (-61, 0, 61): box(m, (F + 3, H / 2, z), (6, H, 8 if z else 12), WHITE)
-    for z in (-64, 64): box(m, (3, H / 2, z), (84, H, 3), WHITE)
-    box(m, (43, H / 2, 0), (4, H, 130), WHITE); box(m, (0, H + 1.5, 0), (90, 3, 134), CONC_D); box(m, (F + 2, 99, 0), (5, 18, 122), WHITE)
-    for z in range(-60, 61, 8):
-        for s in (-1, 1): box(m, (F - .3, 99, z), (.7, 17, .7), STEEL)
-    for sz in (-1, 1):
-        for x in range(-36, 42, 9): box(m, (x, H / 2, sz * 66), (1.6, H, 1.4), STEEL)
-        z = sz * 31.
-        box(m, (12, 45, z), (1, 90, 50), hexc('c8ab84'), 4); box(m, (-14, .5, z), (54, .6, 50), CONC)            # lit back wall, bay floor
-        for s in (-1, 1):
-            zz = z + s * 25.4; quad(m, (F + 6, 0, zz), (12, 0, zz), (12, 90, zz), (F + 6, 90, zz), hexc('8b7a62'), 4)
-        for y in range(12, 90, 13):                                           # work platforms, open in the middle
-            for s in (-1, 1):
-                box(m, (-10, y, z + s * 17), (36, 1., 15), RED if (y // 13) % 2 else YEL); box(m, (-28.2, y - .8, z + s * 17), (.3, .3, 14), LAMP, 3)
-        for k in range(5): box(m, (F - 1.2 - k * .5, 45, z + 25 * sz - k * 1. * sz), (.5, 90 - k, 1.6), STEEL)
-        lathe(m, -14, z, [(1, 6, BLACK), (8, 6, WHITE), (30, 6, GUN), (33, 6, WHITE), (52, 6, STEEL), (54, 6, WHITE), (66, 5.4, WHITE)], 28)
-        box(m, (-14, 84, z), (4, 3, 48), YEL); cyl(m, (-14, 83, z), (-14, 68, z), .2, .2, BLACK, 2, 4)
-        for y in (30, 60): box(m, (F - .2, y, sz * 60.8), (.3, 12, 1.4), hexc('8fd8ff'), 3)
-    box(m, (F - .8, 99, 0), (.4, 9, 26), hexc('1d3f78')); box(m, (F - 1.1, 99, 0), (.2, 1.2, 22), WHITE, 3); box(m, (F - 1.1, 96, 0), (.2, .6, 14), hexc('8fd8ff'), 3)
-    for k in range(9): box(m, (R.uniform(-30, 34), H + 5, -56 + k * 14), (R.uniform(5, 11), R.uniform(3, 7), 7), jit(STEEL, .1))
-    for z in (-60, 60): cyl(m, (-36, H, z), (-36, H + 26, z), .35, .1, RED, 2, 6); ball(m, (-36, H + 26, z), .8, hexc('ff4030'), 3, 8, 5)
-    for z in range(-60, 61, 20): box(m, (F - 1, 2.5, z), (.4, 5, 5), GUN); box(m, (F - 1.3, 5.6, z), (.2, .3, 5), LAMP, 3)
-    return m
-
 def control():
     """Launch control: a stepped, glazed block 74 m long facing the pads, with dishes on its roof."""
     m = Mesh()
@@ -168,6 +141,25 @@ def control():
     cyl(m, (0, top, 32), (0, top + 34, 32), .6, .1, RED, 2, 8); ball(m, (0, top + 34, 32), .7, hexc('ff4030'), 3, 8, 5)
     return m
 
+def container(m, x, y, z, c):
+    """12.2 m shipping container: corner posts and castings, corrugated sides and roof, and doors with lock rods at +z."""
+    d = tuple(v * .62 for v in c); w, h, l = 1.22, 1.3, 6.1
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            box(m, (x + sx * (w - .08), y, z + sz * (l - .08)), (.16, 2 * h, .16), c)
+            for sy in (-1, 1): box(m, (x + sx * (w - .08), y + sy * (h - .06), z + sz * (l - .09)), (.18, .13, .19), d)
+        for sy in (-1, 1): box(m, (x + sx * (w - .05), y + sy * (h - .07), z), (.1, .14, 2 * l), c)
+        n = 21; e = (2 * l - .4) / n                                           # one folded sheet a side
+        for i in range(n):
+            a = z - l + .2 + i * e; X = x + sx * (w - .02); X_ = x + sx * (w - .075); Y0, Y1 = y - h + .12, y + h - .12
+            for p, q, u, v in ((a, a + e * .32, X, X), (a + e * .32, a + e * .5, X, X_), (a + e * .5, a + e * .82, X_, X_), (a + e * .82, a + e, X_, X)):
+                f = [(u, Y0, p), (v, Y0, q), (v, Y1, q), (u, Y1, p)]; quad(m, *(f if sx < 0 else f[::-1]), c, 2)
+    quad(m, (x - w + .05, y + h - .04, z - l), (x - w + .05, y + h - .04, z + l), (x + w - .05, y + h - .04, z + l), (x + w - .05, y + h - .04, z - l), c, 2)
+    quad(m, (x + w - .1, y - h, z - l + .05), (x - w + .1, y - h, z - l + .05), (x - w + .1, y + h, z - l + .05), (x + w - .1, y + h, z - l + .05), c, 2)
+    for s in (-1, 1):
+        box(m, (x + s * .56, y, z + l - .06), (1.04, 2.38, .08), c)
+        for k in (.26, .8): cyl(m, (x + s * k, y - h + .1, z + l + .02), (x + s * k, y + h - .1, z + l + .02), .025, .025, STEEL, 2, 5, 0, False); box(m, (x + s * k, y - .2, z + l + .03), (.24, .05, .05), STEEL)
+
 def apron():
     """100 m of quay beside the road, local x 0..190 away from it: sea wall, service roads, stores, trucks, pipes, light masts."""
     m = Mesh(); box(m, (95, -5, 0), (190, 10, 100), CONC); box(m, (-.4, .4, 0), (1.6, 1.8, 100), CONC_D); box(m, (-.5, -1.2, 0), (.3, .5, 100), LAMP, 3)
@@ -181,8 +173,7 @@ def apron():
     for g_ in range(5):                                                       # container and spares stacks
         x = R.uniform(24, 84); z = R.uniform(-28, 44)
         for i in range(R.randint(3, 7)):
-            c = jit(R.choice(pal), .1); h = 1.35 + 2.65 * (i % 3); px = x + (i // 3) * 2.7; box(m, (px, h, z), (2.44, 2.6, 12.2), c)
-            for r_ in range(9): box(m, (px + 1.24, h, z - 5.4 + r_ * 1.35), (.06, 2.3, .2), tuple(v * .7 for v in c))
+            c = jit(R.choice(pal), .1); h = 1.35 + 2.65 * (i % 3); px = x + (i // 3) * 2.7; container(m, px, h, z + R.uniform(-.25, .25), c)
     for k in range(3):                                                        # workshops
         x = 118 + k * 24; z = R.uniform(-26, 26); h = R.uniform(7, 13); box(m, (x, h / 2, z), (17, h, 28), jit(STEEL, .15)); box(m, (x, h + .3, z), (18, .6, 29), GUN)
         for i in range(6): box(m, (x - 8.6, h * .72, z - 11 + i * 4.4), (.1, 1.2, 3.2), LAMP, 4)
@@ -216,7 +207,7 @@ def crawler():
     return m
 
 ORBIT = material('orbit_kit')
-objs = {'Rocket': rocket, 'LaunchTower': launch_tower, 'TankFarm': tank_farm, 'AssemblyHall': assembly_hall, 'Control': control,
+objs = {'Rocket': rocket, 'LaunchTower': launch_tower, 'TankFarm': tank_farm, 'Control': control,
         'Apron_A': apron, 'Apron_B': apron, 'Truck': truck, 'Crawler': crawler}
 for name, fn in objs.items(): emit(name, fn(), ORBIT)
 exec(rest[rest.index("os.makedirs(os.path.dirname("):])

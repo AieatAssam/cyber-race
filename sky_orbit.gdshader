@@ -1,7 +1,8 @@
 shader_type sky;
 #include "res://starfield.gdshaderinc"
-uniform sampler2D earth : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D layers : filter_linear_mipmap, repeat_enable;
+uniform sampler2D earth : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D layers : filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D detail : filter_linear_mipmap, repeat_enable; // R relief, G cloud heads, B mottle
 uniform sampler2D weather_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D moon_rock : source_color, filter_linear_mipmap, repeat_enable;
 uniform float ascent;
@@ -31,63 +32,51 @@ vec3 settlements(vec2 uv,float density,float ripple,vec2 warp,vec2 px){
 	return mix(vec3(3.6,1.75,.55),vec3(2.4,2.6,2.7),step(.86,h21(floor(g*.12))))*lit;
 }
 
-vec2 noise_at(vec3 p,vec3 side,float scale){
-	p*=scale;
-	return texture(weather_map,p.zy).rg*side.x+texture(weather_map,p.xz).rg*side.y+texture(weather_map,p.xy).rg*side.z-.5;
-}
-
 vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	vec3 n=normalize(d*(cosine-z)-axis);
 	vec3 globe=vec3(n.x,.63*n.y-.7766*n.z,.7766*n.y+.63*n.z);
 	vec2 uv=globe_uv(globe)+vec2(longitude,0.);
-	// Break the map's soft coastlines and fields into finer inlets, hills and farmland.
-	// Read off three planes turned with the globe: by latitude and longitude it combs into streaks.
-	float turn=longitude*tau;
-	vec3 ground_at=vec3(globe.x*cos(turn)+globe.z*sin(turn),globe.y,globe.z*cos(turn)-globe.x*sin(turn));
-	vec3 side=pow(abs(ground_at),vec3(6.));
-	side/=side.x+side.y+side.z;
-	vec2 fine=noise_at(ground_at,side,15.3);
-	vec2 grain=noise_at(ground_at,side,65.);
-	vec2 warp=fine*.0013+grain*.00035;
-	// Packed channels hold storm density, sea coverage and settlement lights.
-	vec3 terrain=texture(earth,uv+warp).rgb;
-	vec3 mask=texture(layers,uv+warp).rgb;
-	float sea=mask.g;
+	// The maps cover 56 W to 200 E and 38 N to 26 S (tools/orbit_earth.py); the detail tile repeats every 9 degrees.
+	vec2 at=vec2(uv.x*360.-124.,uv.y*180.-52.)/vec2(256.,64.);
+	vec2 near_uv=uv*vec2(360.,180.)/9.;
+	vec3 fine=texture(detail,near_uv).rgb;
+	vec3 terrain=texture(earth,at).rgb;
+	vec3 mask=texture(layers,at).rgb;
+	// The sea channel also tells mountains (0) from plains (.4) on land.
+	float sea=smoothstep(.45,.8,mask.g);
+	float rugged=1.-clamp(mask.g*2.5,0.,1.);
 	float incidence=dot(n,normalize(vec3(-.66,.59,.46)))-eclipse*1.27;
 	float day=smoothstep(-.17,.39,incidence);
 	float dusk=exp(-abs(incidence)*14.)*(1.-eclipse*.91);
-	float horizon=pow(max(0.,1.-z),3.);
-	vec2 cloud_uv=uv+vec2(longitude*.017,.0016);
-	vec2 eddy=texture(weather_map,uv*vec2(25.,14.)).rg;
-	cloud_uv+=vec2(eddy.x-.5,eddy.y-.5)*.0009;
-	float cloud=texture(layers,cloud_uv).r;
-	float shadow=texture(layers,cloud_uv+vec2(-.0012,-.0021)).r;
-	float wisps=texture(weather_map,cloud_uv*vec2(39.,18.)).r;
-	cloud=smoothstep(.045,.88,cloud+.19*(wisps-.5)*smoothstep(.02,.24,cloud));
-	float light=clamp(.76+1.15*(cloud-shadow)+.9*(wisps-.5),.25,1.23);
+	float mu=max(.015,-dot(n,d));
+	// Weather drifts slowly over the ground. The sun stands in the south-west, so a second look that way
+	// gives both the lit flank of a cloud and the shadow it drops.
+	vec2 cloud_at=at+vec2(longitude*.024,0.);
+	float cover=texture(layers,cloud_at).r;
+	float toward=texture(layers,cloud_at+vec2(-.0009,.0011)).r;
+	float billow=texture(detail,near_uv*1.37+vec2(.31,.17)).g;
+	// The tile breaks a cloud's edge and top into smaller heads; it leaves clear sky and solid decks alone.
+	float cloud=smoothstep(.04,.95,cover+(billow-.5)*2.6*cover*(1.05-cover));
+	// High thick tops are brightest; thin and shaded cloud is grey-blue.
+	float light=clamp(.34+.42*cover+1.5*(cover-toward)+.75*(billow-.5),.06,1.);
 	// A stretched sun path on the water breaks into smaller wave facets.
 	float glint=max(0.,dot(reflect(d,n),sun));
 	float ripple=texture(weather_map,uv*vec2(74.,155.)).r;
-	vec3 water=vec3(.004,.026,.086)+vec3(.006,.076,.148)*wisps;
-	float peaks=1.-abs(2.*ripple-1.);
-	// From orbit land is muted olive, umber and tan under blue air.
 	float land=1.-sea;
-	vec3 soil=mix(vec3(dot(terrain,vec3(.3,.5,.2))),terrain,.62)*mix(vec3(.72,.8,.58),vec3(1.18,.96,.74),smoothstep(-.22,.22,fine.x+grain.y*.7));
-	soil*=.72+.9*(grain.x+.5)*(.6+.8*peaks);
-	vec3 ground=mix(terrain*.55,soil,land)*(1.02+.3*(wisps-.5))+water*sea;
-	ground+=vec3(.004,.019,.052)+vec3(.009,.028,.037)*pow(peaks,5.)*(1.-sea);
-	ground+=sea*vec3(.001,.014,.029)*ripple;
+	vec3 ground=terrain*(1.+land*((fine.r-.5)*mix(.38,1.5,rugged)+(fine.b-.5)*.7));
+	ground+=sea*(vec3(.002,.018,.056)+vec3(0.,.012,.026)*ripple);
 	ground+=sea*vec3(1.,.82,.52)*(.24*pow(glint,28.)+pow(glint,260.)*ripple*3.);
-	ground*=1.-.62*shadow;
-	vec3 vapour=mix(vec3(.35,.58,.87),vec3(1.26,1.26,1.22),light*.8);
+	ground*=1.-.6*toward*(1.-cloud);
+	vec3 vapour=mix(vec3(.17,.26,.42),vec3(.86,.85,.82),light);
 	vec3 col=mix(ground,vapour,cloud)*(.014+day);
 	col+=vec3(.008,.032,.102)*(1.-day)*(.33+cloud);
 	col+=vec3(1.25,.38,.09)*dusk*(.16+.53*cloud);
-	float city=textureLod(layers,uv+warp,2.5).b*land;
+	float city=textureLod(layers,at,2.).b*land;
 	vec2 px=fwidth(uv);
-	if(city*(1.-day)>.01) col+=(settlements(uv,city,ripple,warp,px)+vec3(1.,.42,.1)*city*city*.1)*(1.-day)*(1.-cloud*.87);
-	// Long sight lines through the atmosphere shift the ground towards blue.
-	col=mix(col,vec3(.036,.26,.72)*(.12+.88*day),horizon*.73);
+	if(city*(1.-day)>.01) col+=(settlements(uv,city,ripple,(fine.rb-.5)*.0013,px)+vec3(1.,.42,.1)*city*city*.1)*(1.-day)*(1.-cloud*.87);
+	// Air: a thin blue veil straight down that thickens and pales along the sight line to the limb.
+	float air=1.-exp(-.075/mu);
+	col=mix(col,mix(vec3(.045,.20,.52),vec3(.13,.40,.86),air)*(.10+.90*day),air*.92);
 	return col;
 }
 
@@ -127,19 +116,22 @@ vec3 aurora(vec3 d,vec3 axis,float cosine,float limb,float jit){
 		for(int side=0;side<2;side++){
 			if(side==1 && limb>0.) break; // the far sheet is behind the Earth
 			vec3 n=normalize(d*(cosine+(side==0?-reach:reach))-axis);
+			// Along a slanted sight line neighbouring shells part: wider, fainter ribbons there run together.
+			float upright=abs(dot(d,n));
+			float thin=clamp(upright*1.1,.25,1.);
 			vec2 uv=vec2(n.x,n.y*.6-n.z*.8)+vec2(longitude*3.,0.);
-			float broad=texture(weather_map,uv*.55+vec2(.13,.4)).r;
-			float bend=broad+.22*(texture(weather_map,uv*2.1).g-.5);
+			float broad=textureLod(weather_map,uv*.55+vec2(.13,.4),0.).r;
+			float bend=broad+.22*(textureLod(weather_map,uv*2.1,1.).g-.5);
 			// Two level lines of a slow field make the long folded ribbons.
-			float w=mix(62.,36.,f);
+			float w=mix(62.,36.,f)*thin;
 			float a=(bend-.47)*w;
 			float b=(bend-.60)*w*1.5;
 			float ribbon=exp(-a*a)+.55*exp(-b*b);
-			float rays=.35+1.3*smoothstep(.35,.75,texture(weather_map,uv*17.).r);
-			float slant=min(1./max(.18,abs(dot(d,n))),4.);
+			float rays=.35+1.3*smoothstep(.35,.75,textureLod(weather_map,uv*17.,mix(4.,1.,thin)).r);
+			float slant=min(1./max(.18,upright),4.);
 			// Daylight drowns it: only the side turned from the sun shows any.
 			float night=smoothstep(-.12,-.42,dot(n,normalize(vec3(-.66,.59,.46)))-eclipse*1.27);
-			sum+=tint*ribbon*rays*slant*night;
+			sum+=tint*ribbon*rays*slant*night*sqrt(thin);
 		}
 	}
 	return sum*(2.3/float(STEPS));
@@ -155,7 +147,7 @@ void sky(){
 	// Thin high cloud above the decks; it clears early in the climb.
 	air+=vec3(1.,.64,.51)*smoothstep(.5,.9,haze)*smoothstep(.0,.12,d.y)*(1.-smoothstep(.1,.45,ascent));
 	air+=vec3(1.,.51,.22)*pow(glare,13.)*1.3;
-	vec3 space=vec3(.0009,.002,.009)+starfield(d);
+	vec3 space=vec3(.0009,.002,.009)+starfield(d)*smoothstep(.45,1.,ascent);
 	space=moon(space,d,sun);
 	vec3 axis=normalize(vec3(tilt,-.84,-.55));
 	float cosine=dot(d,axis);
@@ -170,13 +162,13 @@ void sky(){
 	space+=vec3(.025,.145,.58)*exp(-altitude*19.);
 	space+=rim*exp(-altitude*68.)+vec3(.63,1.14,1.68)*exp(-altitude*260.);
 	space+=vec3(1.,.26,.05)*exp(-abs(limb+.014)*330.)*(sunset+.2*eclipse);
-	if(eclipse>.001 && ascent>.5 && !AT_CUBEMAP_PASS) space+=aurora(d,axis,cosine,limb,fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715)))))*smoothstep(.35,.9,eclipse);
+	if(eclipse>.001 && ascent>.5 && !AT_CUBEMAP_PASS) space+=aurora(d,axis,cosine,limb,h21(FRAGCOORD.xy*.37+mod(floor(TIME*60.),64.)*vec2(7.13,3.71)))*smoothstep(.35,.9,eclipse);
 	// The zenith turns indigo first. The warm horizon lingers below the car.
- float high=smoothstep(.1,.96,d.y);
- float vacuum=smoothstep(.12,.98,ascent+.17*high*(1.-ascent));
- vec3 sky_tint=mix(air,vec3(.008,.046,.20),smoothstep(.08,.76,ascent)*(.65+.35*high));
- float limb_haze=exp(-abs(d.y+.12)*6.)*sin(ascent*3.14159);
- vec3 col=mix(sky_tint,space,vacuum)+vec3(.22,.62,1.34)*limb_haze;
+	float high=smoothstep(.1,.96,d.y);
+	float vacuum=smoothstep(.12,.98,ascent+(.12+.4*smoothstep(.1,.45,ascent))*high*(1.-ascent));
+	vec3 sky_tint=mix(air,vec3(.008,.046,.20),smoothstep(.08,.76,ascent)*(.65+.35*high));
+	float limb_haze=exp(-abs(d.y+.12)*6.)*sin(ascent*3.14159);
+	vec3 col=mix(sky_tint,space,vacuum)+vec3(.22,.62,1.34)*limb_haze;
 	float visible=1.-ascent*smoothstep(-.009,.009,limb);
 	col+=(1.-eclipse)*visible*vec3(1.,.84,.63)*(pow(glare,720.)*1.6+smoothstep(.99966,.9998,glare)*14.);
 	COLOR=col;
