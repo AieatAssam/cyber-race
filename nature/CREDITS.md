@@ -62,4 +62,13 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Moon Dusted 03 | `highland`, kit `ceramic_sinter` (print layers added) | https://polyhaven.com/a/moon_dusted_03 | CC0 |
 | Rock Boulder Dry | `rock_crater` (re-graded grey) | https://polyhaven.com/a/rock_boulder_dry | CC0 |
 
+## Drowned Coast (`tools/ocean_kit.py` → `ocean/ocean_kit.glb`)
+
+| Asset | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| Concrete Layers 02 | concrete | https://polyhaven.com/a/concrete_layers_02 | CC0 |
+| Rust Coarse 01 | rusted steel | https://polyhaven.com/a/rust_coarse_01 | CC0 |
+| Rock Boulder Dry | rock | https://polyhaven.com/a/rock_boulder_dry | CC0 |
+| Island Tree 02 | leaves on the terraced towers | https://polyhaven.com/a/island_tree_02 | CC0 |
+
 Earth map, star field, crater stamp and all other kit textures are procedural.
