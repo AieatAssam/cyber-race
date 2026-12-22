@@ -9,7 +9,7 @@ extends Node3D
 ## Every object comes from ocean/ocean_kit.glb by name; a missing one is a box.
 const SHOTS=[60,400,900,1500,1960,2040,2200,2900,3300,3380,3450,3560,3650,3690,3720,3800,3845,4100,4480,4580,4600,4680,5100,5600,5640,6100,6700,7100,7500,7900,8400,8800,9200,9500,9700,9880,9930,9990,10100,10300,10380,10420,10500,10700,11000,11500,12000,12500,12900]
 const ZONES=[[-400,"STORM WALL"],[1800,"TIDAL ARRAY"],[3400,"DIVE TUNNEL"],[3750,"KELP FOREST"],[5300,"GLOW REEF"],[6600,"DROWNED CITY"],[8250,"ABYSSAL TRENCH"],[9550,"LAUNCH SHAFT"],[10350,"HALCYON"]]
-const KIT_RANGE={"Kelp_A":[260.,false],"Kelp_B":[260.,false],"Coral_Branch":[220.,false],"Coral_Fan":[220.,false],"Coral_Brain":[220.,false],"Coral_Table":[220.,false],"Coral_Tube":[220.,false],"Anemone":[160.,false],"ReefRock":[320.,false],"WaveBuoy":[900.,false],"WallLamp":[600.,false],"TubeSaddle":[400.,false],"Tube":[600.,false],"DivePortal":[1500.,true],"DiveTunnel":[1200.,true],"DiveWindow":[600.,false],"LiftRing":[900.,false],"VentChimney":[400.,false],"Fish":[200.,false]}
+const KIT_RANGE={"Kelp_A":[260.,false],"Kelp_B":[260.,false],"Coral_Branch":[220.,false],"Coral_Fan":[220.,false],"Coral_Brain":[220.,false],"Coral_Table":[220.,false],"Coral_Tube":[220.,false],"Anemone":[160.,false],"ReefRock":[320.,false],"WaveBuoy":[900.,false],"WallLamp":[600.,false],"TubeSaddle":[400.,false],"Tube":[600.,false],"DivePortal":[1500.,true],"DiveTunnel":[1200.,true],"DiveWindow":[600.,false],"LiftRing":[900.,false],"VentChimney":[400.,false],"Fish":[200.,false],"Ruin_A":[650.,true],"Ruin_B":[650.,true],"Ruin_C":[650.,true],"Ruin_D":[650.,true],"Ruin_E":[650.,true],"RuinHighway":[650.,true]}
 const CELL=192.
 const DEEP_START=3690.
 const DEEP_END=10420.
@@ -101,7 +101,7 @@ func load_assets():
 		for item in root.find_children("*","MeshInstance3D",true,false):
 			if not item.mesh: continue
 			_adopt(item.mesh)
-			_split(str(item.name),item.mesh)
+			models[str(item.name)]=item.mesh # "<id>_glass" comes apart from the solid, as on the moon, and casts no shadow
 		root.free()
 		# The bore's light rails chase the cars inward.
 		var chase=ShaderMaterial.new(); chase.shader=load("res://dive_light.gdshader")
@@ -140,18 +140,6 @@ func _panel(hex,surface):
 	m.set_shader_parameter("micro",load("res://surfaces/"+surface+".png"))
 	return m
 
-# Glass goes into "<id>_glass" that casts no shadow, as on the moon.
-func _split(id:String,m:Mesh):
-	var solid=ArrayMesh.new()
-	var glass=ArrayMesh.new()
-	for i in m.get_surface_count():
-		var mat=m.surface_get_material(i)
-		var into=glass if mat and mat.resource_name.begins_with("glass_") else solid
-		into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m.surface_get_arrays(i))
-		into.surface_set_material(into.get_surface_count()-1,mat)
-	models[id]=solid if solid.get_surface_count() else m
-	if glass.get_surface_count() and solid.get_surface_count(): models[id+"_glass"]=glass
-
 var _bio_cache={}
 func _adopt(m:Mesh):
 	for i in m.get_surface_count():
@@ -177,26 +165,34 @@ func _adopt(m:Mesh):
 			if src.emission==Color.BLACK: src.emission=src.albedo_color
 			src.emission_energy_multiplier=maxf(src.emission_energy_multiplier,5.)
 		elif id.begins_with("bio_") or id.begins_with("kelp_"):
-			# Living surfaces: pulsing glow, kelp sways with the current.
+			# Living surfaces: glowing tips, kelp sways with the current.
 			if not _bio_cache.has(id):
 				var b=ShaderMaterial.new()
 				b.shader=load("res://bio.gdshader")
-				b.set_shader_parameter("base",src.albedo_color)
-				if src.albedo_texture:
-					b.set_shader_parameter("tex",src.albedo_texture)
-					b.set_shader_parameter("use_tex",true)
 				var kelp=id.begins_with("kelp_")
-				b.set_shader_parameter("sway",kelp)
+				b.set_shader_parameter("tex",src.albedo_texture)
+				b.set_shader_parameter("bump",src.normal_texture)
 				b.set_shader_parameter("cut",kelp)
-				b.set_shader_parameter("glow",.35 if kelp else (6. if id=="bio_glow" else 3.2))
-				if kelp: b.render_priority=0
+				b.set_shader_parameter("glow",.5 if kelp else 1.6)
 				_bio_cache[id]=b
 			m.surface_set_material(i,_bio_cache[id])
 			continue
-		if id=="ruin_facade": src.cull_mode=BaseMaterial3D.CULL_DISABLED
-		if id.begins_with("leaf_") or id.begins_with("card_"):
-			src.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-			src.cull_mode=BaseMaterial3D.CULL_DISABLED
+		elif id=="cloth_banner":
+			var c=ShaderMaterial.new()
+			c.shader=load("res://flag.gdshader")
+			c.set_shader_parameter("tex",src.albedo_texture)
+			m.surface_set_material(i,c)
+			continue
+		elif id.begins_with("leaf_"):
+			if not _bio_cache.has(id):
+				var l=ShaderMaterial.new()
+				l.shader=load("res://flora.gdshader")
+				l.set_shader_parameter("albedo_tex",src.albedo_texture)
+				l.set_shader_parameter("tall",40.)
+				_bio_cache[id]=l
+			m.surface_set_material(i,_bio_cache[id])
+			continue
+		else: src.vertex_color_use_as_albedo=true
 
 func mesh(id:String)->Mesh:
 	if not models.has(id):
@@ -207,7 +203,9 @@ func mesh(id:String)->Mesh:
 
 # ---- placement ----------------------------------------------------------------
 func place(id:String,t:Transform3D):
-	var key=id+"|"+str(floori(t.origin.x/CELL))+"|"+str(floori(t.origin.z/CELL))
+	# A MultiMesh has one LOD: dense small props go in small cells so only the nearest draw in full.
+	var c:=CELL*.5 if KIT_RANGE.get(id,[CELL*9.])[0]<=320. else CELL
+	var key=id+"|"+str(floori(t.origin.x/c))+"|"+str(floori(t.origin.z/c))
 	if not _placed.has(key): _placed[key]=[]
 	_placed[key].append(t)
 
@@ -451,6 +449,7 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	node.gi_mode=GeometryInstance3D.GI_MODE_STATIC if shadow else GeometryInstance3D.GI_MODE_DISABLED
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	node.visibility_range_end=range_end
+	if id.begins_with("Kelp"): node.lod_bias=64. # the automatic LODs fuse blade cards into slabs
 	if RenderingServer.get_current_rendering_method()=="forward_plus":
 		node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		node.visibility_range_end_margin=minf(100.,range_end*.25)
@@ -772,7 +771,10 @@ func life():
 	for i in 26:
 		var s=track.GAP_END+20.+i*72.
 		var side=1. if i%2==0 else -1.
-		banners.append(upright(s,Vector3(side*14.,0,0)))
+		# Clamped to the deck edge; every flag streams forward and away from the road.
+		var edge=upright(s)
+		edge.origin=track.frame(s)*Vector3(side*13.4,-.3,0)
+		banners.append(edge.rotated_local(Vector3.UP,-side*(1.+.12*sin(i*2.4))))
 	_node_mesh(mesh("Banner"),banners,900.).name="Banners"
 	for i in 22:
 		var air:=i>=12
@@ -814,10 +816,11 @@ func life():
 		w.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(w)
 		_whales.append([w,[4600.,6000.,5450.,7050.][i],[22.,-18.,-26.,24.][i]])
-	# Fish schools orbit fixed points beside the road.
+	# Fish schools orbit fixed points beside the tube.
 	for i in 30:
 		var s=rng.randf_range(3800,8100)
-		var c=upright(s,Vector3(rng.randf_range(-40,40),0,0))
+		var d=rng.randf_range(-40,40)
+		var c=upright(s,Vector3(signf(d)*lerpf(27.,50.,absf(d)/40.),0,0)) # clear of the dry tube
 		c.origin.y=track.frame(s).origin.y+rng.randf_range(4,16)
 		var items=[]
 		for k in 110:
@@ -825,7 +828,7 @@ func life():
 			var r=rng.randf_range(4,10)
 			var tf=Transform3D(Basis(Vector3.UP,a+PI*.5),Vector3(cos(a)*r,rng.randf_range(-2.5,2.5),sin(a)*r))
 			items.append(tf.scaled_local(Vector3.ONE*rng.randf_range(.6,1.2)))
-		var node=_node_mesh(mesh("Fish"),items,240.)
+		var node=_node_one(mesh("Fish"),items,240.)
 		node.position=c.origin
 		_schools.append([node,rng.randf_range(.25,.5)*(1 if rng.randf()<.5 else -1)])
 	# Jellyfish drifting in the trench dark.
