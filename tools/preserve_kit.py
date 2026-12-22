@@ -855,9 +855,18 @@ def Scrubber():
     sweep(cr([(5.3, 3.4, 0), (7.6, 3.6, 0), (8.7, 2.4, 0), (8.8, -1, 0)], 3), circ(.42, 8), ALU, up=Z)
     lathe([(.43, 3.3), (.52, 3.3), (.52, 3.5), (.43, 3.5)], DRK, 8, cx=0, cz=0, caps=(0, 0))
     xform(mk, RY(tau / 12)); spin(mk, 3)
-    # Crown of intake petals around the exhaust stack, with a ring of smaller sepals lower down.
-    mk = mark(); leaf(TR(3.0, 74.6, 0) @ RZ(radians(58)), 14, 6.6, CER, DRK, .28, 8, cup=.34, curl=-.11); spin(mk, 8)
-    mk = mark(); leaf(TR(rad(57) - .1, 57, 0) @ RZ(radians(42)), 7, 3.3, CER, DRK, .18, 6, cup=.3, curl=-.1); xform(mk, RY(.5)); spin(mk, 5)
+    # Contactor drum: sixteen louvred air-capture bays between two hoops, propped off the shaft, with a roof up to the exhaust stack.
+    for y in (75, 84): lathe([(5.9, y), (6.45, y), (6.45, y + .5), (5.9, y + .5), (5.9, y)], CER, 48, caps=(0, 0))
+    lathe([(5.55, 75.2), (5.55, 84.3)], DRK, 48, caps=(0, 0)); lathe([(6.4, 84.5), (5.6, 84.9), (1.6, 85.5)], CER, 48, caps=(0, 0)); lathe([(3.2, 75.4), (5.95, 75.05)], CER, 48, caps=(0, 0))
+    mk = mark()
+    for j in range(11):
+        y = 75.75 + j * .76; poly([(6.3, y, -1.13), (6.3, y, 1.13), (5.75, y + .52, 1.03), (5.75, y + .52, -1.03)], ALU, (1, 1, 0)); poly([(6.3, y, -1.13), (6.3, y, 1.13), (5.75, y + .52, 1.03), (5.75, y + .52, -1.03)], DRK, (-1, -1, 0))
+    box(6.1, 79.75, 1.22, .5, 8.5, .12, CER); xform(mk, RY(tau / 32)); spin(mk, 16)
+    mk = mark(); tube((rad(68) - .1, 68, 0), (5.95, 75.1, 0), .2, ALU, 10); spin(mk, 8)
+    # Service gallery below it, railed.
+    lathe([(rad(57) - .1, 56.4), (3.3, 57), (3.3, 57.2), (rad(57) - .1, 57.2)], ALU, 32, caps=(0, 0))
+    for y in (57.75, 58.3): lathe([(3.2, y), (3.26, y), (3.26, y + .06), (3.2, y + .06), (3.2, y)], ALU, 32, caps=(0, 0))
+    mk = mark(); tube((3.23, 57.2, 0), (3.23, 58.33, 0), .03, ALU, 6); spin(mk, 16)
     lathe([(3.4, 76), (2.2, 75.2), (1.5, 76), (1.4, 84), (1.9, 85.4), (1.9, 86.1), (1.2, 86.8), (0, 86.9)], ALU, 20, caps=(0, 0))
     for y in (78, 80, 82): lathe([(1.46, y), (1.6, y + .1), (1.6, y + .5), (1.44, y + .6)], DRK, 20, caps=(0, 0))
     tube((0, 86.8, 0), (0, 89.6, 0), .16, ALU, 6, r2=.04); ball((0, 89.75, 0), .25, 'emit_status', 8, 4)
@@ -938,7 +947,7 @@ def GlacierArray():
     xs = [-10, -6, -2, 2, 6, 10]
     for x in xs:
         tube((x, .15, 3.2), (x, 1.1, 3.0), .07, ALU, 6); tube((x, .15, -3.4), (x, 4.3, -3.0), .07, ALU, 6); tube((x, 1.1, 3.0), (x, 4.3, -3.0), .06, ALU, 6)
-        tube((x, .5, 3.1), (x, 2.2, -3.2), .025, DRK, 4); tube((x, 4.3, -3.0), (x, 3.2, -4.6), .03, DRK, 4)
+        tube((x, .5, 3.1), (x, 2.2, -3.2), .025, DRK, 4); tube((x, 4.3, -3.0), (x, .12, -5.0), .02, DRK, 4); box(x, .1, -5.0, .34, .3, .34, CON)
         for z in (3.2, -3.4): lathe([(.62, -.02), (.66, .05), (.5, .12), (.12, .2), (.1, .32)], CER, 10, cx=x, cz=z, caps=(0, 0))
     for y, z, r in ((1.1, 3.0, .08), (4.3, -3.0, .08), (2.7, 0, .05)): tube((-10.3, y, z), (10.3, y, z), r, ALU, 6)
     for i in range(5):
@@ -947,11 +956,6 @@ def GlacierArray():
              'fabric_blanket', close=False, orient=False)
         for s in (.02, .98):
             for u in (.03, .5, .97): tube((x0 + (x1 - x0) * u, 1.12 + 3.2 * s, 3.0 - 6 * s), (x0 + (x1 - x0) * u, 1.16 + 3.2 * s, 3.0 - 6 * s), .06, DRK, 5)
-    prof = [p for k in range(6) for p in ((.06, 3.9 + .24 * k), (.36, 3.96 + .24 * k), (.36, 3.99 + .24 * k), (.06, 4.05 + .24 * k))]
-    for i in range(11):
-        x = -10 + 2 * i
-        tube((x, -1.5, -4.6), (x, 5.6, -4.6), .05, ALU, 6); lathe(prof, ALU, 8, cx=x, cz=-4.6, caps=(0, 0))
-    tube((-10, 3.2, -4.6), (10, 3.2, -4.6), .03, DRK, 4)
     box(-10.7, 1.0, -3.3, .5, .9, .4, CER); box(-10.7, 1.2, -3.09, .2, .06, .01, 'emit_status'); tube((-10.7, .1, -3.3), (-10.7, .6, -3.3), .04, ALU, 5)
     return emit('GlacierArray')
 

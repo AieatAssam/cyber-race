@@ -15,6 +15,14 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Rustic Stone Wall 02 | `stone_drystone` | https://polyhaven.com/a/rustic_stone_wall_02 | CC0 |
 | Grey Roof Tiles 02 | `stone_slate` | https://polyhaven.com/a/grey_roof_tiles_02 | CC0 |
 
+## Crags (`tools/preserve_rock.py` → `nature/preserve_rock.glb`)
+
+| Asset | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| Mountainside | `Crag_A`, `Crag_A_Red` (levelled, edges curved back, re-graded grey) | https://polyhaven.com/a/mountainside | CC0 |
+| Rock Face 01 | `Crag_B`, `Crag_B_Red` (as above) | https://polyhaven.com/a/rock_face_01 | CC0 |
+| Boulder 01 | `Block_A` (decimated, re-graded grey) | https://polyhaven.com/a/boulder_01 | CC0 |
+
 ## Flora and terrain (`tools/flora.py` → `nature/flora.glb`, `surfaces/nature/`)
 
 | Asset | Used for | Source | Licence |

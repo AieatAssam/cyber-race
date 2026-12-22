@@ -112,8 +112,13 @@ void sky(){
  float r2=peaks*(.012+.06*fbm(vec2(az*4.4+3.,7.)))*(1.-.7*plain);
  vec3 rock=mix(vec3(.30,.39,.55),horizon,.42+.4*haze);
  vec3 snow=mix(vec3(.95,.97,1.02),horizon,.25+.4*haze);
- float cap=smoothstep(.6*r1,.95*r1,d.y+.012*noise(vec2(az*60.,1.)));
- col=mix(col,mix(rock,snow,cap),1.-smoothstep(r1-.0015,r1+.0015,d.y));
+ if(d.y<r1+.002&&peaks>0.){
+  // Ribs and couloirs run down from the crest: snow fills the couloirs well below the general snowline.
+  vec2 q=vec2(az*62.+(r1-d.y)*sin(az*23.)*60.,d.y*26.);
+  float rib=fbm(q), side=rib-fbm(q+vec2(.35*sign(l.x*d.z-l.z*d.x),0.));
+  float cap=smoothstep(-.1,.1,d.y/max(r1,.001)-.52-(rib-.47)*1.7);
+  col=mix(col,mix(rock,snow,cap)*(1.+clamp(side*2.4,-.3,.25)*(1.-.5*haze)),1.-smoothstep(r1-.0015,r1+.0015,d.y));
+ }
  // Megastructures stand in front of the far range and behind the near one.
  if(!AT_CUBEMAP_PASS){
   // Arcologies: slender half-mirrored towers far beyond the boundary.

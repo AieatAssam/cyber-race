@@ -55,7 +55,7 @@ func model(kind: String):
 			"probe":
 				library[kind]=probe()
 				return library[kind]
-			"dish","wheel","bloom":
+			"dish","wheel","canopy":
 				# Built by tools/landmarks.py.
 				landmark.shader=preload("res://landmark.gdshader")
 				landmark.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
@@ -84,9 +84,8 @@ func build(route):
 		var distance := 32.
 		match route.stage:
 			"preserve":
-				kind="bloom"
-				tint=Color("ff627e") if s<4300 else Color("ffc143") if s<8700 else Color("39ffd1")
-				height=rng.randf_range(-6.,6.)
+				kind="canopy"
+				tint=Color("b98f86") if s<4300 else Color("b3a37c") if s<8700 else Color("8fa7a4")
 			"ocean":
 				if s>3400 and s<3800 or s>9500 and s<10700: continue
 				if s<3400 or s>10700:
@@ -114,7 +113,7 @@ func build(route):
 				distance=64.
 				tint=Color("4deaff") if s<8500 else Color("ff8443")
 			_: return
-		if kind in ["bloom","bell","ice_dust"]:
+		if kind in ["canopy","bell","ice_dust"]:
 			for bank in [-1,1]:
 				var dust := MeshInstance3D.new()
 				dust.mesh=model("swarm")
@@ -127,10 +126,13 @@ func build(route):
 				dust.transform=route.frame(s+bank*45.).translated_local(Vector3(bank*16.,3.,0))
 				particles.append(dust)
 				add_child(dust)
-				dust.set_instance_shader_parameter("tint",Color("ffbd41") if kind=="bloom" else tint)
+				dust.set_instance_shader_parameter("tint",Color("ffbd41") if kind=="canopy" else tint)
 				dust.set_instance_shader_parameter("phase",float(s+bank))
 				dust.set_instance_shader_parameter("drift",1.5)
 		if kind=="ice_dust": continue
+		if kind=="canopy":
+			if s%960==160: canopies(route,s,side,tint)
+			continue
 		for j in (1 if kind=="wheel" else rng.randi_range(2,4)):
 			var f: Transform3D=route.frame(s+j*26.)
 			var obj := MeshInstance3D.new()
@@ -150,6 +152,37 @@ func build(route):
 			obj.set_instance_shader_parameter("phase",rng.randf_range(0.,TAU))
 			if kind=="wheel": obj.set_instance_shader_parameter("spin",side*.26)
 			if kind=="bell": obj.set_instance_shader_parameter("drift",2.)
+
+# Canopy towers stand on their own footings, in ones and twos, wherever the ground beside the road will carry them.
+func canopies(route,s: int,side: int,tint: Color):
+	var land=get_parent()
+	landmark.set_shader_parameter("snowline",455.)
+	var up := 0
+	for j in 12:
+		if up==1+s%3%2: return
+		var at: float=s+j*31.+rng.randf_range(-8.,8.)
+		if land.no_canopy(at): continue
+		var size := rng.randf_range(.78,1.12)
+		for k in 8:
+			var d: float=side*(30.+k*6.+rng.randf()*4.)
+			var p: Vector3=land.upright(at,Vector3(d,0,0)).origin
+			p.y=land.height(p.x,p.z)
+			var l: Vector2=land.locate(p.x,p.z)
+			var rim: float=p.y+28.*size-route.frame(at).origin.y
+			var fall: float=maxf(absf(land.height(p.x+5.,p.z)-p.y),absf(land.height(p.x,p.z+5.)-p.y))
+			if absf(l.y)<15.+10.*size or fall>2.4 or rim<9. or rim>34. or p.y<land.WATER[0][2]-2.: continue
+			var obj := MeshInstance3D.new()
+			obj.mesh=model("canopy")
+			obj.visibility_range_end=650.
+			obj.visibility_range_end_margin=90.
+			obj.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			obj.transform=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3.ONE*size),p)
+			solids.append(obj)
+			add_child(obj)
+			obj.set_instance_shader_parameter("tint",tint)
+			obj.set_instance_shader_parameter("phase",rng.randf_range(0.,TAU))
+			up+=1
+			break
 
 # Crossings are keyed to route distance so the lead animal or craft passes
 # overhead just before the player. Each formation shares one animated mesh.

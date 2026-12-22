@@ -7,6 +7,7 @@ render_mode cull_disabled,depth_draw_never;
 uniform sampler2D streaks:repeat_enable,filter_linear_mipmap;
 uniform bool spray=false;
 uniform float dense=0.;
+uniform float wild=0.; // a mountain stream: ragged edges, white even in shade
 varying vec2 seed;
 void vertex(){
  if(spray){
@@ -40,9 +41,16 @@ void fragment(){
   float m=strand*.5+fall*.55+comet*.35+fine*.18-.79;
   float fray=smoothstep(0.,.5,drop);
   float body=smoothstep(-.3-.1*(1.-fray),.32,m);
-  float edge=smoothstep(1.,.55,abs(side)+(strand-.5)*.9+(comet-.5)*.35*fray);
+   // Rock stands through a mountain fall: water parts round it, then bursts white off the ledge below.
+  float y=drop*UV2.y;
+  float crag=texture(streaks,vec2(x*.026+.7,y*.0085)).r;
+  float ledge=fract(y*.043+strand*1.3+x*.012);
+  body=mix(body,body*smoothstep(.74,.56,crag)*mix(1.,.45,smoothstep(.55,.95,ledge))+.35*smoothstep(.25,.0,ledge)*comet,wild*smoothstep(.03,.12,drop));
+  body=clamp(body,0.,1.);
+  float edge=smoothstep(1.,.5,abs(side)+(strand-.5)*mix(.9,.5+.9*fray,wild)+(comet-.5)*mix(.35,.5,wild)*fray);
   // Thin water is grey-green and see-through, broken water white, lit from above by its own folds.
   ALBEDO=mix(vec3(.50,.60,.62),vec3(.93,.96,.98),smoothstep(.1,.85,body*(.7+.6*(comet*.6+fine*.4))));
+  BACKLIGHT=vec3(.30,.34,.36)*body*wild; // spray passes light on, so a fall in shade still reads white
   ROUGHNESS=.8;
   SPECULAR=.3;
   ALPHA=edge*mix(.16,.93,body)*smoothstep(0.,.012,drop);

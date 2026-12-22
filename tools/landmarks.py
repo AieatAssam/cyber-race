@@ -1,8 +1,8 @@
-"""STRATA 2062 roadside landmarks -> landmarks.glb (metres, Y-up): radio dish, spinning station and flower tower.
+"""STRATA 2062 roadside landmarks -> landmarks.glb (metres, Y-up): radio dish, spinning station and canopy tower.
 
 Run from the project root:  blender -b --factory-startup --python tools/landmarks.py
 Mesh helpers are those of tools/moon_farm.py, whose head is executed here; living_world.gd places the meshes and
-landmark.gdshader draws them. UV.x flags: 0 petal membrane (UV.y runs root to tip), 2 painted steel, 2.2 dish reflector,
+landmark.gdshader draws them. UV.x flags: 0 membrane (UV.y runs root to rim), 1 planting, 2 painted steel, 2.2 dish reflector,
 2.4 solar cells, 3 lamp, 4 window, 5 lamp in the instance's tint. Env OUT and RENDER work as in moon_farm.py.
 """
 import os, sys
@@ -123,38 +123,50 @@ def wheel():
         rod(m, (.8, .5, s * 4.6), (.8, .5, s * 7.5), .05, STEEL, .02, 6); ball(m, (.8, .5, s * 7.5), .12, RED, 3, 8, 6)
     return m
 
-def bloom():
-    """Flower tower: twelve open and twelve standing petals of ribbed membrane over a basket stem that flares to hold them."""
-    m = Mesh(); up = Vector((0, 1, 0))
-    def petal(a, L, H, W, z0, curl, rib):
-        e = Vector((cos(a), 0, sin(a))); s = Vector((-sin(a), 0, cos(a))); NA, NB = 14, 8
-        def at(t, v):                                                         # t root to tip, v -1..1 across: cupped, tip rolling over
-            r = 1.5 + L * t; y = z0 + H * sin(t * curl) ; w = W * sin(pi * min(1, .1 + .9 * t) ** .85) ** .7 if t < 1 else 0
-            return e * r + up * (y + .28 * w * v * v) + s * w * v
-        for lift in (0, -.07):
-            rows = [[m.v(at(i / NA, -1 + 2 * j / NB) + up * lift, tuple(x * (.62 + .38 * i / NA) for x in (1, 1, 1)), 0, i / NA) for j in range(NB + 1)] for i in range(NA + 1)]
-            for p, q in zip(rows, rows[1:]):
-                for j in range(NB): k = (p[j], p[j + 1], q[j + 1], q[j]); m.f(*(k if lift else k[::-1]))
-        path(m, [at(i / NA, 0) - up * .1 for i in range(NA + 1)], [.17 * (1 - .75 * i / NA) for i in range(NA + 1)], rib)
-        for v in (-1, 1):
-            path(m, [at(i / NA, v) for i in range(NA + 1)], .05, rib, 6)
-            for i in range(2, NA - 1, 2): path(m, [at(i / NA + .11 * (k / 5) ** 1.5, v * k / 5) - up * .035 for k in range(6)], [.075 - .006 * k for k in range(6)], rib, 4)
-    for i in range(12): petal(tau * i / 12, 8.6, 3.1, 1.95, 0., 2.45, BRONZE)
-    for i in range(12): petal(tau * (i + .5) / 12, 4.6, 6.2, 1.25, .5, 1.75, GOLD)
-    for i in range(18):                                                       # stamens with lamps
-        a = i * 2.4; r = .25 + .1 * i ** .5; h = 5.2 + 1.7 * sin(i * 1.9); path(m, [(cos(a) * r * (1 + 3.2 * t * t), .4 + h * t, sin(a) * r * (1 + 3.2 * t * t)) for t in (0, .25, .5, .75, 1.)], [.06, .055, .05, .04, .035], GOLD, 6)
-        ball(m, (cos(a) * r * 4.2, .4 + h, sin(a) * r * 4.2), .15, LAMP, 5, 10, 6)
-    rad = lambda y: 1.05 + 1.6 * max(0., (y + 13) / 13) ** 2.2 + 1.5 * max(0., (-34 - y) / 44) ** 1.6
-    ys = [-78, -70, -62, -54, -46, -38, -30, -22, -16, -12, -9, -6, -4, -2, -.6, .3]
-    path(m, [(0, y, 0) for y in ys], [rad(y) * .62 for y in ys], GUN, 28)
-    fine = [-78 + 78.4 * i / 36 for i in range(37)]
-    for i in range(16):
-        for s in (-1, 1): path(m, [(cos(tau * i / 16 + s * y * .021) * rad(y), y, sin(tau * i / 16 + s * y * .021) * rad(y)) for y in fine], .085, BRONZE, 6)
-    for y in list(range(-75, -12, 6)) + [-10, -7, -4.4, -2.2]: hoop(m, (0, y, 0), up, rad(y), .07, BRONZE, 36, 6)
-    hoop(m, (0, .1, 0), up, 2.5, .2, GOLD, 48); hoop(m, (0, -13.4, 0), up, 1.1, .14, GOLD, 40)
-    for i in range(8): a = tau * i / 8; ball(m, (cos(a) * 2.62, -.35, sin(a) * 2.62), .13, LAMP, 5, 10, 6)
+def canopy():
+    """Canopy tower, 29 m: a planted core inside a cage of steel rods that flare to carry a funnel of pillowed ETFE and a ring of solar glass.
+    Origin on the ground; the plinth goes 5 m under it. The funnel drinks rain, so it opens upwards."""
+    m = Mesh(); N = 24; Y = Vector((0, 1, 0)); at = lambda a, r, y: Vector((cos(a) * r, y, sin(a) * r))
+    cage = lambda y: 2.5 - 1.15 * sin(min(1, y / 13) * pi / 2) + 8.4 * max(0., (y - 13) / 15.2) ** 1.9      # radius of the rods at a height
+    top = 28.2; dish = lambda r: 13 + 15.2 * max(0., (r - 1.35) / 8.4) ** (1 / 1.9)
+    rod(m, (0, -5, 0), (0, .55, 0), 3.5, CONC, 3.4, 40); rod(m, (0, .55, 0), (0, .8, 0), 3.4, CONC, 3.15, 40)                   # plinth with a coping
+    hoop(m, (0, .84, 0), Y, 2.5, .09, GUN, 48)
+    for i in range(12):
+        a = tau * i / 12; box(m, at(a, 2.52, .9), (.62, .16, .62), STEEL, 2, 0, -a)
+        for k in (-1, 1): rod(m, at(a + k * .085, 2.72, .8), at(a + k * .085, 2.72, 1.06), .05, GUN, n=6)
+    # Planted core: ferns and bromeliads on felt, lumpy, thinning towards the crown.
+    rows = []; lump = lambda i, y: .5 * sin(i * 1.9 + y * 1.3) + .3 * sin(i * 3.1 - y * 2.7) + .2 * sin(i * 5.3 + y * 5.1)
+    for j in range(31):
+        y = .8 + j * .48; f = min(1, j / 3, (30 - j) / 3); rows.append([m.v(at(tau * i / 28, .82 + f * (.2 + .13 * lump(i, y)), y), (1, 1, 1), 1, 0) for i in range(28)])
+    for p, q in zip(rows, rows[1:]):
+        for i in range(28): m.f(p[i], q[i], q[(i + 1) % 28], p[(i + 1) % 28])
+    rod(m, (0, .8, 0), (0, 21, 0), .78, PALE, .6, 24); rod(m, (0, 21, 0), (0, 21.5, 0), .6, WHITE, .95, 24); rod(m, (0, 21.5, 0), (0, 21.8, 0), .95, WHITE, .5, 24)
+    fine = [.9 + (top - .9) * (i / 26) for i in range(27)]
+    for i in range(N):                                                       # rods, then the lighter counter-turning set of the cage
+        a = tau * i / N; path(m, [at(a, cage(y), y) for y in fine], [.085 if y < 13 else .085 - .035 * (y - 13) / 15.2 for y in fine], WHITE, 8)
+        if i % 2: path(m, [at(a + .5 * sin(min(1, y / 13) * pi), cage(y) - .02, y) for y in fine[:13]], .04, PALE, 6)
+    for y, r in ((3.6, .05), (6.6, .05), (9.6, .05), (12.6, .07), (16.5, .05), (20, .05), (23.2, .05)): hoop(m, (0, y, 0), Y, cage(y), r, STEEL, 48, 6)
+    for k in range(6):                                                       # stays from the core's head to the cage
+        a = tau * (k + .25) / 6; rod(m, at(a, .8, 21.6), at(a, cage(25.4) - .06, 25.4), .03, STEEL, n=5)
+    NB, NR = 6, 10; r0, r1 = 1.75, 7.1                                        # membrane pillows between the rods
+    for i in range(N):
+        a = tau * i / N; w = tau / N
+        for skin in (1, -1):
+            g = []
+            for j in range(NR + 1):
+                r = r0 + (r1 - r0) * j / NR; y = dish(r); g.append([m.v(at(a + w * (.012 + .976 * k / NB), r, y) + Y * (.05 + skin * .042 * r * (4 * k / NB * (1 - k / NB)) * (1 - (2 * j / NR - 1) ** 6)), (1, 1, 1), 0, j / NR) for k in range(NB + 1)])
+            for p, q in zip(g, g[1:]):
+                for k in range(NB): f = (p[k], p[k + 1], q[k + 1], q[k]); m.f(*(f if skin < 0 else f[::-1]))
+        path(m, [at(a, r0 + (r1 - r0) * j / 8, dish(r0 + (r1 - r0) * j / 8) + .07) for j in range(9)], .045, WHITE, 6)     # clamping bar
+        for g0, g1 in ((7.2, 8.42), (8.5, 9.72)):                            # solar glass, two panels a bay
+            C = [at(a + w * .03, g0, dish(g0) + .1), at(a + w * .97, g0, dish(g0) + .1), at(a + w * .97, g1, dish(g1) + .1), at(a + w * .03, g1, dish(g1) + .1)]
+            for up_ in (0, -.05): f = [m.v(p + Y * up_, CELL, 2.4, 0) for p in C]; m.f(*(f if up_ else f[::-1]))
+            for p, q in zip(C, C[1:] + C[:1]): rod(m, p, q, .032, STEEL, n=5)
+    hoop(m, (0, dish(7.15) + .05, 0), Y, 7.15, .08, WHITE, 72); hoop(m, (0, dish(9.78) + .02, 0), Y, 9.78, .13, WHITE, 96, 10); hoop(m, (0, dish(r0) + .02, 0), Y, r0, .08, WHITE, 40)
+    for i in range(8): a = tau * i / 8; ball(m, at(a, cage(12.6) + .12, 12.6), .1, LAMP, 5, 8, 6)
+    for i in range(0, N, 6): ball(m, at(tau * i / N, 9.95, dish(9.78)), .11, RED, 3, 8, 6)
     return m
 
 LAND = material('landmark')
-for name, fn in {'dish': dish, 'wheel': wheel, 'bloom': bloom}.items(): emit(name, fn(), LAND)
+for name, fn in {'dish': dish, 'wheel': wheel, 'canopy': canopy}.items(): emit(name, fn(), LAND)
 exec(rest[rest.index("os.makedirs(os.path.dirname("):])

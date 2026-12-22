@@ -938,7 +938,7 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Catalogue.** `vo_hk_online`, `vo_hk_jump`, `vo_hk_tundra` text set to the recorded wording. `vo_hk_hop` is subtitle only until recorded.
 
 **22 Dec · Landmarks and underwater**
-- **Landmarks.** `tools/landmarks.py` builds `landmarks.glb` (radio dish, spinning station, flower tower) and `landmark.gdshader` draws them in the model's own space. `living_world.gd` places them. They replaced ribbon meshes with no thickness.
+- **Landmarks.** `tools/landmarks.py` builds `landmarks.glb` (radio dish, spinning station, canopy tower) and `landmark.gdshader` draws them in the model's own space. `living_world.gd` places them. They replaced ribbon meshes with no thickness.
 - **Caustic overlay.** `ocean.gd` puts it on car bodywork only. On jets, spin discs and arcs it overflowed and tone-mapped to black holes.
 - **Drowned city and kelp.** The water itself is lit there (`sea_col`), so ruins read as silhouettes.
 
@@ -948,3 +948,9 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **HUD** backing is a soft pad behind each small label (`hud.gd` `label()`); the corner shades stay faint so sky and sun keep their colour.
 - **Boost fringe** in `velocity.gdshader` adds red and blue as differences, so it keeps the motion blur.
 - **Moon.** Tube glass has black albedo: lit albedo made it a grey wall with rib shadows. Stars are left out of the reflection cubemap. A lit survey camp stands in the Copernicus shadow (11 900 to 12 100 m).
+
+**22 Dec · Preserve alpine third**
+- **Rock** comes from `tools/preserve_rock.py` (`nature/preserve_rock.glb`, scans already in the project). Snow lies by tilt, aspect, gully and ledge. The terrain cache is `preserve-grid-v13.bin`, so the first launch rebuilds it.
+- **Canopy towers** (`canopy` in `landmarks.glb`, `living_world.gd` `canopies()`) replaced the flower towers. They stand on their own footings on level ground only.
+- **Falls** leave a narrow notch, wander and fan out (`falls()` rows), and `wild` in `falls.gdshader` parts the water round standing rock. A constant-width sheet read as a concrete chute.
+- **Meadow grass** takes the terrain's own colour fields (`macro` in `flora.gdshader`).

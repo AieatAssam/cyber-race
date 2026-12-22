@@ -11,7 +11,10 @@ uniform float sway=.1;  // tip travel in metres
 uniform float cut=.42;
 uniform float ground_fade=0.; // meadow patches: blend to the terrain's lawn colour with distance
 uniform vec3 ground:source_color=vec3(.24,.33,.12);
+uniform sampler2D macro:repeat_enable,filter_linear_mipmap; // the terrain's own colour fields, so the sward takes the tone of the ground it stands on
 varying vec3 tone;
+varying vec3 lawn;
+varying float melt; // 0 blades, 1 lawn
 varying float shell;
 varying float snow; // lies on trees above the snowline
 #include "res://tree_lod.gdshaderinc"
@@ -21,6 +24,8 @@ void vertex(){
  // before rasterization, preserving the complementary per-pixel crossfade.
  if(tree_coverage.x>=tree_coverage.y) VERTEX=vec3(0.);
  vec3 root=MODEL_MATRIX[3].xyz;
+ melt=0.;
+ lawn=vec3(1.);
  // World push into model space: the transpose serves a uniformly scaled rotation.
  mat3 m=mat3(MODEL_MATRIX);
  vec3 push;
@@ -32,7 +37,17 @@ void vertex(){
   tone=mix(vec3(1.),tree_tone(root),.6);
   float h=clamp(VERTEX.y/tall,0.,1.);
   // The sward gets shorter with distance and melts into the lawn colour instead of ending in tufts.
-  if(ground_fade>0.) VERTEX.y*=mix(1.,.3,smoothstep(18.,66.,length(root-CAMERA_POSITION_WORLD)));
+  if(ground_fade>0.){
+   float away=length(root-CAMERA_POSITION_WORLD);
+   // As in terrain.gdshader.
+   float m1=textureLod(macro,root.xz*.0019,0.).r, m2=textureLod(macro,root.xz*.0127+.37,0.).r, m3=textureLod(macro,root.xz*.071+.61,0.).r;
+   lawn=mix(vec3(1.14,1.02,.7),vec3(.84,1.04,.88),m1)*mix(.7,1.16,m3)*mix(vec3(1.),vec3(1.42,1.08,.8),smoothstep(.45,.75,m2))*mix(vec3(.74,.8,.72),vec3(1.2,1.12,1.02),m1);
+   // Ungrazed swathes stand waist high and go to seed; the crowns between them are cropped short.
+   VERTEX.y*=mix(.55,1.55,smoothstep(.38,.66,m2*.7+m3*.3))*mix(1.,.35,smoothstep(26.,74.,away));
+   // Turf thins toward its edge, so neighbours knit instead of standing as separate cushions.
+   VERTEX.y*=mix(1.,.3,smoothstep(.45,1.1,length(VERTEX.xz)));
+   melt=ground_fade*smoothstep(14.,58.,away);
+  }
   float gust=sin(TIME*1.3+root.x*.11+root.z*.07)+.5*sin(TIME*2.9+root.x*.31+VERTEX.y*.4);
   push=vec3(.8,0.,.6)*(gust*h*h+flutter*.12*h)*sway;
  }
@@ -43,15 +58,15 @@ void vertex(){
 }
 void fragment(){
  if(tree_ranges.w>0. && hidden_tree_pixel(FRAGCOORD.xy)) discard;
- vec4 c=texture(albedo_tex,UV,-.8)*tint; // sharper needles; the temporal filter settles them
+ vec4 c=texture(albedo_tex,UV,ground_fade>0.?-1.5:-.8)*tint; // sharper needles; the temporal filter settles them
  c.rgb*=COLOR.rgb*tone;
- c.rgb=mix(c.rgb,ground,ground_fade*smoothstep(12.,60.,length(VERTEX)));
- c.rgb=mix(vec3(dot(c.rgb,vec3(.3,.5,.2))),c.rgb,tree?.86:.78);
+ if(ground_fade>0.) c.rgb=mix(c.rgb*mix(vec3(1.),lawn,.6),ground*lawn*mix(.7,1.2,UV.y),melt);
+ c.rgb=mix(vec3(dot(c.rgb,vec3(.3,.5,.2))),c.rgb,tree?.86:mix(ground_fade>0.?.62:.78,1.,melt));
  vec3 bump=texture(normal_tex,UV).rgb;
  c.rgb=mix(c.rgb,vec3(.78,.84,.92),snow*smoothstep(.35,.75,shell+bump.y-.5)*.8);
  ALBEDO=c.rgb;
  // Averaged mips thin a cutout. Give back only what each mip lost, so twigs stay twigs.
- ALPHA=clamp(c.a*(1.+.13*max(textureQueryLod(albedo_tex,UV).x-.8,0.)),0.,1.);
+ ALPHA=clamp(c.a*(1.+(ground_fade>0.?.05:.13)*max(textureQueryLod(albedo_tex,UV).x-.8,0.)),0.,1.);
  ALPHA_SCISSOR_THRESHOLD=cut;
  ALPHA_ANTIALIASING_EDGE=.3;
  ALPHA_TEXTURE_COORDINATE=UV*vec2(textureSize(albedo_tex,0));
@@ -61,4 +76,4 @@ void fragment(){
  ROUGHNESS=.7;
  SPECULAR=.03;
 }
-void light(){ DIFFUSE_LIGHT+=leaf_light(NORMAL,VIEW,LIGHT,ATTENUATION,shell)*LIGHT_COLOR; }
+void light(){ DIFFUSE_LIGHT+=mix(leaf_light(NORMAL,VIEW,LIGHT,ATTENUATION,shell),vec3(max(dot(NORMAL,LIGHT),0.)*ATTENUATION/PI),melt)*LIGHT_COLOR; }

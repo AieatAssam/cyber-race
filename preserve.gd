@@ -61,12 +61,14 @@ const RULES=[
 	[["Lily_A"],5.,0.,90.,[0,.5,0,0,0,0],.8,1.6,"lily"],
 	[["Rock_A","Rock_B","Rock_C","Rock_D"],15.,0.,220.,[.12,.05,.08,.5,.4,.07],.6,2.2,"rock"],
 	[["Boulder_A","Boulder_B"],32.,0.,320.,[.05,0,.03,.4,.3,.05],.6,1.5,"rock"],
-	[["Cliff_A"],27.,26.,380.,[0,0,0,1.,0,0],.7,1.5,"cliff"],
-	[["Cliff_B"],27.,26.,420.,[0,0,0,0,.95,.5],.7,1.5,"cliff"],
+	[["Crag_A_Red","Crag_B_Red"],30.,26.,380.,[0,0,0,.8,0,0],.7,1.3,"cliff"],
+	[["Crag_A","Crag_B"],30.,26.,420.,[0,0,0,0,.8,.8],.7,1.4,"cliff"],
 	[["Log_A","Log_B","Stump_A"],21.,0.,90.,[.4,0,0,0,0,0],.8,1.3,"small"],
 	# Dense meadow sward and wildflower drifts, used when flora.glb carries the patches.
-	[["GrassPatch_A","GrassPatch_B"],2.4,0.,78.,[0,.35,1.,0,.4,0],.85,1.25,"patch"],
-	[["FlowerPatch_A"],4.5,0.,64.,[0,0,.9,0,.25,0],.8,1.3,"drift"]]
+	[["GrassPatch_A","GrassPatch_B"],2.4,0.,78.,[0,.35,1.,0,.4,0],1.05,1.5,"patch"],
+	[["FlowerPatch_A"],4.5,0.,64.,[0,0,.9,0,.25,0],.8,1.3,"drift"],
+	# Stunted firs in sheltered clumps above the forest's edge, thinning with height.
+	[["Hemlock_A","Hemlock_A","Pine_B"],9.,0.,430.,[0,0,0,0,.7,.7],.2,.72,"dwarf"]]
 # Optional flora.glb objects: a rule drops them, never boxes them, when they are absent.
 const OPTIONAL=["GrassPatch_A","GrassPatch_B","FlowerPatch_A","Log_B"]
 # name: [size, placeholder kind, colour or trunk radius]. Sizes are width, height, depth.
@@ -83,7 +85,8 @@ const FALLBACK={
 	"Rock_A":[Vector3(1.6,1.,1.6),"rock",0],"Rock_B":[Vector3(1.1,.7,1.1),"rock",0],
 	"Rock_C":[Vector3(2.2,1.3,2.2),"rock",0],"Rock_D":[Vector3(.8,.5,.8),"rock",0],
 	"Boulder_A":[Vector3(5,3.6,5),"rock",0],"Boulder_B":[Vector3(7,4.4,7),"rock",0],
-	"Cliff_A":[Vector3(40,35,12),"cliff",0],"Cliff_B":[Vector3(38,32,12),"cliff",0],
+	"Crag_A":[Vector3(30,31,12),"cliff",0],"Crag_B":[Vector3(28,20,12),"cliff",0],
+	"Crag_A_Red":[Vector3(30,31,12),"cliff",0],"Crag_B_Red":[Vector3(28,20,12),"cliff",0],"Block_A":[Vector3(2,1.4,2),"rock",0],
 	"Log_A":[Vector3(1.2,1.2,9),"log",0],"Stump_A":[Vector3(2.4,1.3,2.4),"stump",0],
 	"PylonCap":[Vector3(9,7,3.4),"hang","c9cdd0"],"PylonShaft":[Vector3(1.5,1,1.5),"shaft","c9cdd0"],
 	"PylonFoot":[Vector3(5,1.4,5),"box","9a9d9e"],"Subdeck":[Vector3(22.8,1.1,4),"subdeck","30363c"],
@@ -100,8 +103,8 @@ const FALLBACK={
 	"Deer_B":[Vector3(.5,1.25,1.4),"animal","8a6a48"],"Bison_A":[Vector3(1.3,1.9,3.),"animal","3d2c22"],
 	"Crane_A":[Vector3(.35,1.5,.9),"animal","e9e9e4"]}
 # Visibility by object family: [range end, casts shadow, cell size]
-const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"under":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
-const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
+const RANGE={"small":[115.,false,48.],"grass":[82.,false,48.],"patch":[82.,false,24.],"drift":[70.,false,24.],"flower":[74.,false,48.],"reed":[125.,false,48.],"lily":[115.,false,48.],"rock":[430.,true,CELL],"cliff":[1700.,true,CELL],"tree":[1600.,true,96.],"copse":[1600.,true,96.],"under":[1600.,true,96.],"dwarf":[1600.,true,96.],"shoretree":[1600.,true,96.],"far":[1700.,false,CELL],"copsefar":[1700.,false,CELL]}
+const KIT_RANGE={"Baffle":[270.,false],"Subdeck":[520.,false],"PylonCap":[1300.,true],"PylonShaft":[1300.,true],"PylonFoot":[700.,false],"SensorMast":[330.,false],"StoneWall":[380.,false],"Deer_A":[330.,true],"Deer_B":[330.,true],"Bison_A":[380.,true],"Crane_A":[260.,false],"Drone_Seeder":[420.,false],"TunnelRib":[700.,false],"SolarPetal":[700.,true],"TreeRing":[600.,true],"CanopyWalk":[600.,true],"Tether":[900.,false],"Brace":[1300.,true],"Block_A":[260.,true],"Crag_A":[1600.,true],"Crag_B":[1600.,true],"GlacierArray":[700.,true],"AtmoPylon":[830.,false,110.],"WeatherMast":[830.,false,110.],"ViaductDeck":[830.,false,110.],"ViaductPier":[830.,false,110.],"Outpost":[780.,false,110.]}
 
 var track
 var mats={}
@@ -168,7 +171,7 @@ static func curve(points:Array,s:float)->float:
 
 # ---- assets -----------------------------------------------------------------
 func load_assets():
-	for path in ["res://nature/flora.glb","res://nature/preserve_kit.glb","res://nature/preserve_tech.glb"]:
+	for path in ["res://nature/flora.glb","res://nature/preserve_kit.glb","res://nature/preserve_rock.glb","res://nature/preserve_tech.glb"]:
 		if not ResourceLoader.exists(path): continue
 		var scene=load(path)
 		if not scene is PackedScene: continue
@@ -177,13 +180,18 @@ func load_assets():
 			if not item.mesh: continue
 			_adopt(item.mesh)
 			models[str(item.name)]=item.mesh
+			if str(item.name) in ["Grass_A","Grass_B"]: # taller tufts of the same sward, not a paler plant
+				for i in item.mesh.get_surface_count():
+					var blade=item.mesh.surface_get_material(i)
+					if blade is ShaderMaterial: blade.set_shader_parameter("tint",blade.get_shader_parameter("tint")*Color(.66,.74,.5))
 			if str(item.name).ends_with("Patch_A") or str(item.name).ends_with("Patch_B"):
 				# The sward takes the lawn's green and melts into it with distance.
 				for i in item.mesh.get_surface_count():
 					var leaf=item.mesh.surface_get_material(i)
 					if leaf is ShaderMaterial:
-						leaf.set_shader_parameter("tint",leaf.get_shader_parameter("tint")*Color(.78,.95,.6))
+						leaf.set_shader_parameter("tint",leaf.get_shader_parameter("tint")*Color(.78,.81,.66))
 						leaf.set_shader_parameter("ground_fade",1.)
+						leaf.set_shader_parameter("macro",_macro())
 			if not item.transform.basis.is_equal_approx(Basis.IDENTITY): _fix[str(item.name)]=item.transform.basis
 		root.free()
 	# The cockpit comes from the shared kit.
@@ -246,9 +254,11 @@ func _adopt(m:Mesh):
 				rock.set_shader_parameter("rough",src.roughness)
 				rock.set_shader_parameter("bark",id.begins_with("bark_"))
 				rock.set_shader_parameter("macro",_macro())
-				# Scanned albedo needs no lift. The 40 m cliff tile wants a deeper normal.
-				rock.set_shader_parameter("bump",1.6 if id.begins_with("rock_cliff") else 1.)
+				# Scanned albedo needs no lift. A crag stands at three to six times its scanned size and wants a deeper normal.
+				rock.set_shader_parameter("bump",1.5 if id.begins_with("rock_crag") else 1.)
 				rock.set_shader_parameter("alpine",.8 if id.begins_with("rock_") else 0.)
+				rock.set_shader_parameter("lift",1.25 if id.begins_with("rock_crag") else 1.)
+				rock.set_shader_parameter("sand",.85 if id.ends_with("_red") else 0.)
 				_mat_cache[id]=rock
 			m.surface_set_material(i,_mat_cache[id])
 		elif id.begins_with("glass_"):
@@ -534,6 +544,60 @@ func height(x:float,z:float)->float:
 	var l:=locate(x,z)
 	return height_at(x,z,l.x,l.y)
 
+# Couloirs and ribs on the alpine slopes: waves laid across the fall line, blended between jittered cells so they
+# branch, then a finer set that drains into the first. x = metres added to the ground, y = how deep in a couloir.
+func couloirs(x:float,z:float,j:int,d:float)->Vector2:
+	var amp:float=_shape[5][j]
+	var ad:=absf(d)
+	var from:float=_shape[1][j]
+	var to:float=_shape[2][j]
+	if amp<=0. or ad<=from: return Vector2.ZERO
+	var u:=clampf((ad-from)/(to-from),0.,1.)
+	var t:=u*u*(3.-2.*u)
+	# Fall line of the broad shape: the valley side plus the ridge field.
+	var lift:=_shape[0][j]*6.*u*(1.-u)/(to-from)*signf(d)
+	var gx:=-_fw[j].z*lift+(_ridge.get_noise_2d(x+30.,z)-_ridge.get_noise_2d(x-30.,z))*amp*t/60.
+	var gz:=_fw[j].x*lift+(_ridge.get_noise_2d(x,z+30.)-_ridge.get_noise_2d(x,z-30.))*amp*t/60.
+	var steep:=sqrt(gx*gx+gz*gz)
+	if steep<.02: return Vector2.ZERO
+	var out:=0.
+	var deep:=0.
+	var strong:=smoothstep(.12,.5,steep)*smoothstep(0.,.12,u)*minf(amp/90.,1.)
+	for octave in 2:
+		var size:=150. if octave==0 else 64.
+		var g:=sqrt(gx*gx+gz*gz)+1e-6
+		var ax:=-gz/g
+		var az:=gx/g
+		var cx:=floorf(x/size)
+		var cz:=floorf(z/size)
+		var co:=0.
+		var si:=0.
+		for iz in range(-1,2):
+			for ix in range(-1,2):
+				var qx:=cx+ix
+				var qz:=cz+iz
+				var a:=fposmod(sin(qx*127.1+qz*311.7+octave*19.)*43758.5453,1.)
+				var b:=fposmod(a*57.31+qx*.317,1.)
+				var vx:=x-(qx+.2+.6*a)*size
+				var vz:=z-(qz+.2+.6*b)*size
+				var w:=maxf(0.,1.-(vx*vx+vz*vz)/(size*size*1.7))
+				w*=w
+				var phase:=(vx*ax+vz*az)*TAU/(size*.82)+a*TAU
+				co+=cos(phase)*w
+				si+=sin(phase)*w
+		var len:=sqrt(co*co+si*si)+1e-5
+		var clean:=minf(len*2.5,1.)
+		# Broad snow floors, sharp ribs between them.
+		var p:=.5+.5*co/len*clean
+		var tall:=(20. if octave==0 else 5.)*strong
+		out+=(p*p-.38)*tall
+		deep+=(1.-p)*(.65 if octave==0 else .35)
+		# The first set tilts the ground the second runs down.
+		var push:=-si/len*clean*p*tall*TAU/(size*.82)
+		gx+=push*ax
+		gz+=push*az
+	return Vector2(out,deep*strong)
+
 func height_at(x:float,z:float,fi:float,d:float)->float:
 	var j:=int(fi)
 	var f:=fi-j
@@ -544,7 +608,7 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	# The river leaves the canyon through a gap in its left wall.
 	if d<0. and s>7500. and s<7960.: rise*=1.-smoothstep(7520.,7600.,s)*(1.-smoothstep(7800.,7940.,s))
 	var h:=lerpf(_g[j],_g[j+1],f)+rise+_noise.get_noise_2d(x,z)*lerpf(_shape[3][j],_shape[4][j],t)*1.7
-	if _shape[5][j]>0.: h+=_ridge.get_noise_2d(x,z)*_shape[5][j]*t
+	if _shape[5][j]>0.: h+=_ridge.get_noise_2d(x,z)*_shape[5][j]*t+couloirs(x,z,j,d).x
 	if s>9540. and s<9910.: h+=85.*smoothstep(9550.,9650.,s)*(1.-smoothstep(9800.,9900.,s))
 	var cap:=lerpf(_cap[j],_cap[j+1],f)
 	if s>ECO-60. and s<ECO+60.:
@@ -560,6 +624,8 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 		var bite:=11.+16.*_hills.get_noise_2d(x*6.,z*6.)+7.*_patch.get_noise_2d(x*9.,z*9.)
 		h-=172.*smoothstep(11188.,11212.,s-maxf(bite,0.))*(1.-smoothstep(11388.,11412.,s+maxf(bite,0.)))*(1.-smoothstep(150.,220.,d))
 		h+=115.*smoothstep(11100.,11210.,s)*(1.-smoothstep(11400.,11520.,s))*smoothstep(226.,292.,d)
+		# The stream has cut a notch in the headwall's lip.
+		h-=16.*(1.-smoothstep(12.,34.,absf(s-11300.+7.*_noise.get_noise_2d(d*3.,40.))))*smoothstep(222.,262.,d)
 	if s>11400. and s<11820.:
 		var near:=1e9
 		for i in RIVER.size()-1:
@@ -648,7 +714,9 @@ func _chunk(index:int):
 			verts[k]=Vector3(x0+ix*step,h-(step*.6+.5 if rim else 0.),z0+iz*step)
 			normals[k]=nrm
 			var j:=int(fis[k])
-			uvs[k]=Vector2(_biome[3][j],0)
+			# Couloir depth, less the sharpness of a summit: wind keeps the points bare.
+			var peak:=smoothstep(.25,.8,(h-(hs[iz*m+maxi(ix-1,0)]+hs[iz*m+mini(ix+1,m-1)]+hs[maxi(iz-1,0)*m+ix]+hs[mini(iz+1,m-1)*m+ix])*.25)/step)
+			uvs[k]=Vector2(_biome[3][j],couloirs(verts[k].x,verts[k].z,j,ds[k]).y-peak if _shape[5][j]>0. else 0.)
 			var trees:=1.-smoothstep(385.,450.,h)
 			var patch:=smoothstep(-.1,.25,_patch.get_noise_2d(verts[k].x*2.,verts[k].z*2.))
 			colors[k]=Color(
@@ -719,7 +787,7 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 		var spacing:float=rule[1]
 		var cell:float=RANGE[kind][2]
 		var count:=int(CELL/spacing)
-		var tree:=kind in ["tree","under","copse","shoretree","far","copsefar"]
+		var tree:=kind in ["tree","under","copse","shoretree","far","copsefar","dwarf"]
 		for gz in count:
 			for gx in count:
 				var px:float=cx*CELL+(gx+rng.randf())*spacing
@@ -741,9 +809,10 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					var grove:=smoothstep(-.32,.22,_patch.get_noise_2d(px*2.1,pz*2.1))
 					if kind=="tree" or kind=="far": p*=.3+1.*grove
 					elif kind=="under": p*=1.25-.8*grove
+					elif kind=="dwarf": p*=smoothstep(.02,.4,_patch.get_noise_2d(px*1.6,pz*1.6))
 				elif kind=="grass": p*=1.-smoothstep(28.,44.,ad)
 				# The sward thins with distance; past it the terrain's meadow colour carries the lawn.
-				elif kind=="patch": p*=1.-.85*smoothstep(26.,78.,ad)
+				elif kind=="patch": p*=1.-.7*smoothstep(34.,78.,ad)
 				elif kind=="drift" and _patch.get_noise_2d(px*2.3,pz*2.3)<.18: continue
 				if roll>p: continue
 				var fu:=u-ix
@@ -766,11 +835,12 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					if depth>-.2 or depth<-4.5 or steep>.5: continue
 				elif kind=="cliff":
 					# The gorge is dressed by gorge_ledges; a slab on its lip stands up like a box.
-					if steep<.62 or absf((fis[k]-_start)*4.-11300.)<170.: continue
+					if steep<(.8 if id.ends_with("Red") else .95) or absf((fis[k]-_start)*4.-11300.)<170.: continue
 					# The slope must go on above it, or the slab overhangs the crest like a blade.
 					var up:=slope.normalized()*tall*sc*.7
 					if height(px+up.x,pz+up.y)<h+up.length()*steep*.6: continue
 				elif depth>-.15: continue
+				elif kind=="rock" and steep>.8: continue
 				if tree or kind=="small":
 					var open:=false
 					# Clearing round each herd plus a sight-line wedge back to the road.
@@ -781,7 +851,9 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					if open: continue
 				if tree:
 					if steep>.65: continue
-					if _biome[4][j]>.5 and rng.randf()<smoothstep(390.,455.,h): continue
+					if kind=="dwarf":
+						if h<395. or rng.randf()<smoothstep(480.,640.,h): continue
+					elif _biome[4][j]>.5 and rng.randf()<smoothstep(390.,455.,h): continue
 					if kind.begins_with("copse") and _patch.get_noise_2d(px,pz)<.12: continue
 				# No meadow on bare rock or above the snowline.
 				if kind in ["small","grass","flower","patch","drift"] and (h>rng.randf_range(400.,440.) or steep>(1.1 if kind=="small" else .75)): continue
@@ -795,16 +867,14 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					orientation=Basis(Vector3(rng.randf()-.5,1.,rng.randf()-.5).normalized(),rng.randf()*TAU)
 					y-=tall*sc*.18
 				elif kind=="cliff":
-					# Local +Z faces out of the slope.
-					# The slab lies back along the slope, a little more upright than the ground, and is sunk
-					# so that only its scanned relief breaks the surface: an outcrop, never a block.
-					var face:=(Vector3(-slope.x,1.,-slope.y).normalized()+Vector3(-slope.x,0.,-slope.y).normalized()*.3).normalized()
-					var across:=Vector3.UP.cross(face).normalized()
-					orientation=Basis(across,face.cross(across),face).rotated(face,rng.randf_range(-.2,.2))
-					var sink:Vector3=orientation.y*-tall*sc*.5-face*2.4*sc
-					px+=sink.x
-					y+=sink.y
-					pz+=sink.z
+					var bed:=_bedded(Vector3(px,y,pz),slope,tall*sc,rng.randf_range(-.2,.2))
+					orientation=bed.basis
+					px=bed.origin.x
+					y=bed.origin.y
+					pz=bed.origin.z
+				elif kind=="patch" or kind=="drift":
+					# Blades stay upright while the turf they stand in follows the slope.
+					orientation=Basis(Vector3(1.,slope.x,0.),Vector3.UP,Vector3(0.,slope.y,1.))*orientation
 				elif tree: y-=.4
 				elif id.begins_with("Log"):
 					# Lie along the ground, not propped on it: tilt to the slope and sink a third.
@@ -812,7 +882,8 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 					y-=tall*sc*.35
 				var tag:=kind
 				var grid:=cell
-				if kind in ["tree","under","copse","shoretree"]:
+				if kind in ["tree","under","copse","shoretree","dwarf"]:
+					if kind=="dwarf": tag="under"
 					if ad<HERO_BAND: grid=48.
 					else:
 						tag="card"
@@ -823,6 +894,15 @@ func _scatter(c:Array,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis
 				batch.append(Transform3D(orientation.scaled(Vector3.ONE*sc),Vector3(px,y,pz)))
 
 	return rejected
+
+# A scanned crag laid into a slope at p: +Z looks out, a little more upright than the ground, its middle on the surface
+# and its rim under it, so it reads as bedrock breaking through.
+func _bedded(p:Vector3,slope:Vector2,tall:float,twist:float)->Transform3D:
+	var out:=Vector3(-slope.x,0.,-slope.y).normalized()
+	var face:=(Vector3(-slope.x,1.,-slope.y).normalized()+out*.3).normalized()
+	var across:=Vector3.UP.cross(face).normalized()
+	var b:=Basis(across,face.cross(across),face).rotated(face,twist)
+	return Transform3D(b,p-b.y*tall*.5+face*tall*.09)
 
 # ---- assembly ---------------------------------------------------------------
 func _node(id:String,items:Array,range_end:float,shadow:bool,range_begin:=0.)->MultiMeshInstance3D:
@@ -949,6 +1029,9 @@ func _assemble():
 				var group := id+"|"+str(start)
 				if not crowns.has(group): crowns[group]=[]
 				crowns[group].append_array(items)
+			elif kind=="rock":
+				# Each stone comes and goes on its own; fading a whole cell left half-clear boulders in view.
+				_tree_batch(id,items,0.,760. if id.begins_with("Boulder") else 430.).cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			else:
 				var batch:=_node(id,items,RANGE[kind][0],RANGE[kind][1])
 				if kind in ["grass","flower","patch","drift","small"]:
@@ -1020,6 +1103,10 @@ func perch(s0:int,s1:int,side:int,d0:float,d1:float)->Vector2:
 				best=Vector2(s,d)
 	return best
 
+# Stretches with no room for a canopy tower: the overpass, the falls, the tunnel, the climb and the gorge.
+func no_canopy(s:float)->bool:
+	return absf(s-ECO)<140. or (s>7560. and s<7860.) or (s>8560. and s<8800.) or (s>TUNNEL[0]-130. and s<TUNNEL[1]+60.) or (s>10300. and s<10600.) or (s>10980. and s<11620.)
+
 func in_gap(s)->bool:
 	return track.airborne(s)
 
@@ -1044,7 +1131,7 @@ func road():
 		place("Baffle",mid.translated_local(Vector3(edge,0,0)))
 		place("Baffle",mid.translated_local(Vector3(-edge,0,0)).rotated_local(Vector3.UP,PI))
 		var in_tunnel=s>=TUNNEL[0]-8 and s<=TUNNEL[1]+8
-		if s%48==0 and not in_tunnel and (s<track.GAP_START-24 or s>track.GAP_END+24):
+		if s%48==0 and not in_tunnel and track.climb(s)<.01 and (s<track.GAP_START-24 or s>track.GAP_END+24):
 			var top=upright(s)
 			place("PylonCap",top)
 			var foot=height(top.origin.x,top.origin.z)
@@ -1087,6 +1174,26 @@ func road():
 # Superellipse section shared with TunnelRib (clear 26 x 13 m), dropped to the girder.
 func _arch(angle:float,r:float)->Vector3:
 	return Vector3(r*signf(cos(angle))*sqrt(absf(cos(angle))),-3.5+(r+3.5)*sqrt(absf(sin(angle))),0)
+
+# Lay a crag into the hillside beside the road where the ground first stands `up` metres over the deck.
+func crag(id:String,s:float,side:int,up:float,sc:float,twist:float):
+	if not _height.has(id): _measure(id)
+	var deck:float=track.frame(s).origin.y
+	var box:=mesh(id).get_aabb()
+	for k in 60:
+		var p:Vector3=upright(s,Vector3(side*(17.+k*1.5),0,0)).origin
+		p.y=height(p.x,p.z)
+		if p.y<deck+up: continue
+		var slope=Vector2(height(p.x+6.,p.z)-height(p.x-6.,p.z),height(p.x,p.z+6.)-height(p.x,p.z-6.))/12.
+		if slope.length()<.45: return
+		var t:=_bedded(p,slope,_height[id]*sc,twist).scaled_local(Vector3.ONE*sc)
+		var clear:=true
+		for c in 8:
+			var q:Vector3=t*box.get_endpoint(c)
+			if locate(q.x,q.z).y*side<14.: clear=false
+		if not clear: continue # try further out: the lane is swept to 11.4 m
+		place(id,t)
+		return
 
 func tunnel():
 	var st=SurfaceTool.new()
@@ -1146,10 +1253,15 @@ func tunnel():
 			lamp.distance_fade_begin=260
 			lamp.distance_fade_length=60
 			add_child(lamp)
-	# Scanned rock faces line the cuttings either side of each portal.
-	for s in [TUNNEL[0]-52.,TUNNEL[0]-14.,TUNNEL[1]+14.,TUNNEL[1]+52.]:
+	# Blasted rock in the cuttings either side of each portal, with the spoil at its foot.
+	var rng=RandomNumberGenerator.new()
+	rng.seed=9600
+	for s in [TUNNEL[0]-112.,TUNNEL[0]-90.,TUNNEL[0]-68.,TUNNEL[0]-48.,TUNNEL[1]+48.,TUNNEL[1]+68.,TUNNEL[1]+90.,TUNNEL[1]+112.]:
 		for side in [-1,1]:
-			place("Cliff_B",upright(s,Vector3(side*27.,-10.,0)).rotated_local(Vector3.UP,side*-PI*.5+.08*side).scaled_local(Vector3.ONE*1.25))
+			for row in 3: crag("Crag_A" if rng.randf()<.7 else "Crag_B",s+rng.randf_range(-6.,6.),side,rng.randf_range(4.,9.)+row*15.,rng.randf_range(.85,1.2),rng.randf_range(-.12,.12))
+		for i in 26:
+			var d:float=(17.+absf(rng.randfn(0.,7.)))*(1. if i%2 else -1.)
+			stand("Block_A",s+rng.randf_range(-12.,12.),d,rng.randf()*TAU,rng.randf_range(.5,1.3)+(1.2 if i%9==0 else 0.),-.1)
 	place("SeedVault",track.frame(TUNNEL[0]))
 	place("SeedVault",track.frame(TUNNEL[1]).rotated_local(Vector3.UP,PI))
 
@@ -1205,6 +1317,7 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 			mats[key].shader=load("res://falls.gdshader")
 			mats[key].set_shader_parameter("streaks",streaks)
 		mats.spray.set_shader_parameter("spray",true)
+		mats.falls.set_shader_parameter("wild",1.)
 	var rows=[]
 	var run=0.
 	for i in 33:
@@ -1213,7 +1326,10 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 		# Past the lip the water leaves the rock and falls clear of its ledges.
 		p+=away*9.*smoothstep(top.y-2.,top.y-30.,p.y)
 		if i: run+=p.distance_to(rows[-1][0])
-		rows.append([p,run])
+		# It leaves a narrow notch, is pinched and shouldered aside by the rock, and fans out below.
+		var wide=(.55+.55*i/32.)*(1.+.55*_noise.get_noise_2d(p.y*2.3,top.x))
+		var shift=_noise.get_noise_2d(p.y*1.6,top.z)*width*.35*sin(i/32.*PI)
+		rows.append([p,run,wide,shift])
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 32:
@@ -1224,7 +1340,7 @@ func falls(top:Vector3,bottom:Vector3,width:float):
 				st.set_uv(Vector2(u*width*.5+top.x,u))
 				st.set_uv2(Vector2(row[1]/run,run))
 				# The middle of the sheet bellies out from the wall.
-				st.add_vertex(row[0]+side*u*width*.5+away*cos(u*PI*.5)*width*.05)
+				st.add_vertex(row[0]+side*(u*width*.5*row[2]+row[3])+away*cos(u*PI*.5)*width*.05)
 	st.generate_normals()
 	var sheet=MeshInstance3D.new()
 	sheet.mesh=st.commit()
@@ -1494,37 +1610,6 @@ func structures():
 	# Glacier monitoring arrays: a line beside the road and a field on the ice.
 	for i in 12: stand("GlacierArray",12040+i*78,[30,-34,46,-40,36][i%5],rng.randf_range(-.4,.4),1.25)
 	for i in 15: stand("GlacierArray",12300+(int(i/3.))*44,62+(i%3)*30,.2,1.25)
-	# The gorge under the jump. Rock faces line the far wall and the headwall;
-	# nothing stands higher than the rim, and less beneath the flight line.
-	var gorge=upright(11300)
-	# s range, d range, facing yaw, and whether the slope runs across d rather than along s.
-	# The far wall under the flight line is left to the terrain's own bedded rock: scans there read as chips from mid-air.
-	for face in [[11200,11400,150,220,-PI*.5,true],[11150,11450,226,292,-PI*.5,true]]:
-		var side:bool=face[5]
-		# Few, large, near-parallel slabs: a calm wall from mid-air, not a field of chips.
-		for row in 3:
-			var u=rng.randf()*.08
-			while u<1.:
-				var sc=rng.randf_range(2.5,3.1)
-				var tall=35.3*sc
-				var run=lerpf(face[0],face[1],u) if side else lerpf(face[2],face[3],u)
-				u+=27.*sc/absf(face[1]-face[0] if side else face[3]-face[2])
-				# Foot and rim of the slope here, then the point on it at this row's height.
-				var lo:Vector3=upright(run if side else face[0],Vector3(face[2] if side else run,0,0)).origin
-				var hi:Vector3=upright(run if side else face[1],Vector3(face[3] if side else run,0,0)).origin
-				var want=lerpf(maxf(height(lo.x,lo.z),345.)+tall*.25,height(hi.x,hi.z)+3.-tall*.5,row/2.)
-				var a=0.
-				var b=1.
-				for it in 10:
-					var m=(a+b)*.5
-					var p=lo.lerp(hi,m)
-					if height(p.x,p.z)<want: a=m
-					else: b=m
-				var at=lo.lerp(hi,a)
-				var l=locate(at.x,at.z)
-				if absf(l.y)<60. and want+tall*.5>_deck[int(l.x)]-7.: continue
-				var t=Transform3D(gorge.basis,Vector3(at.x,want-tall*.5,at.z))
-				place("Cliff_B",(t.rotated_local(Vector3.UP,face[4]+rng.randf_range(-.07,.07))*Transform3D(Basis(Vector3.RIGHT,-.12),Vector3(0,0,rng.randf_range(-1.5,1.5)))).scaled_local(Vector3.ONE*sc))
 	for f in _spots: falls(f[0],f[1],f[2])
 	gorge_ledges()
 	_climb_rails()
@@ -1620,6 +1705,7 @@ func _backdrop(ground:ShaderMaterial):
 		.replace("canyon=UV.x;}","canyon=UV.x;vec3 view=(MODELVIEW_MATRIX*vec4(VERTEX,1.)).xyz;depth=-view.z;POSITION=far_clip(PROJECTION_MATRIX,view,4.);VERTEX=far_haze(view,far_plane);}")\
 		.replace("void fragment(){","void fragment(){\n if(depth<far_plane-280.) discard;")\
 		.replace("+nxy(macro_n,wp.xz*.0131+.3)*.6","")   # its 76 m tile repeats visibly on a whole mountain
+	far.set_shader_parameter("distant",true)
 	mats.backdrop=far
 	_far_mats.append(far)
 	var bands:={}
@@ -1826,7 +1912,7 @@ func _plan_falls():
 	# headwall falls pour in from the right and two ribbons flank the landing.
 	var lip=gorge*Vector3(300,0,0)
 	lip.y=height(lip.x,lip.z)+.5
-	_spots.append([lip,gorge*Vector3(146,-gorge.origin.y+345.5,0),58.])
+	_spots.append([lip,gorge*Vector3(146,-gorge.origin.y+345.5,0),36.])
 	_spots.append([gorge*Vector3(226,-6,-70),gorge*Vector3(146,-gorge.origin.y+345.5,-66),14.])
 	for item in [[0,64],[-112,22],[92,16]]:
 		lip=upright(11420 if item[0] else 11440,Vector3(item[0],0,0)).origin
@@ -2003,7 +2089,7 @@ func mist(t,size,density):
 
 # Cache only the standard course. Seeded events never grow the cache or
 # reuse another layout. Bump the version when changing terrain generation.
-const TERRAIN_CACHE := "user://preserve-grid-v11.bin"
+const TERRAIN_CACHE := "user://preserve-grid-v13.bin"
 
 func _terrain_key() -> int:
 	return hash([Engine.get_version_info().hex,track.course_seed,_chunks,_rules,_spots,_radius,_height,HERO_BAND])
@@ -2046,6 +2132,7 @@ func build(route_node):
 		r[0]=names
 		_rules.append(r)
 		for id in names: _measure(id)
+	_measure("Block_A") # before the workers start reading the tables
 	var game=get_parent()
 	var sky=ShaderMaterial.new()
 	sky.shader=load("res://sky_day.gdshader")
@@ -2214,10 +2301,47 @@ func _process(_dt):
 		game.snapshot(game.shot_path.get_base_dir()+"/look-%05d%s.png"%[v[0],"" if v.size()<2 else "_%d_%d"%[v[1],int(v[2]) if v.size()>2 else 3]])
 		_look_wait=0
 
-# Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck.
+# Mag-rail climb: glowing adhesion rails along both kerbs and lit rungs across the deck, on a braced steel trestle.
 func _climb_rails():
 	var rails=[]
+	models["Brace"]=ArrayMesh.new()
+	var tube:=_cyl(.16,.16,1.)
+	tube.radial_segments=14
+	_part(models["Brace"],tube,Vector3(0,.5,0),"8d979d")
+	var strut=func(a:Vector3,b:Vector3,thick:float):
+		var up=b-a
+		var x=up.cross(Vector3(.3,.1,.9)).normalized()
+		place("Brace",Transform3D(Basis(x*thick,up,x.cross(up.normalized())*thick),a))
 	for w in track.CLIMBS:
+		var last=[]
+		for at in range(int(w[0])-60,int(w[1])+61,16):
+			var f:Transform3D=track.frame(at)
+			var legs=[]
+			for side in [-1.,1.]:
+				var top:Vector3=f*Vector3(side*8.6,-1.7,0)
+				legs.append([top,Vector3(top.x,minf(height(top.x,top.z)-1.,top.y),top.z)])
+			if minf(legs[0][0].y-legs[0][1].y,legs[1][0].y-legs[1][1].y)<4.:
+				last=[]
+				continue
+			for leg in legs:
+				strut.call(leg[1],leg[0],3.4)
+				place("PylonFoot",Transform3D(Basis.IDENTITY,leg[1]+Vector3(0,1.,0)))
+			strut.call(legs[0][0],legs[1][0],2.6)
+			# Panels of cross bracing across the pair and back to the last one, all below the lower deck.
+			var y:float=minf(legs[0][0].y,legs[1][0].y)-3.
+			var low:float=maxf(legs[0][1].y,legs[1][1].y)
+			while y>low+5.:
+				var under:=maxf(y-15.,low+1.5)
+				var at_y=func(leg,h): return Vector3(leg[0].x,h,leg[0].z)
+				strut.call(at_y.call(legs[0],y),at_y.call(legs[1],y),1.5)
+				strut.call(at_y.call(legs[0],y),at_y.call(legs[1],under),1.)
+				strut.call(at_y.call(legs[1],y),at_y.call(legs[0],under),1.)
+				for k in 2:
+					if last.is_empty() or y>last[k][0].y-2.: continue
+					strut.call(at_y.call(legs[k],y),at_y.call(last[k],y),1.3)
+					if under>last[k][1].y: strut.call(at_y.call(legs[k],y),at_y.call(last[k],under),.9)
+				y-=15.
+			last=legs
 		var at:float=w[0]-40.
 		while at<w[1]+30.:
 			var f:Transform3D=track.frame(at)
@@ -2227,11 +2351,6 @@ func _climb_rails():
 			if int(at)%24==0:
 				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
 				rails.append(Transform3D(f.basis.scaled(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
-			if int(at)%30==0:
-				for side in [-1.,1.]:
-					var o:Vector3=f*Vector3(side*(27.+float(int(at)%7)),-6.,0)
-					place("Cliff_A" if int(at)%60==0 else "Cliff_B",Transform3D(Basis(Vector3.UP,atan2(f.basis.z.x,f.basis.z.z)+(PI*.5 if side>0 else -PI*.5)),o))
-					place("Boulder_A",Transform3D(Basis(Vector3.UP,at).scaled(Vector3.ONE*.8),f*Vector3(side*24.,-1.,4.)))
 			at+=2.
 	if rails.is_empty(): return
 	var m=BoxMesh.new()
