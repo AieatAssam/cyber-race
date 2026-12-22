@@ -200,19 +200,16 @@ func stands(s):
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
 				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.07,.09,7.9))
 				c.batch("Seats",t.translated_local(Vector3(d*(15.32+h*2),h*1.4+1.,0)).rotated_local(Vector3.UP,0. if d>0 else PI))
-				for i in 9:
+				# A seat every .88 m, nearly all taken, and people squeezed in between and along the front of the row.
+				for i in 17:
 					var phase=i*1.94+j*11.32+h*2.57+d
-					if cos(phase*13.)>.91: continue
-					if i%4==3 and sin(j+h)>.0: continue
-					var seated=(i+j+h)%3==0
-					var away=0. if seated else -.5+.18*cos(phase)
-					var p=t.translated_local(Vector3(d*(15.3+h*2+away),h*1.4+1.,i*.88-3.52+(0. if seated else .12*sin(phase)))).rotated_local(Vector3.UP,-d*PI*.5+(.12 if seated else .4)*sin(phase))
-					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
-					if seated:
-						pose=8 if (i+j*2+h+(1 if d>0 else 0))%2==0 and c.models.has("Fan8") else 7
-						p.origin-=p.basis.y*.44
-						phase+=pose*1.37
-					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.94+.1*sin(phase*5.))),Color(.29+.26*sin(phase),.17+.14*cos(phase*1.3),.36+.32*sin(phase*3.),phase))
+					var extra=i>8
+					if cos(phase*13.)>(.70 if extra else .95): continue
+					var seated=not extra and fposmod(phase*.618,1.)<.22
+					var away=0. if seated else (-.74 if extra else -.42)+.16*cos(phase)
+					var z=(i-9)*1.06-3.3 if extra else i*.88-3.52
+					var p=t.translated_local(Vector3(d*(15.3+h*2+away),h*1.4+1.-(.44 if seated else 0.),z+(0. if seated else .16*sin(phase)))).rotated_local(Vector3.UP,-d*PI*.5+(.12 if seated else .45)*sin(phase))
+					c.spectator(p,phase,s<4300,d==1,seated)
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -425,13 +422,15 @@ func vistas():
 	stands(3260)
 	for j in 50:
 		var t=track.frame(3220+j*2)
-		c.box("dark",t,Vector3(23,8,0),Vector3(1,36,2.1))
-		for k in 11:
-			var p=t.translated_local(Vector3(22.2,4+k*1.6,0))
-			c.batch("wave",p.scaled_local(Vector3(.57,1.38,1.78)),Color(.1,.3,1.,j*.31+k*.47))
-		if j%5==0:
-			if j<15: c.beam("pink",t*Vector3(21,19,0),t*Vector3(-16,17+sin(j)*2,5),.17,.17)
-			if j%20==0: c.flood(t,Color("bf2683"))
+		c.box("dark",t,Vector3(23.4,-4.6,0),Vector3(1,10.6,2.1))
+		c.louvres(t.translated_local(Vector3(22.7,.8,0)),16,2.)
+		if j%8==4 and j<44: c.truss(t,-16.6,22.8,24.2,"pink" if j%16==4 else "ice")
+		if j%20==0: c.flood(t,Color("bf2683"))
+	# The rings hang on rods from their own pair of trusses.
+	var hung=track.frame(3280)
+	for z in [0.,6.8]:
+		c.truss(hung.translated_local(Vector3(0,0,z)),-16.6,22.8,25.6,"ice")
+		for x in [-1.6,7.6]: c.beam("Duct",hung*Vector3(x,25.6,z),hung*Vector3(x,(18.4 if z==0. else 21.6),z),.12,.12)
 	var stage=track.frame(3280).translated_local(Vector3(3,15,0))
 	for k in 5: c.hoop(stage.translated_local(Vector3.BACK*k*1.7),6+k*.7,"pink" if k%2 else "ice",.43)
 	label(self,"E C H O",Vector3.ZERO,.042).transform=stage.translated_local(Vector3.BACK*4)
@@ -579,18 +578,19 @@ func quays():
 
 # Approach strobes converge on the high docks. The front of each storm
 # lies hundreds of metres beyond the foreground crossing.
-# A firework shell: 150 sparks spread evenly over a sphere, drawn by firework.gdshader.
+# A firework shell: 120 stars spread evenly over a sphere, each a ribbon that firework.gdshader lays along its path.
 func _shell()->ArrayMesh:
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 150:
-		var y=1.-(i+.5)/75.
+	for i in 120:
+		var y=1.-(i+.5)/60.
 		var a=i*2.39996
 		st.set_normal(Vector3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y)))
 		st.set_uv2(Vector2(fposmod(i*.618,1.),fposmod(i*.755,1.)))
-		for uv in [Vector2(-1,0),Vector2(1,0),Vector2(-1,1),Vector2(-1,1),Vector2(1,0),Vector2(1,1)]:
-			st.set_uv(uv)
-			st.add_vertex(Vector3.ZERO)
+		for k in 12:
+			for uv in [Vector2(-1,0),Vector2(1,0),Vector2(-1,1),Vector2(-1,1),Vector2(1,0),Vector2(1,1)]:
+				st.set_uv(Vector2(uv.x,(k+uv.y)/12.))
+				st.add_vertex(Vector3.ZERO)
 	var mat=ShaderMaterial.new()
 	mat.shader=preload("res://firework.gdshader")
 	st.set_material(mat)

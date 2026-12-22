@@ -973,3 +973,8 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Cloud deck** fades out before the camera's far plane, which used to cut it off in a straight line.
 - **Hardware** (`tools/orbit_ship.py`, `orbit/orbit_ship.glb`): beacons, gates, terminal, assembly hall and the rocket that climbs beside the road from 3200 to 3560 m.
 - **Cost:** about +2% GPU on the Mac, but average triangles rose from 0.49M to 0.86M and no phone or iPad has been tested. Cut the terminal modules and the hall first.
+
+**22 Dec · City rebuild**
+- `tools/city_kit.py` builds `city/city_kit.glb`: eight skyline towers, two paper lanterns, nine spectators, light trusses and louvre blades. Their shaders are in `city/`.
+- `city/skyline.gdshader` and `distant.gdshaderinc` work in metres: floors, tenants and recessed panes hold at any tower size.
+- The mirror wall renders at 800×450. Cut that first if the canyon at 3200 m needs GPU time back.

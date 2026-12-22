@@ -41,7 +41,9 @@ void fragment(){
  // Wide openings carry thinner mullions and a transom above head height.
  float split=2.+step(.5,data.z)+step(.76,suite);
  float bars=max(band(-grid.x*split,.013*split),band(grid.y-.70,.018));
- float frame=mix(max(max(slab,pier),bars*.9),.18,farfade);
+ // Floor lines and lit rooms stay readable until they pass under a pixel or two.
+ float merged=smoothstep(.25,.8,length(fwidth(grid)));
+ float frame=mix(max(max(slab,pier),bars*.9*(1.-farfade)),.22,merged);
  float lit=smoothstep(.50+.14*data.w,.56+.14*data.w,tenant)*smoothstep(.15,.19,r);
  vec3 lamp=mix(vec3(1.32,.80,.42),mix(vec3(1.12,.95,.75),vec3(.70,.92,1.12),step(.86,tenant)),step(.70,tenant))*(.32+1.05*fract(r*5.3+tenant*3.));
  vec3 interior=vec3(0.);
@@ -114,6 +116,6 @@ void fragment(){
  ROUGHNESS=slope_roughness(facade_slope,max(.13+.2*farfade,.12+.23*(pane.b-.5)+frame*.33+streak*.19));
  ROUGHNESS=max(ROUGHNESS,clamp(length(fwidth(NORMAL))*.65,0.,.55));
  METALLIC=.71-.25*frame-.3*frame*step(.80,tone);
- vec3 lights=mix(lamp*interior*lit*reveal*(1.-frame),vec3(.064,.053,.047),farfade);
+ vec3 lights=mix(lamp*interior*lit*reveal*(1.-frame),mix(lamp*lit*.30*(1.-frame),vec3(.064,.053,.047),merged),farfade);
  EMISSION=reflection*(.25+.69*grazing)*(1.-frame*.94)+lights*(1.-grazing*.72)+mix(vec3(.12,.53,.87),vec3(1.,.19,.054),step(.59,data.w))*strip*smoothstep(.32,.86,suite)+mix(vec3(.015,.1,.23),vec3(.32,.08,.015),data.w)*mix(wash,.067,farfade);
 }

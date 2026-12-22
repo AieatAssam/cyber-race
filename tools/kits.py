@@ -938,17 +938,10 @@ for i in range(12):
     box(x,3.47,1.76,.65,.35,.08,D if i%2 else 'pink')
 for x in [-3.8,3.8]:
     tube((x,0,1.54),(x,3.6,1.54),.08,A)
-    for i in range(2): ball(x,2.15+i*.68,1.8,.31,.37,.31,W)
 for i in range(3): tube((-4,4.25+i*.46,0),(4,4.25+i*.46,0),.185,A,10)
 emit('Kiosk')
 
-# Local +Z faces the race. Ten distinct poses (Fan0..Fan9) with sculpted faces, hair & hands.
-def _rot_x(p,a,pivot):
-    if abs(a)<1e-5: return Vector(p)
-    v=Vector(p)-Vector(pivot)
-    c,s=cos(a),sin(a)
-    return Vector((v.x,v.y*c-v.z*s,v.y*s+v.z*c))+Vector(pivot)
-
+# Local +Z faces the race: the stall keeper (Fan4) and two walkers (Fan6, Fan9). tools/city_kit.py builds the watching crowd.
 def _open_shell(rings,mat,th=0.015):
     # Each ring is a list of (x, y, z) points along the open C-arc from right-front to left-front.
     # Build clean quad-only outer, inner, front-edge and top/bottom rim faces.
@@ -1031,9 +1024,8 @@ def _make_arm(shoulder,elbow,hand,d,sleeve_mat,width=1.0,rolled=False,grip=0.35,
         seg_loft(e_v,h_v,0.058*width,0.040*width,sleeve_mat,5)
     _make_hand(elbow,hand,d,grip=grip,palm_inward=palm_inward)
 
-def _make_head_and_hair(hair_style,hood_mat=None,cap_mat=None,tilt_x=0.0,lean_z=0.0):
-    piv=(0,1.49,lean_z)
-    def P(x,y,z): return _rot_x((x,y,z+lean_z),tilt_x,piv)
+def _make_head_and_hair(hair_style):
+    def P(x,y,z): return Vector((x,y,z))
     # Defined neck
     solid([[P(r*cos(t),h,z+r*0.92*sin(t)) for t in angles(14)] for h,r,z in
            [(1.42,0.060,0.0),(1.47,0.052,0.004),(1.52,0.050,0.010),(1.55,0.055,0.014)]],'skin')
@@ -1110,24 +1102,9 @@ def _make_head_and_hair(hair_style,hood_mat=None,cap_mat=None,tilt_x=0.0,lean_z=
         solid(cap_rows,'hair')
     if hair_style=='short_crop':
         hair_cap(back_bot=1.61,front_bot=1.692,thick=0.012,top_lift=0.014)
-    elif hair_style=='hood_crop':
-        hair_cap(back_bot=1.63,front_bot=1.695,thick=0.010,top_lift=0.009)
-        if hood_mat:
-            # Open-front hood wrapping collar & back of head cleanly
-            hood_rows=[]
-            arc_ts=[pi*0.64+i*(tau-pi*0.28)/14 for i in range(15)]
-            for h,rx,rz,z0 in [(1.45,0.128,0.118,-0.01),(1.56,0.125,0.128,-0.015),(1.68,0.126,0.138,-0.015),(1.78,0.112,0.122,-0.015),(1.825,0.068,0.085,-0.02)]:
-                hood_rows.append([P(rx*cos(t),h,z0+rz*sin(t)) for t in arc_ts])
-            _open_shell(hood_rows,hood_mat,th=0.014)
-    elif hair_style=='swept_medium':
-        hair_cap(back_bot=1.555,front_bot=1.688,thick=0.014,top_lift=0.015,part=1.0)
-    elif hair_style=='bun':
-        hair_cap(back_bot=1.615,front_bot=1.695,thick=0.010,top_lift=0.008)
-        solid([[P(r*cos(t),1.735+0.02*f,z+r*sin(t)) for t in angles(12)]
-               for f,r,z in [(0.0,0.032,-0.105),(0.4,0.056,-0.125),(0.8,0.048,-0.148),(1.0,0.018,-0.160)]],'hair')
     elif hair_style=='cap':
         hair_cap(back_bot=1.615,front_bot=1.702,thick=0.008,top_lift=0.005)
-        cm=cap_mat or 'denim'
+        cm='denim'
         # Sculpted billed cap seated snugly above the brow
         solid([[P(r*cos(t),h,-0.004+r*1.10*sin(t)) for t in angles(16)]
                for h,r in [(1.674,0.101),(1.714,0.099),(1.755,0.083),(1.788,0.048),(1.800,0.015)]],cm)
@@ -1140,47 +1117,18 @@ def _make_head_and_hair(hair_style,hood_mat=None,cap_mat=None,tilt_x=0.0,lean_z=
                 vrow.append(P(0.102*cos(ang),vy-0.006*abs(cos(ang)),vz*sin(ang)))
             visor.append(vrow)
         _open_shell(visor,cm,th=0.006)
-    elif hair_style=='bob':
-        hair_cap(back_bot=1.535,front_bot=1.686,thick=0.015,top_lift=0.014,bob=True,part=-1.0)
-    elif hair_style=='ponytail':
-        hair_cap(back_bot=1.615,front_bot=1.695,thick=0.010,top_lift=0.009)
-        tube(P(0,1.72,-0.112),P(0,1.71,-0.130),0.022,'silk',10,0.020)
-        solid([[P(r*cos(t),py,pz+r*sin(t)) for t in angles(10)]
-               for py,pz,r in [(1.71,-0.125,0.020),(1.67,-0.155,0.036),(1.58,-0.172,0.032),(1.49,-0.168,0.020),(1.43,-0.160,0.008)]],'hair')
     elif hair_style=='parted_quiff':
         hair_cap(back_bot=1.59,front_bot=1.690,thick=0.013,top_lift=0.020,part=1.2)
 
-def _make_legs(style,width,seated=False,lean_z=0.0):
+def _make_legs(width):
     for d in (-1,1):
-        lx=(0.082 if style in ('slim','skirt') else 0.102)*d*width
-        if seated:
-            # Seated pose preserves stadium bench coordinates: hip y=0.91, foot y=0.50
-            hip=Vector((lx,0.91,lean_z))
-            knee=Vector((lx,0.91,0.425))
-            ankle=Vector((lx,0.54,0.385))
-            solid([[hip.lerp(knee,f)+Vector((r*cos(t),r*sin(t),0)) for t in angles(10)]
-                   for f,r in [(0.0,0.100),(0.5,0.090),(1.0,0.078)]],'denim')
-            solid([[knee.lerp(ankle,f)+Vector((r*cos(t),0,r*sin(t))) for t in angles(10)]
-                   for f,r in [(0.0,0.078),(0.45,0.070),(1.0,0.056)]],'denim')
-            ball(lx,0.505,0.435,0.068,0.056,0.132,'hair',9)
-        else:
-            r_list=[(0.08,0.056),(0.15,0.066),(0.26,0.062),(0.42,0.072),(0.49,0.074),(0.68,0.084),(0.91,0.082)]
-            if style=='cargo':
-                r_list=[(h,r*1.16) for h,r in r_list]
-            elif style=='slim' or style=='skirt':
-                r_list=[(h,r*0.92) for h,r in r_list]
-            mat='hair' if style=='skirt' else 'denim'
-            solid([[(lx*(1.0+0.18*(1.0-h))+r*cos(t),h,0.015*sin(h*3.0)+r*sin(t)*(0.80 if h>0.52 else 1.0)) for t in angles(10)]
-                   for h,r in r_list],mat)
-            if style=='cargo':
-                box(lx*1.12+d*0.075,0.58,0.01,0.036,0.15,0.11,'denim')
-            # Sculpted boot / shoe (sole + upper)
-            ball(lx*1.18,0.055,0.050,0.064,0.048,0.132,'hair',8)
-            tube((lx*1.18,0.09,0.0),(lx*1.18,0.16,0.0),0.062,'hair',8,0.060)
-    if style=='skirt':
-        # A-line midi skirt from waist (0.93) down to mid-calf (0.50)
-        solid([[(w*width*cos(t),h,w*0.86*sin(t)) for t in angles(18)]
-               for h,w in [(0.50,0.255),(0.64,0.232),(0.78,0.206),(0.90,0.188),(0.94,0.175)]],'jacket')
+        lx=0.102*d*width
+        r_list=[(0.08,0.056),(0.15,0.066),(0.26,0.062),(0.42,0.072),(0.49,0.074),(0.68,0.084),(0.91,0.082)]
+        solid([[(lx*(1.0+0.18*(1.0-h))+r*cos(t),h,0.015*sin(h*3.0)+r*sin(t)*(0.80 if h>0.52 else 1.0)) for t in angles(10)]
+               for h,r in r_list],'denim')
+        # Sculpted boot / shoe (sole + upper)
+        ball(lx*1.18,0.055,0.050,0.064,0.048,0.132,'hair',8)
+        tube((lx*1.18,0.09,0.0),(lx*1.18,0.16,0.0),0.062,'hair',8,0.060)
 
 def _closed_torso(stations,mat,width=1.0,lean_z=0.0):
     solid([[(wx*width*cos(t),h,lean_z*(h-0.90)/0.55+wz*sin(t)) for t in angles(18)]
@@ -1194,53 +1142,14 @@ def _open_coat(stations,mat,width=1.0,gap=0.42,th=0.015,lean_z=0.0,front_flare=0
         rings.append([((wx*width+front_flare*max(0,sin(t)))*cos(t),h,lz+(wz+front_flare*max(0,sin(t)))*sin(t)) for t in arc_ts])
     _open_shell(rings,mat,th=th)
 
-def _belt(h,wx,wz,mat='hair',buckle='silk'):
-    solid([[(wx*cos(t),h+dy,wz*sin(t)) for t in angles(18)] for dy in (-0.022,0.022)],mat)
-    box(0,h,wz+0.008,0.052,0.044,0.014,buckle)
-
-for pose in range(10):
-    width=[1.0,0.96,1.03,0.91,1.06,0.96,1.0,0.95,0.93,0.96][pose]
-    lean_z=-0.035 if pose==8 else 0.0
+for pose in (4,6,9):
+    width={4:1.06,6:1.0,9:0.96}[pose]
 
     # 1. Legs & Footwear
-    if pose==3: _make_legs('skirt',width)
-    elif pose==1: _make_legs('cargo',width)
-    elif pose in (2,5): _make_legs('slim',width)
-    elif pose in (7,8): _make_legs('slim',width,seated=True,lean_z=lean_z)
-    else: _make_legs('regular',width)
+    _make_legs(width)
 
     # 2. Torso Silhouette & Garment Layering (no sinusoidal ripple!)
-    if pose==0:
-        # Tailored cropped tech jacket with stand-collar, inner hem peek
-        tube((0,0.85,0),(0,0.92,0),0.192*width,'silk',16,0.185*width)
-        _closed_torso([(0.88,0.205,0.148),(0.94,0.195,0.140),(1.04,0.184,0.132),(1.16,0.198,0.142),
-                       (1.31,0.228,0.155),(1.40,0.212,0.140),(1.46,0.110,0.095)],'jacket',width)
-        # Angled stand-collar
-        _closed_torso([(1.43,0.095,0.088),(1.485,0.088,0.082),(1.51,0.084,0.078)],'jacket',width)
-        sleeve_mat='jacket'
-    elif pose==1:
-        # Open-front hooded parka over contrasting inner chest panel (silk)
-        _closed_torso([(0.84,0.186,0.132),(0.98,0.178,0.126),(1.18,0.195,0.138),(1.34,0.212,0.145),(1.44,0.115,0.096)],'silk',width)
-        _open_coat([(0.77,0.235,0.172),(0.90,0.228,0.165),(1.08,0.218,0.158),(1.28,0.238,0.170),(1.40,0.220,0.155),(1.46,0.118,0.105)],'jacket',width,gap=0.38,th=0.016)
-        sleeve_mat='jacket'
-    elif pose==2:
-        # Long belted rain trench/duster (hem=0.44) with wide lapel collar + inner shirt
-        _closed_torso([(0.88,0.178,0.125),(1.18,0.190,0.132),(1.38,0.195,0.132),(1.46,0.095,0.082)],'silk',width)
-        _open_coat([(0.44,0.268,0.195),(0.65,0.248,0.182),(0.88,0.222,0.162),(1.02,0.196,0.146),(1.20,0.214,0.158),(1.36,0.232,0.166),(1.44,0.145,0.115)],'jacket',width,gap=0.30,th=0.015)
-        _belt(1.02,0.204*width,0.152,'hair','silk')
-        # Wide trench lapels
-        for d in (-1,1):
-            box(0.085*d,1.33,0.148,0.075,0.17,0.018,'jacket',rot=0.28*d)
-        sleeve_mat='jacket'
-    elif pose==3:
-        # Sleeveless structured vest (silk) over fitted long-sleeve shirt (denim!)
-        _closed_torso([(0.88,0.180,0.128),(1.05,0.170,0.122),(1.26,0.192,0.135),(1.41,0.185,0.125),(1.46,0.092,0.082)],'denim',width)
-        _open_coat([(0.89,0.196,0.142),(1.04,0.186,0.134),(1.24,0.205,0.148),(1.38,0.198,0.140),(1.44,0.118,0.098)],'silk',width,gap=0.22,th=0.014)
-        # Crossbody sling bag
-        tube((-0.165,1.41,0.125),(0.168,0.95,0.145),0.020,'hair',8)
-        box(0.18,0.97,0.145,0.16,0.14,0.08,'hair',rot=-0.2)
-        sleeve_mat='denim'
-    elif pose==4:
+    if pose==4:
         # Vendor: boxy workwear overshirt with contoured wrap-around front apron
         _closed_torso([(0.78,0.232,0.165),(0.94,0.228,0.162),(1.12,0.225,0.160),(1.30,0.234,0.164),(1.40,0.212,0.148),(1.46,0.112,0.095)],'jacket',width)
         # Contoured wrap-around work apron hugging torso curve + neck strap
@@ -1250,14 +1159,6 @@ for pose in range(10):
         _open_shell(apron_rows,'denim',th=0.008)
         for d in (-1,1): tube((0.08*d,1.28,0.162),(0.07*d,1.44,0.06),0.010,'hair',6)
         sleeve_mat='jacket'
-    elif pose==5:
-        # Asymmetric draped cape/poncho over slim trousers + scarf/cowl collar
-        _closed_torso([(0.85,0.178,0.125),(1.15,0.190,0.132),(1.36,0.198,0.134),(1.45,0.092,0.080)],'silk',width)
-        solid([[((w*width+0.025*cos(t+0.6))*cos(t),h+0.065*sin(t-0.4)*(1.0-(h-0.52)/0.92),w*0.86*sin(t)) for t in angles(20)]
-               for h,w in [(0.52,0.31),(0.68,0.29),(0.88,0.27),(1.08,0.25),(1.28,0.24),(1.41,0.20),(1.46,0.115)]],'jacket')
-        # Scarf / cowl collar
-        _closed_torso([(1.40,0.125,0.112),(1.46,0.112,0.102),(1.51,0.104,0.095)],'silk',width)
-        sleeve_mat='silk'
     elif pose==6:
         # Walking 1: bomber/moto jacket + clean small backpack
         _closed_torso([(0.86,0.182,0.132),(0.91,0.204,0.148),(1.03,0.194,0.140),(1.20,0.212,0.152),(1.34,0.232,0.160),(1.42,0.208,0.140),(1.46,0.105,0.092)],'jacket',width)
@@ -1265,19 +1166,6 @@ for pose in range(10):
         # Small sleek backpack on back (-Z)
         box(0,1.16,-0.195,0.24,0.32,0.11,'denim')
         for d in (-1,1): tube((0.10*d,1.40,0.09),(0.11*d,1.04,-0.14),0.016,'hair',6)
-        sleeve_mat='jacket'
-    elif pose==7:
-        # Seated 1: fitted mock-neck sweater (silk) under open cropped jacket
-        _closed_torso([(0.88,0.185,0.132),(1.04,0.178,0.126),(1.24,0.198,0.140),(1.38,0.195,0.135),(1.46,0.088,0.078),(1.51,0.074,0.068)],'silk',width)
-        _open_coat([(0.90,0.205,0.150),(1.04,0.198,0.144),(1.24,0.218,0.156),(1.38,0.214,0.148),(1.45,0.120,0.100)],'jacket',width,gap=0.45,th=0.016)
-        sleeve_mat='jacket'
-    elif pose==8:
-        # Seated 2: draped open long cardigan/coat over knees, relaxed leaning-back posture
-        _closed_torso([(0.88,0.180,0.128),(1.06,0.174,0.124),(1.24,0.192,0.134),(1.38,0.186,0.128),(1.46,0.090,0.080)],'silk',width,lean_z=lean_z)
-        _open_coat([(0.77,0.212,0.165),(0.90,0.206,0.155),(1.08,0.198,0.145),(1.26,0.210,0.152),(1.39,0.202,0.142),(1.45,0.118,0.098)],'jacket',width,gap=0.40,th=0.015,lean_z=lean_z,front_flare=0.09)
-        # Drape hem resting across thighs
-        for d in (-1,1):
-            tube((0.12*d,0.92,0.08),(0.11*d,0.89,0.31),0.065,'jacket',8,0.052)
         sleeve_mat='jacket'
     else:
         # Walking 2 (pose 9): long open overcoat (slim skirt <= 0.195 so arms clear at abs(x) > 0.21) + messenger bag
@@ -1292,73 +1180,18 @@ for pose in range(10):
 
     # 3. Arms & Local-Frame Sculpted Hands
     for d in (-1,1):
-        sx=0.192*d*width if pose not in (6,9) else 0.205*d*width
-        shoulder=(sx,1.37,lean_z)
-        if pose==0:
-            if d>0:
-                elbow=(0.33*width,1.56,0.06); hand=(0.37,1.87,0.13); grip=0.45; pin=(-0.4,0,0.85)
-            else:
-                elbow=(-0.24*width,1.11,0.02); hand=(-0.23,0.87,0.13); grip=0.25; pin=(1,0,0.2)
-        elif pose==1:
-            elbow=(0.33*d*width,1.57,0.07); hand=(0.38*d,1.88,0.14); grip=0.40; pin=(-0.4*d,0,0.85)
-        elif pose==2:
-            if d>0:
-                elbow=(0.25*width,1.13,0.11); hand=(0.22,1.27,0.25); grip=0.75; pin=(-1,0,0)
-            else:
-                elbow=(-0.24*width,1.11,0.02); hand=(-0.23,0.87,0.11); grip=0.25; pin=(1,0,0.2)
-        elif pose==3:
-            elbow=(0.21*d*width,1.15,0.12); hand=(0.068*d,1.22,0.29); grip=0.65; pin=(-d,0.3,-0.4)
-        elif pose==4:
+        sx=(0.192 if pose==4 else 0.205)*d*width
+        shoulder=(sx,1.37,0.0)
+        if pose==4:
             elbow=(0.26*d*width,1.13,0.12); hand=(0.17*d,1.04,0.31); grip=0.45; pin=(-d,0.5,0.2)
-        elif pose==5:
-            elbow=(0.235*d*width,1.12,0.03); hand=(0.225*d,0.86,0.08); grip=0.22; pin=(-d,0,0.2)
         elif pose==6:
             elbow=(0.248*d*width,1.11,0.02); hand=(0.242*d,0.85,0.04); grip=0.28; pin=(-d,0,0.15)
-        elif pose==7:
-            elbow=(0.23*d*width,1.13,0.11); hand=(0.155*d,0.99,0.31); grip=0.45; pin=(-d*0.5,-0.8,0.2)
-        elif pose==8:
-            if d>0:
-                elbow=(0.23*width,1.13,0.08+lean_z); hand=(0.10,1.16,0.23); grip=0.72; pin=(-1,0,0)
-            else:
-                elbow=(-0.23*width,1.12,0.04+lean_z); hand=(-0.16,0.97,0.29); grip=0.35; pin=(0.5,-0.8,0.2)
         else: # pose 9 walking 2
             elbow=(0.258*d*width,1.11,0.02); hand=(0.252*d,0.84,0.04); grip=0.25; pin=(-d,0,0.15)
         _make_arm(shoulder,elbow,hand,d,sleeve_mat,width=width,rolled=(pose==4),grip=grip,palm_inward=pin)
 
     # 4. Sculpted Head, Face & Hair
-    h_style=['short_crop','hood_crop','swept_medium','bun','cap','bob','short_crop','swept_medium','ponytail','parted_quiff'][pose]
-    h_tilt=0.14 if pose==3 else (-0.08 if pose==1 else (0.04 if pose==8 else 0.0))
-    _make_head_and_hair(h_style,hood_mat=('jacket' if pose==1 else None),cap_mat=('denim' if pose==4 else None),tilt_x=h_tilt,lean_z=lean_z)
-
-    # 5. Pose Props (all using spectator slots so shader animation stays synchronized)
-    if pose==2:
-        # Multi-rib curved umbrella canopy + J-handle shaft
-        ux,uz=0.22,0.255
-        tube((ux,1.14,uz),(ux,2.27,uz),0.011,'hair',8,0.008)
-        tube((ux,1.14,uz),(ux+0.035,1.10,uz),0.013,'hair',6,0.012)
-        # Multi-rib umbrella dome (16 radial ribs with subtle scalloped curve)
-        u_rows=[]
-        for h,r in [(1.95,0.68),(2.06,0.58),(2.16,0.42),(2.23,0.22),(2.27,0.02)]:
-            row=[]
-            for i in range(16):
-                ang=i*tau/16
-                scallop=0.016*(1.0-abs((i%2)*2-1)) if h<2.18 else 0.0
-                row.append((ux+(r+scallop)*cos(ang),h-scallop*0.6,uz+(r+scallop)*sin(ang)))
-            u_rows.append(row)
-        _open_shell(u_rows,mat='silk',th=0.008)
-        # Subtle rib spines underneath + ferrule tip
-        for i in range(0,16,2):
-            ang=i*tau/16
-            tube((ux,2.25,uz),(ux+0.67*cos(ang),1.945,uz+0.67*sin(ang)),0.005,'hair',4)
-        tube((ux,2.27,uz),(ux,2.33,uz),0.009,'hair',6,0.004)
-    elif pose==3:
-        # Smartphone held between hands
-        box(0,1.24,0.315,0.078,0.148,0.012,'hair')
-        box(0,1.24,0.308,0.068,0.132,0.006,'silk')
-    elif pose==8:
-        # Warm beverage cup in right hand
-        tube((0.08,1.13,0.24),(0.08,1.23,0.24),0.032,'silk',12,0.038)
-        tube((0.08,1.23,0.24),(0.08,1.245,0.24),0.040,'hair',12,0.038)
+    _make_head_and_hair({4:'cap',6:'short_crop',9:'parted_quiff'}[pose])
 
     emit('Fan'+str(pose))
 tube((0,0,-.5),(0,0,.5),.5,A,10)
