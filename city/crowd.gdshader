@@ -24,13 +24,13 @@ void vertex(){
   if(abs(UV2.x)>.01){
    float lead=s; // the right arm does the work
    vec4 arm=vec4(.06+.16*id.y,.07,.1,.22+.3*id.x); // forward, outward, inward twist, elbow
-   if(pose==1.) arm=vec4(2.7+.22*sin(t+s),-.22-.2*id.y,-.1,.35+.35*sin(t*1.+s*.7));
+   if(pose==1.) arm=vec4(2.7-.5*id.x*step(0.,s)+.22*sin(t+s),-.22-.2*id.y,-.1,.25+.9*fract(id.y*7.+s*.31)+.3*sin(t+s*.7));
    else if(pose==2.) arm=lead>0.?vec4(2.75+.25*sin(t),-.12+.22*sin(t*.5),0.,.28+.3*sin(t+1.)):vec4(.25,.1,.45,1.1);
    else if(pose==3.) arm=vec4(.75+.35*id.x,.06,.40+.22*sin(t*2.1),1.45);
    else if(pose==4.) arm=vec4(1.0+.25*id.x,.04,lead>0.?.30:.42,1.25-.25*id.y);
    else if(pose==5.) arm=vec4(.42,.05,1.12,1.72+.12*s);
    else if(pose==6.) arm=lead>0.?vec4(.35,.0,.05,1.9):vec4(.1,.06,.1,.3);
-   else if(pose==7.) arm=lead>0.?vec4(1.45+.1*sin(t*.3),.30-.7*id.y,0.,.15):vec4(.1,.06,.1,.4);
+   else if(pose==7.) arm=lead>0.?vec4(1.2+.1*sin(t*.3),.12-.3*id.y,0.,.5+.4*id.x):vec4(.1,.06,.1,.4);
    else if(pose==8.) arm=vec4(.42+.1*id.x,.05,.22,.85);
    vec3 root=vec3(s*.172,1.385,0.);
    vec3 p=VERTEX-root,n=NORMAL;
@@ -70,8 +70,8 @@ void fragment(){
  float h1=pick(id.x+.13),h2=pick(id.y+.71),h3=pick(id.x*3.1+id.y);
  vec3 skin=h1<.62?mix(vec3(.60,.37,.25),vec3(.74,.50,.36),h2):(h1<.84?vec3(.38,.21,.125):vec3(.17,.085,.05));
  vec3 hair=h2<.70?vec3(.016,.013,.012)*(1.+h3):(h2<.84?vec3(.085,.043,.022):(h2<.93?vec3(.22,.15,.075):(h3<.5?vec3(.42,.05,.20):vec3(.04,.26,.32))));
- // Real crowds wear black, navy, grey and white; one in five shows a colour.
- vec3 top=h3<.22?vec3(.020,.021,.025):(h3<.38?vec3(.030,.045,.095):(h3<.50?vec3(.15,.155,.165):(h3<.62?vec3(.50,.49,.47):(h3<.70?vec3(.21,.155,.09):(h3<.78?vec3(.055,.075,.045):(h3<.85?vec3(.38,.035,.030):(h3<.91?vec3(.55,.30,.02):(h3<.96?vec3(.02,.20,.30):vec3(.46,.05,.22)))))))));
+ // Real crowds wear black, navy, grey and white; one in six shows a colour, dulled by the night.
+ vec3 top=h3<.28?vec3(.020,.021,.025):(h3<.38?vec3(.030,.045,.095):(h3<.50?vec3(.15,.155,.165):(h3<.58?vec3(.36,.355,.345):(h3<.70?vec3(.21,.155,.09):(h3<.82?vec3(.055,.065,.045):(h3<.88?vec3(.20,.024,.022):(h3<.92?vec3(.30,.17,.03):(h3<.97?vec3(.022,.095,.15):vec3(.22,.04,.11)))))))));
  vec3 under=h2<.45?vec3(.56,.55,.53):(h2<.7?vec3(.035,.036,.04):vec3(.32,.07,.06));
  vec3 legs=h1<.45?vec3(.030,.043,.078):(h1<.72?vec3(.018,.018,.021):(h1<.88?vec3(.17,.135,.09):vec3(.13,.135,.14)));
  bool tee=h2>.62 && h3>.38;
