@@ -979,3 +979,9 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - `city/skyline.gdshader` and `distant.gdshaderinc` work in metres: floors, tenants and recessed panes hold at any tower size.
 - The mirror wall renders at 800×450. Cut that first if the canyon at 3200 m needs GPU time back.
 - **Other seeds:** long pieces placed off one stretch can meet the next bend. `on_road()` in `district.gd` leaves those out; run `tools/drive_through.gd` with a few `--seed=` values after adding any.
+
+**22 Dec · Hekla rebuild**
+- `tools/hekla_surfaces.py` writes the horizon range and the ice texture; `hekla_fall.gdshader` draws the lava falls in their rock channels.
+- The eruption jump crosses its own crater mesh (`crater()`). The coarse ground drops out of sight under it.
+- Vent cables hang to road level, so they stay more than 12 m from the centre line.
+- **Cost:** measured on frozen frames in turns with the old version, no GPU increase. To freeze a frame for timing, set both `game.race.paused` and the tree's `paused`; the tree's alone leaves the race running.

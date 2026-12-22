@@ -539,7 +539,7 @@ def pressure_ridge(name, seed, n, length, depth, height, material):
 
 def crag(name, seed, r, sq, material, n=34, k=22):
     """A fractured boulder: a sphere cut by random planes, then roughened by coherent noise at three scales."""
-    g = np.random.default_rng(seed); cuts = [(Vector(g.normal(size=3)).normalized(), g.uniform(.5, .84)) for _ in range(20)]; o = Vector(g.uniform(0, 90, 3)); rows = []
+    g = np.random.default_rng(seed); cuts = [(Vector(g.normal(size=3)).normalized(), g.uniform(.42, .74)) for _ in range(11)]; o = Vector(g.uniform(0, 90, 3)); rows = []
     for j in range(k + 1):
         th = pi * j / k; row = []
         for i in range(n):
@@ -575,12 +575,19 @@ def IceBridge():
 
 @obj
 def Icicles():
+    # A cluster grown out of the roof: roots flare and run 5 m up into the ice, so a sloping ceiling still covers them.
     g = np.random.default_rng(5)
-    for k in range(16):
-        x, z = g.normal() * 2.4, g.normal() * 2.4; L = 2 + g.random() ** 2 * 8
-        tube((x, .5, z), (x + g.normal() * .1, -L, z + g.normal() * .1), .22 + .05 * L, IC, 5, r2=.015)
-    blob((0, .8, 0), 4.2, IF, 9, 4, .3, 6, (1, .3, 1))
-    return emit('Icicles', 30)
+    for k in range(13):
+        a, d = g.uniform(0, tau), 3.6 * g.random() ** .7; x, z = d * cos(a), d * sin(a) * .8
+        L = 1.4 + 7.6 * g.random() ** 2.2 * (1.15 - d / 5); r0 = .15 + .05 * L; bx, bz = g.normal(size=2) * .03; n = 10; rows = []
+        lobe = g.uniform(0, tau, 3)
+        for t in [-1, -.35, -.12, -.03, .04, .12, .21, .31, .42, .54, .66, .78, .89, .97, 1]:
+            y = 5 * -t if t < 0 else -L * t
+            r = r0 * (1 + 2.2 * max(0, -t) ** .6) if t < 0 else r0 * (1 - t) ** .72 * (1 + .10 * sin(t * 31 + k)) + .008
+            rows.append([(x + bx * L * max(t, 0) ** 2 * 3 + r * (1 + .16 * sin(2 * u + lobe[0]) + .10 * sin(3 * u + lobe[1] + 2 * t)) * cos(u), y,
+                          z + bz * L * max(t, 0) ** 2 * 3 + r * (1 + .16 * sin(2 * u + lobe[0]) + .10 * sin(3 * u + lobe[1] + 2 * t)) * sin(u)) for u in [tau * i / n for i in range(n)]])
+        grid(rows, IC)
+    return emit('Icicles', 60)
 
 @obj
 def Crystal_A(): return pressure_ridge('Crystal_A',21,4,5.8,3.5,8,IF)
@@ -910,7 +917,7 @@ def Stalactite():
     for k in range(9):
         x, z = g.normal() * 2., g.normal() * 2.; L = 1.5 + g.random() ** 2 * 6
         shard((x, .6, z), (x + g.normal() * .2, -L, z + g.normal() * .2), .5 + .12 * L, BA, 5, 50 + k, 3)
-        sphere((x, -L - .05, z), .16, EL, 6, 3)
+        sphere((x, -L + .02, z), .07, EL, 10, 7)
     blob((0, .9, 0), 4, BA, 9, 4, .3, 42, (1, .3, 1))
     return emit('Stalactite', 30)
 
@@ -951,16 +958,6 @@ def Observatory():
     return emit('Observatory', 30)
 
 @obj
-def Dish():
-    lathe([(2.2, 0), (1.2, 2), (1.2, 8)], MS, 10)
-    mk = mark()
-    lathe([(.4, 0), (6, 1.6), (10, 4.6)], MW, 22, caps=(0, 0), orient=False)
-    for a in range(3): beam((6 * cos(tau * a / 3), 1.6, 6 * sin(tau * a / 3)), (0, 8.5, 0), .14, .14, MD)
-    sphere((0, 8.6, 0), .5, EC, 8, 4)
-    xform(mk, TR(0, 9, 0) @ RX(-.7))
-    return emit('Dish', 30)
-
-@obj
 def SteamVent():
     lathe([(4.6, -1), (3.6, .4), (1.9, 1.5), (1.1, 1.9), (.7, 1.2)], BA, 9, caps=(0, 0))
     lathe([(2.2, 1.3), (1.2, 1.95), (.8, 1.3)], 'sulphur', 9, caps=(0, 0))
@@ -969,6 +966,9 @@ def SteamVent():
 @obj
 def Boulder_A():
     return crag('Boulder_A', 61, 2.7, (1.2, .8, 1), BA)
+@obj
+def CraterRock():
+    return crag('CraterRock', 61, 2.7, (1.2, .8, 1), BA, 18, 12)   # hundreds of them
 @obj
 def Boulder_B():
     return crag('Boulder_B', 62, 2.4, (.95, 1.05, 1.15), BA)

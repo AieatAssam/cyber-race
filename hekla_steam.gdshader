@@ -8,6 +8,7 @@ uniform float rise=.25;
 uniform float scale=3.;
 uniform float density=1.;
 uniform float near=9.; // metres from the lens over which a sheet thins away
+uniform float soft=0.; // 1: thin ragged edges, kept clear of the sheet's own sides
 uniform vec3 lit:source_color=vec3(1.);
 uniform vec3 core:source_color=vec3(0.);
 uniform bool billboard=false;
@@ -31,14 +32,16 @@ void fragment(){
  float t=TIME*rise;
  vec2 p=vec2(UV.x,1.-UV.y)*scale+seed*17.;
  p.x+=(vn(vec2(p.y*.7-t,seed*9.))-.5)*.9;
- float n=vn(p*vec2(1.,.6)-vec2(0.,t))*.5+vn(p*2.3-vec2(.3,t*1.7))*.3+vn(p*5.1-vec2(0.,t*2.6))*.2;
  float y=1.-UV.y;
  float wdt=.08+.4*y;
  float shape=column?smoothstep(wdt,wdt*.25,abs(UV.x-.5+(vn(vec2(y*3.-t*.5,seed*5.))-.5)*.25*y))*smoothstep(0.,.05,y)*smoothstep(1.,.5,y)
   :smoothstep(.5,.15,abs(UV.x-.5))*smoothstep(.5,.2,abs(UV.y-.5));
+ shape*=mix(1.,smoothstep(.5,.34,abs(UV.x-.5)),soft);
+ if(shape<=0.) discard;
+ float n=vn(p*vec2(1.,.6)-vec2(0.,t))*.5+vn(p*2.3-vec2(.3,t*1.7))*.3+vn(p*5.1-vec2(0.,t*2.6))*.2;
  // Folded noise gives round lobes with creases between, and it cuts the edge.
  float puff=1.-(abs(vn(p*1.4-vec2(0.,t*.8))*2.-1.)*.6+abs(vn(p*3.3-vec2(.2,t*1.4))*2.-1.)*.3+abs(vn(p*7.7)*2.-1.)*.1);
- float a=smoothstep(.34,.78,shape*(.55+.5*n)+.55*(puff-.62))*smoothstep(0.,.12,shape);
+ float a=smoothstep(.34-.16*soft,.78+.34*soft,shape*(.55+.5*n)+.55*(puff-.62))*smoothstep(0.,.12+.35*soft,shape);
  // Relief: compare with the noise a little toward the light, so billows have lit shoulders and dark folds.
  vec2 pl=p+vec2(.16,.22);
  float relief=n-(vn(pl*vec2(1.,.6)-vec2(0.,t))*.5+vn(pl*2.3-vec2(.3,t*1.7))*.3+.1);
