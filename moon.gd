@@ -1657,7 +1657,7 @@ func _climb_rails():
 	_multi(m,rails,[],900.)
 
 # Rille chain: boulders down the walls and on the floor, survey masts and beacons on both rims,
-# and a cold Earthshine fill in each trench so the floor reads instead of going black.
+# and work lamps in each trench so the floor reads instead of going black.
 func _rille_dressing():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=track.course_seed+77
@@ -1675,14 +1675,17 @@ func _rille_dressing():
 				for k in 6:
 					var o:Vector3=upright(rim,Vector3(side*(30.+k*14.),0,0)).origin
 					marks.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(.7,.7,.7)),Vector3(o.x,height(o.x,o.z)+.6,o.z)))
-		var f:=upright(c)
-		var l=OmniLight3D.new()
-		l.light_color=Color(.62,.72,1.)
-		l.light_energy=3.
-		l.omni_range=95.
-		l.omni_attenuation=.6
-		l.position=f.origin+Vector3(0,-2.,0)
-		add_child(l)
+		# Work lamps down on the floor: light raking across it shows the rubble, light from above hid it.
+		for lamp in [[c+4.,-24.,Color(1.,.90,.77),38.],[c+26.,30.,Color(.80,.87,1.),20.]]:
+			stand("LightMast",lamp[0],lamp[1],0.)
+			var l=OmniLight3D.new()
+			l.light_color=lamp[2]
+			l.light_energy=lamp[3]
+			l.omni_range=110.
+			l.omni_attenuation=1.
+			var o:Vector3=upright(lamp[0],Vector3(lamp[1],0,0)).origin
+			l.position=Vector3(o.x,height(o.x,o.z)+7.,o.z)
+			add_child(l)
 	var m=BoxMesh.new()
 	m.material=_emit(Color(1.,.55,.15),6.)
 	_multi(m,marks,[],900.)
