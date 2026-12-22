@@ -22,10 +22,7 @@ var shape: Array
 var elevon := false
 
 func _triangle(a:Vector3,b:Vector3,c:Vector3,out:Vector3,finish:int):
-	var n := (b-a).cross(c-a).normalized()
-	var reverse := n.dot(out)>0.
-	if n.dot(out)<0.: n = -n
-	st.set_normal(n)
+	var reverse := (b-a).cross(c-a).dot(out)>0.
 	for vertex in [a,c if reverse else b,b if reverse else c]:
 		# Keep common seams welded while sweeping the entire wing, including ducts.
 		var t:=clampf(absf(vertex.x)/1.97,0.,1.)
@@ -34,25 +31,36 @@ func _triangle(a:Vector3,b:Vector3,c:Vector3,out:Vector3,finish:int):
 		st.set_uv(Vector2(finish,hinge))
 		st.add_vertex(Vector3(vertex.x*shape[0],vertex.y+shape[2]*t*t*t,vertex.z+shift))
 
+# Long lofts are splined between stations, and every section between its points.
 func _loft(rows:Array, finishes:Array, duct:=false, cap:=BLACK):
 	var section:=DUCT if duct else PROFILE
+	var count:=section.size()
+	var fine:=4 if rows.size()>=5 else 1
+	var steps:=(rows.size()-1)*fine
 	var previous:=PackedVector3Array()
-	for r in rows:
+	for k in steps+1:
+		var at:=mini(k/fine,rows.size()-2)
+		var r:=[]
+		for c in 5: r.append(cubic_interpolate(rows[at][c],rows[at+1][c],rows[maxi(at-1,0)][c],rows[mini(at+2,rows.size()-1)][c],k/float(fine)-at))
 		var center:=Vector3(hand*r[2],r[1],r[0]) if duct else Vector3(hand*r[0],r[1],r[2])
+		var across:=Vector3.RIGHT*hand if duct else Vector3.BACK
 		var points:=PackedVector3Array()
-		for p in section:
-			var across:=Vector3.RIGHT*hand if duct else Vector3.BACK
+		for i in count*3:
+			var j:=i/3
+			var p: Vector2=section[j].cubic_interpolate(section[(j+1)%count],section[j-1],section[(j+2)%count],(i%3)/3.)
 			points.append(center+across*p.x*r[3]+Vector3.UP*p.y*r[4])
 		for i in points.size():
 			var j:=(i+1)%points.size()
 			if not previous.is_empty():
 				var outward:Vector3=(points[i]+points[j]-2.*center).normalized()
-				var finish:int=finishes[i%finishes.size()]
+				var finish:int=finishes[(i/3)%finishes.size()]
+				st.set_smooth_group(0)
 				_triangle(previous[i],points[i],points[j],outward,finish)
 				_triangle(previous[i],points[j],previous[j],outward,finish)
-			if r==rows.front() or r==rows.back():
+			if k==0 or k==steps:
 				var axis:=Vector3.BACK if duct else Vector3.RIGHT*hand
-				_triangle(center,points[i],points[j],-axis if r==rows.front() else axis,cap)
+				st.set_smooth_group(-1)
+				_triangle(center,points[i],points[j],-axis if k==0 else axis,cap)
 		previous=points
 
 func build(side:int,profile:Array) -> ArrayMesh:
@@ -83,5 +91,6 @@ func build(side:int,profile:Array) -> ArrayMesh:
 	for x in [.66,.90]:
 		_loft([[2.21,.085,x,.104,.044],[2.22,.085,x,.096,.033]],[CYAN],true,CYAN)
 		_loft([[2.22,.085,x,.076,.018],[2.224,.085,x,.076,.018]],[HOT],true,HOT)
+	st.generate_normals()
 	st.index()
 	return st.commit()

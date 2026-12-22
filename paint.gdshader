@@ -86,15 +86,25 @@ void fragment(){
  float trim=(1.-smoothstep(.009-feather,.009+feather,abs(contour-.063)))*intact;
  float weave=sin(local.x*380.)*sin(local.z*308.)*(1.-smoothstep(.003,.014,feather));
  base_col=mix(base_col,vec3(.021,.032,.048)+.009*weave,insert*.92);
+ // Shut lines: doors, bonnet and rear deck. A 5 mm gap that thins out with distance.
+ float flank=smoothstep(.70,.74,rail)*step(local.y,.86);
+ float door=max(abs(local.z-.06)-.70+.16*(local.y-.55),max(.33-local.y,local.y-.80));
+ float bonnet=max(rail-.60-.05*local.z,1.02-local.z);
+ float deck=max(rail-.52,local.z+1.02);
+ float gap=flank>.5?door:(local.y>.42?(local.z>0.?bonnet:deck):1.);
+ float gap_aa=max(fwidth(gap),.0004);
+ gap=abs(gap);
+ float cut=(1.-smoothstep(.0025,.0025+gap_aa,gap))*min(1.,.005/gap_aa)*step(gap_aa,.05)*step(local.y,.95)*step(length(panel_origin.xz),1.);
+ base_col*=1.-.9*cut;
  ALBEDO=mix(base_col,vec3(.48,.59,.68),stripe*.53);
  ALBEDO=mix(ALBEDO,accent.rgb,trim);
 
- CLEARCOAT=clamp(1.-scrape*1.2-chip,0.,1.);
+ CLEARCOAT=clamp(1.-scrape*1.2-chip-cut,0.,1.);
  // Broaden small specular highlights on curved panels at distance.
  vec3 nx=dFdx(NORMAL),ny=dFdy(NORMAL);
  float variance=min(.032,.16*(dot(nx,nx)+dot(ny,ny)));
  CLEARCOAT_ROUGHNESS=sqrt(.0016+variance)+scrape*.24;
- METALLIC=mix(.8,.45,scrape);
+ METALLIC=mix(.8,.45,scrape)*(1.-cut);
  ROUGHNESS=clamp(.115+flake*.056+scrape*.48+scorch*.20,0.08,0.88);
  ROUGHNESS=sqrt(ROUGHNESS*ROUGHNESS+variance);
  float flash=max(damage,impact_flash)*(0.45+0.95*local_scar);
@@ -119,5 +129,5 @@ void fragment(){
   float gate=step(.68,hash13(vec3(floor(path*1.8+hash13(vec3(tick))),floor(local.z*1.25),tick)));
   repair_light+=vec3(.32,2.3,5.)*(1.-smoothstep(.005,.065,arc))*gate*smoothstep(.32,.68,wear);
  }
- EMISSION=accent.rgb*trim*(.45+.55*velocity)+repair_light+vec3(.14,.39,.66)*rim*(.17+.16*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape);
+ EMISSION=accent.rgb*trim*(.45+.55*velocity)+repair_light+vec3(.14,.39,.66)*rim*(.17+.16*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.039+.027*rim)*(1.-scrape)*(1.-cut);
 }

@@ -42,7 +42,8 @@ def bevel_cube(name, loc, scale, material, bevel=.06):
     return o
 
 def uv_sphere(name, loc, scale, material):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12, location=loc); o=bpy.context.object; o.name=name; o.scale=scale
+    big=max(scale)>.1
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=32 if big else 16, ring_count=20 if big else 10, location=loc); o=bpy.context.object; o.name=name; o.scale=scale
     bpy.ops.object.transform_apply(location=False,rotation=False,scale=True); o.data.materials.append(material)
     for p in o.data.polygons:p.use_smooth=True
     return o
@@ -90,6 +91,42 @@ def prism(name, profiles, material, bevel=.005, segments=2, smooth=True):
         mod=o.modifiers.new('Machined radii','BEVEL'); mod.width=bevel; mod.segments=segments
     o.modifiers.new('Weighted normals','WEIGHTED_NORMAL')
     return o
+
+def fair(rows, corner=.3, along=5, tip=.05):
+    """Fair a coarse loft: spline the stations, radius the section corners, taper both ends."""
+    rows=[[Vector(p) for p in r] for r in rows]
+    at=[0.]
+    for a,b in zip(rows,rows[1:]): at.append(at[-1]+(sum(b,Vector())-sum(a,Vector())).length/len(a))
+    end=at[-1]
+    stops={at[i]+(at[i+1]-at[i])*j/along for i in range(len(at)-1) for j in range(along)}|{end}
+    stops|={q for f in (.08,.3,.6,1.) for q in (tip*f,end-tip*f)} if tip else set()
+    def slope(i,k):
+        a,b=max(i-1,0),min(i+1,len(rows)-1)
+        return (rows[b][k]-rows[a][k])/(at[b]-at[a])
+    out=[]
+    for d in sorted(stops):
+        i=max(0,min(len(at)-2,sum(1 for a in at if a<=d)-1)); h=at[i+1]-at[i]; u=(d-at[i])/h
+        ring=[rows[i][k]*(2*u**3-3*u*u+1)+slope(i,k)*h*(u**3-2*u*u+u)+rows[i+1][k]*(3*u*u-2*u**3)+slope(i+1,k)*h*(u**3-u*u) for k in range(len(rows[i]))]
+        if tip:
+            e=min(1.,min(d,end-d)/tip); c=sum(ring,Vector())/len(ring); s=.5+.5*math.sqrt(1-(1-e)**2)
+            ring=[c+(q-c)*s for q in ring]
+        n=len(ring); soft=[]
+        for k in range(n):
+            q=ring[k]; a=q.lerp(ring[k-1],corner); b=q.lerp(ring[(k+1)%n],corner)
+            soft+=[tuple(a.lerp(q,v).lerp(q.lerp(b,v),v)) for v in (0.,1/3,2/3,1.)]
+        out.append(soft)
+    return out
+
+def floor(plan, low, high, name='Structural battery floor'):
+    return prism(name,fair([[(-w,y,low),(w,y,low),(w,y,high),(-w,y,high)] for y,w in plan],corner=.04),dark,bevel=0)
+
+def aerofoil(x, y, z_le, chord, z_te, thick, tip=1.):
+    """Closed aerofoil section at span x; tip rounds the plan towards mid-chord."""
+    ring=[]
+    for k in range(20):
+        s=.5*(1-math.cos(math.tau*k/20)); half=thick*1.45*math.sqrt(max(s,0.))*(1-.72*s)*tip
+        ring.append((x,y+chord*(.5+(s-.5)*tip),z_le+s*(z_te-z_le)-.006*math.sin(math.pi*s)+(half*.5 if k<10 else -half*.8)))
+    return ring
 
 def revolve_y(name, cx, cz, profile_yr, material, n=64, smooth=True):
     m=len(profile_yr)
@@ -145,7 +182,7 @@ roof=[]
 for y,w,h,z in [(-1.61,.67,.89,.74),(-1.17,.83,1.02,.73),(-.54,.885,1.26,.75),(-.12,.873,1.22,.77),(.47,.80,1.21,.79),(.98,.72,1.14,.83),(1.55,.72,1.045,.87),(2.32,.38,.78,.74)]:
     roof.append((y,mirror_half([(w*.93,z-.09),(w,z),(w*.91,z+.57*(h-z)),(w*.74,h-.047),(w*.45,h-.008),(.15*w,h)])))
 loft('Glazing | continuous solar canopy',roof,glass,.032)
-bevel_cube('Structural battery floor',(0,0,.16),(2.05,4.42,.16),dark,.07)
+floor([(-2.30,.42),(-2.12,.70),(-1.85,.92),(-1.4,1.0),(0,1.025),(1.6,1.025),(2.21,.98)],.08,.24)
 # Recessed spine heat-sink cavity, glowing HeatCore rib, and 7 individually pivoted Louvre0..Louvre6 blades.
 spine_cav_rows=[]
 for y_c,w_c,z_c in [(1.46,.39,1.03),(1.76,.34,.96),(2.06,.29,.87),(2.38,.23,.76)]:
@@ -292,7 +329,7 @@ for sign in [-1,1]:
         [(sign*.998,.42,.295),(sign*1.028,.42,.295),(sign*1.060,.525,.44),(sign*1.078,.60,.58),(sign*1.045,.60,.58),(sign*1.028,.525,.44)],
         [(sign*1.026,.68,.295),(sign*1.058,.68,.295),(sign*1.096,.785,.44),(sign*1.116,.86,.59),(sign*1.080,.86,.59),(sign*1.062,.785,.44)],
     ]
-    pod_ob=prism('SidePod'+side_tag,pod_rows,pearl,bevel=.005,segments=2)
+    pod_ob=prism('SidePod'+side_tag,fair(pod_rows,.2,tip=.09),pearl,bevel=0)
     bpy.context.scene.cursor.location=(sign*1.005,.25,.44)
     bpy.ops.object.select_all(action='DESELECT'); pod_ob.select_set(True); bpy.context.view_layer.objects.active=pod_ob
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
@@ -460,7 +497,7 @@ for variant in ('Sprint','Endurance'):
                 [(fx-.007,2.20,.70),(fx+.007,2.20,.70),(fx+.004,2.44,1.10),(fx-.004,2.44,1.10)],
                 [(fx-.006,2.24,.71),(fx+.006,2.24,.71),(fx+.003,2.30,.85),(fx-.003,2.30,.85)],
             ]
-            d_ob=prism('Dorsal'+side_tag,fin_stations,pearl,bevel=.004,segments=2)
+            d_ob=prism('Dorsal'+side_tag,fair(fin_stations,.42),pearl,bevel=0)
             bpy.context.scene.cursor.location=(fx,1.75,.76)
             bpy.ops.object.select_all(action='DESELECT'); d_ob.select_set(True); bpy.context.view_layer.objects.active=d_ob
             bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
@@ -481,14 +518,14 @@ for variant in ('Sprint','Endurance'):
                 pylon_sections.append([
                     (px,y_le,z_c),(px+t,ym,z_c),(px,y_te,z_c),(px-t,ym,z_c)
                 ])
-            extras.append(prism('Wing mount',pylon_sections,dark,bevel=.004,segments=2))
+            extras.append(prism('Wing mount',fair(pylon_sections,.35,tip=0),dark,bevel=0))
             # Slender chamfered endplates with raked leading edge and aero cutout.
             ex=d*1.135; t=.011
             ep_y=[1.94,1.98,2.05,2.25,2.45,2.44,2.36,2.24,2.04]
             ep_z=[1.19,1.30,1.375,1.365,1.345,1.26,1.16,1.13,1.13]
             ep_left=[(ex-t,y,z) for y,z in zip(ep_y,ep_z)]
             ep_right=[(ex+t,y,z) for y,z in zip(ep_y,ep_z)]
-            extras.append(prism('Endplate',[ep_left,ep_right],pearl,bevel=.004,segments=2))
+            extras.append(prism('Endplate',fair([ep_left,ep_right],.42,along=1,tip=0),pearl,bevel=.005,segments=3))
     if not fast:
         # Sculpted tapered cambered airfoil wing with a flush-recessed trailing-edge light strip.
         wing_rows=[]
@@ -545,16 +582,11 @@ def _clear_non_mechanical():
             bpy.data.objects.remove(ob,do_unlink=True)
 
 def _join_named(obs, name, origin_mode='BOUNDS', origin_loc=None):
-    bpy.ops.object.select_all(action='DESELECT')
-    for o in obs:
-        if o.type!='MESH':
-            o.select_set(True)
-    if any(o.type!='MESH' for o in obs):
-        bpy.context.view_layer.objects.active=next(o for o in obs if o.type!='MESH')
-        bpy.ops.object.convert(target='MESH')
+    # Apply modifiers first: a join keeps those of the active part and would subdivide them all.
     bpy.ops.object.select_all(action='DESELECT')
     for o in obs: o.select_set(True)
     bpy.context.view_layer.objects.active=obs[0]
+    bpy.ops.object.convert(target='MESH')
     bpy.ops.object.join()
     ob=bpy.context.object
     ob.name=name
@@ -568,7 +600,8 @@ def _join_named(obs, name, origin_mode='BOUNDS', origin_loc=None):
     return ob
 
 def _build_cockpit_and_floor(shell_parts, floor_w=1.82, seat_y=.26, helm_y=-.24):
-    shell_parts.append(bevel_cube('S_Floor',(0,0.05,.15),(floor_w,4.28,.13),dark,.05))
+    w=floor_w/2
+    shell_parts.append(floor([(-2.09,.55*w),(-1.9,.8*w),(-1.5,.96*w),(0,w),(1.6,w),(2.19,.93*w)],.085,.215,'S_Floor'))
     shell_parts.append(uv_sphere('S_Seat',(0,seat_y,.86),(.32,.18,.23),dark))
     shell_parts.append(uv_sphere('S_Helmet',(0,helm_y,.995),(.146,.175,.150),metal))
     shell_parts.append(uv_sphere('S_Visor',(0,helm_y-.08,1.02),(.150,.130,.080),dark))
@@ -618,33 +651,33 @@ for sign in (-1, 1):
             (sign*(xc-w),y,zb),(sign*(xc+w),y,zb),(sign*(xc+w*.92),y,zt-.08),
             (sign*(xc+.15*w),y,zt),(sign*(xc-.75*w),y,zt-.05)
         ][::sign])
-    spec_shell.append(prism('Spec_Pontoon',pont_rows,pearl,bevel=.012,segments=2))
+    spec_shell.append(prism('Spec_Pontoon',fair(pont_rows,.32,tip=.12),pearl,bevel=0))
     spec_shell.append(curve('Spec_Fang',[(sign*.58,-2.72,.21),(sign*.84,-2.28,.33),(sign*1.04,-1.72,.52)],accent,.018,resolution_u=8,bevel_resolution=3))
     spec_shell.append(curve('Spec_Skirt',[(sign*1.06,-1.85,.17),(sign*1.13,-.45,.15),(sign*1.16,1.15,.16),(sign*1.14,2.18,.34)],accent,.020,resolution_u=8,bevel_resolution=3))
     # Angular cyber-buttress fender
     fin_rows=[]
     for y,x,w,h in [(1.12,.94,.18,.98),(1.78,1.02,.20,.96),(2.26,.95,.21,.89),(2.56,.78,.16,.79)]:
         fin_rows.append([(sign*(x-w),y,h-.14),(sign*(x+w),y,h-.17),(sign*(x+w*.85),y,h+.04),(sign*(x-.85*w),y,h+.02)][::sign])
-    spec_ext.append(prism('Spec_Buttress',fin_rows,pearl,bevel=.008,segments=2))
+    spec_ext.append(prism('Spec_Buttress',fair(fin_rows,.3,tip=.16),pearl,bevel=0))
     # Active SidePod intake door
     pod_rows=[
         [(sign*.92,.14,.28),(sign*.97,.14,.28),(sign*1.02,.26,.56),(sign*.96,.26,.56)],
         [(sign*.97,.52,.27),(sign*1.04,.52,.27),(sign*1.09,.65,.58),(sign*1.01,.65,.58)],
         [(sign*1.01,.88,.27),(sign*1.09,.88,.27),(sign*1.14,1.02,.60),(sign*1.05,1.02,.60)],
     ]
-    pod_ob=prism('SidePod'+side_tag,pod_rows,pearl,bevel=.005,segments=2)
+    pod_ob=prism('SidePod'+side_tag,fair(pod_rows,.2,tip=.09),pearl,bevel=0)
     bpy.context.scene.cursor.location=(sign*.98,.25,.43)
     bpy.ops.object.select_all(action='DESELECT'); pod_ob.select_set(True); bpy.context.view_layer.objects.active=pod_ob
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
     # Canted gull-wing active rear aero blade (AeroWingL / AeroWingR)
     gw_parts=[]
     gw_rows=[]
-    for u in (0.0,.35,.75,1.0):
+    for u in (0.,.004,.02,.06,.35,.7,.9,.96,.985,1.):
         ax=sign*(.22+.62*u)
         y_le=2.04+.18*u; chord=.36-.07*u
         z_le=.82+.18*u; z_te=.76+.19*u
-        gw_rows.append([(ax,y_le,z_le),(ax,y_le+chord,z_te),(ax,y_le+chord,z_te+.016),(ax,y_le,z_le+.022)])
-    gw_parts.append(prism('Spec_WingBlade',gw_rows,dark,bevel=.003,segments=2))
+        gw_rows.append(aerofoil(ax,y_le,z_le+.011,chord,z_te+.008,.024,.55+.45*math.sqrt(1-(1-min(1.,.02+min(u,1-u)/.06))**2)))
+    gw_parts.append(prism('Spec_WingBlade',gw_rows,dark,bevel=0))
     gw_parts.append(curve('Spec_WingLED',[(sign*(.24+.58*u),2.38+.12*u,.77+.18*u) for u in (0.0,.5,1.0)],accent,.010,resolution_u=6,bevel_resolution=2))
     gw_parts.append(curve('Spec_WingCap',[(sign*(.24+.58*u),2.14+.16*u,.83+.18*u) for u in (0.0,.5,1.0)],pearl,.014,resolution_u=6,bevel_resolution=2))
     gw=_join_named(gw_parts,'AeroWing'+side_tag,'CURSOR',(sign*.48,2.14,.88))
@@ -708,7 +741,7 @@ for sign in (-1, 1):
         [(sign*1.04,.85,.18),(sign*1.34,.95,.18),(sign*1.34,.95,.46),(sign*1.04,.85,.44)],
         [(sign*.98,1.95,.24),(sign*1.26,2.05,.24),(sign*1.26,2.05,.52),(sign*.98,1.95,.50)],
     ]
-    hel_shell.append(prism('Hel_Strake',wing_strake,dark,bevel=.008,segments=2))
+    hel_shell.append(prism('Hel_Strake',fair(wing_strake,.25,tip=.12),dark,bevel=0))
     hel_shell.append(curve('Hel_WingEdge',[(sign*.95,-2.32,.29),(sign*1.33,-.90,.36),(sign*1.35,.95,.40),(sign*1.26,2.05,.46)],accent,.018,resolution_u=10,bevel_resolution=3))
     hel_shell.append(curve('Hel_FrontBlade',[(sign*.22,-2.62,.28),(sign*.64,-2.52,.36),(sign*.98,-2.28,.44)],accent,.020,resolution_u=6,bevel_resolution=3))
     # SidePod active intake door
@@ -717,19 +750,19 @@ for sign in (-1, 1):
         [(sign*1.12,.52,.35),(sign*1.19,.52,.35),(sign*1.24,.68,.66),(sign*1.16,.68,.66)],
         [(sign*1.14,.94,.35),(sign*1.22,.94,.35),(sign*1.27,1.10,.68),(sign*1.18,1.10,.68)],
     ]
-    pod_ob=prism('SidePod'+side_tag,pod_rows,pearl,bevel=.005,segments=2)
+    pod_ob=prism('SidePod'+side_tag,fair(pod_rows,.2,tip=.09),pearl,bevel=0)
     bpy.context.scene.cursor.location=(sign*1.14,.26,.50)
     bpy.ops.object.select_all(action='DESELECT'); pod_ob.select_set(True); bpy.context.view_layer.objects.active=pod_ob
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')
     # Wide outboard active split rear flaps (AeroWingL / AeroWingR)
     aw_p=[]
     aw_r=[]
-    for u in (0.0,.4,.8,1.0):
+    for u in (0.,.004,.02,.06,.35,.7,.9,.96,.985,1.):
         ax=sign*(.32+.60*u)
         y_le=2.16+.08*u; chord=.38-.06*u
         z_le=.78+.05*u; z_te=.72+.04*u
-        aw_r.append([(ax,y_le,z_le),(ax,y_le+chord,z_te),(ax,y_le+chord,z_te+.018),(ax,y_le,z_le+.024)])
-    aw_p.append(prism('Hel_Flap',aw_r,dark,bevel=.003,segments=2))
+        aw_r.append(aerofoil(ax,y_le,z_le+.012,chord,z_te+.009,.026,.55+.45*math.sqrt(1-(1-min(1.,.02+min(u,1-u)/.06))**2)))
+    aw_p.append(prism('Hel_Flap',aw_r,dark,bevel=0))
     aw_p.append(curve('Hel_FlapLED',[(sign*(.34+.56*u),2.51+.02*u,.725+.04*u) for u in (0.0,.5,1.0)],accent,.009,resolution_u=6,bevel_resolution=2))
     aw_p.append(curve('Hel_FlapCap',[(sign*(.34+.56*u),2.26+.06*u,.785+.05*u) for u in (0.0,.5,1.0)],pearl,.014,resolution_u=6,bevel_resolution=2))
     _join_named(aw_p,'AeroWing'+side_tag,'CURSOR',(sign*.62,2.20,.78))
@@ -741,7 +774,7 @@ for sign in (-1, 1):
         [(fx-.015,2.04,.49),(fx+.015,2.04,.49),(fx+.08*sign,2.30,1.08),(fx+.04*sign,2.30,1.08)],
         [(fx-.01,2.22,.50),(fx+.01,2.22,.50),(fx+.08*sign,2.38,.96),(fx+.04*sign,2.38,.96)],
     ]
-    d_ob=prism('Dorsal'+side_tag,d_rows,pearl,bevel=.004,segments=2)
+    d_ob=prism('Dorsal'+side_tag,fair(d_rows,.42),pearl,bevel=0)
     bpy.context.scene.cursor.location=(fx,1.85,.50)
     bpy.ops.object.select_all(action='DESELECT'); d_ob.select_set(True); bpy.context.view_layer.objects.active=d_ob
     bpy.ops.object.origin_set(type='ORIGIN_CURSOR')

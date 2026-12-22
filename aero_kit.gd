@@ -1,29 +1,39 @@
 extends RefCounted
 # Sections in model coordinates (half-span, elevation, tail distance, half chord,
 # half thickness). Loft both sides together, with a recessed luminous trailing edge.
+const SPAN := 6
+const SECTION: Array[Vector2] = [Vector2(1.,0.),Vector2(.97,.3),Vector2(.88,.6),Vector2(.72,.84),Vector2(.5,.97),Vector2(.24,1.),
+	Vector2(-.15,.82),Vector2(-.55,.5),Vector2(-.93,.18),Vector2(-1.,-.22),Vector2(-.5,-.5),Vector2(0.,-.68),Vector2(.52,-.72),Vector2(.82,-.5),Vector2(.96,-.25)]
+const LAMP := 8 # the section face that glows along the trailing edge
 var shell: SurfaceTool
 var light: SurfaceTool
 
 var parts := []
 var pivot := Vector3.ZERO
 
+# Rows are splined along the span and the tip is drawn in, so no station shows as a kink.
 func foil(rows: Array,side: float):
 	var last := []
-	for row in rows:
+	var ends := maxi(rows.size()-1,1)
+	for k in ends*SPAN+1:
+		var t := k/float(ends*SPAN)
+		var i := mini(k/SPAN,ends-1)
+		var row := []
+		for c in 5: row.append(cubic_interpolate(rows[i][c],rows[i+1][c],rows[maxi(i-1,0)][c],rows[mini(i+2,ends)][c],k/float(SPAN)-i))
+		var taper := sqrt(1.-pow(clampf((t-.8)/.2,0.,.985),2.))
 		var center := Vector3(row[0]*side,row[1],-row[2])-pivot
 		var ring := []
-		for p in [Vector2(1.,0.),Vector2(.72,.82),Vector2(.24,1.),Vector2(-.93,.18),Vector2(-1.,-.22),Vector2(.52,-.72)]:
-			ring.append(center+Vector3(0,p.y*row[4],p.x*row[3]))
+		for p in SECTION: ring.append(center+Vector3(0,p.y*row[4],p.x*row[3])*taper)
 		if last.is_empty():
-			for j in range(1,5): face(shell,ring[0],ring[j+1],ring[j],side)
+			for j in range(1,SECTION.size()-1): face(shell,ring[0],ring[j+1],ring[j],side)
 		else:
-			for j in 6:
-				var n := (j+1)%6
-				var surface := light if j==3 else shell
+			for j in SECTION.size():
+				var n := (j+1)%SECTION.size()
+				var surface := light if j==LAMP else shell
 				face(surface,last[j],last[n],ring[n],side)
 				face(surface,last[j],ring[n],ring[j],side)
 		last=ring
-	for j in range(1,5): face(shell,last[0],last[j],last[j+1],side)
+	for j in range(1,SECTION.size()-1): face(shell,last[0],last[j],last[j+1],side)
 
 func face(st: SurfaceTool,a: Vector3,b: Vector3,c: Vector3,side: float):
 	st.add_vertex(a)
