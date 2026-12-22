@@ -261,6 +261,8 @@ func progress():
 	if hints:
 		race.get_parent().console.card(self,Rect2(cx-234,25,468,84),Color("031124b8"),26,Color.TRANSPARENT)
 	var stride := 420./n
+	# A dark bed keeps the bar readable when it crosses a lit sign or the sun.
+	draw_rect(Rect2(cx-216,41,432,13),Color(.01,.03,.05,.5))
 	for i in n:
 		var x := cx-210+i*stride
 		slash(x,45,stride-2.,5,LINE)

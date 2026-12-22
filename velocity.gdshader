@@ -21,7 +21,9 @@ void fragment(){
  vec2 step_uv=v*amount*mask*.009;
  vec2 uv=SCREEN_UV;
  vec2 plume=(abs(v)-vec2(.055,.254))*vec2(31.,14.);
- uv.x+=heat*.0009*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
+ // Jet heat: broad swirls streaming back past the lens. One fast sine cut straight lines into a ripple.
+ float swirl=sin(uv.y*92.-TIME*29.+2.1*sin(uv.x*43.+TIME*7.))+.55*sin(uv.y*167.-TIME*43.+uv.x*71.);
+ uv.x+=heat*.00038*exp(-dot(plume,plume))*swirl;
  float bead=0.;
  if(cab*rain>0.) {
   for(int i=0;i<2;i++){
