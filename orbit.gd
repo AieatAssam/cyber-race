@@ -61,7 +61,6 @@ func build(route):
 	bounce.look_at(Vector3(-.48,.38,-.82))
 	_sky.shader = load("res://sky_orbit.gdshader")
 	_sky.set_shader_parameter("moon_rock",load("res://surfaces/moon/highland_albedo.png"))
-	_sky.set_shader_parameter("stars",load("res://surfaces/moon/stars.png"))
 	_sky.set_shader_parameter("earth",load("res://surfaces/orbit_earth.png"))
 	_sky.set_shader_parameter("layers",load("res://surfaces/orbit_weather.png"))
 	var noise := FastNoiseLite.new()
@@ -234,20 +233,55 @@ func _mesh(shape:String) -> Mesh:
 			m=_turned([Vector2(0,-.5),Vector2(.2,-.38),Vector2(.35,-.1),Vector2(.5,.4),Vector2(.5,.5),Vector2(.35,0),Vector2(.2,-.28),Vector2(0,-.4)])
 		"ball":
 			var sphere := SphereMesh.new()
-			sphere.radial_segments=24
-			sphere.rings=12
+			sphere.radial_segments=32
+			sphere.rings=16
 			m=sphere
 		"tube","cone","bell":
 			var tube := CylinderMesh.new()
 			tube.height=1.
 			tube.top_radius={"tube":.5,"cone":.02,"bell":.28}[shape]
 			tube.bottom_radius=.5
-			tube.radial_segments=24
+			tube.radial_segments=32
 			tube.rings=0
 			m=tube
-		_: m=BoxMesh.new()
+		_: m=_block()
 	_geometry[shape]=m
 	return m
+
+# A unit box whose faces are joined by zero-width strips: orbit_hull.gdshader opens them into a
+# chamfer of the same width in metres at any instance scale.
+func _block() -> Mesh:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var face:=func(corners:Array):
+		var middle:=Vector3.ZERO
+		for c in corners: middle+=c[0]+c[1]
+		if (corners[1][0]+corners[1][1]*.1-corners[0][0]-corners[0][1]*.1).cross(corners[2][0]+corners[2][1]*.1-corners[0][0]-corners[0][1]*.1).dot(middle)>0.: corners.reverse()
+		for i in range(1,corners.size()-1):
+			for c in [corners[0],corners[i],corners[i+1]]:
+				var n:Vector3=c[1]
+				var p:Vector3=c[0]
+				st.set_normal(n)
+				st.set_uv(Vector2(p.z if absf(n.x)>.5 else p.x,p.z if absf(n.y)>.5 else p.y)+Vector2(.5,.5))
+				st.set_uv2(Vector2.ONE)
+				st.add_vertex(p)
+	for a in 3:
+		var u:=Vector3.ZERO
+		var v:=Vector3.ZERO
+		var w:=Vector3.ZERO
+		u[a]=1.
+		v[(a+1)%3]=1.
+		w[(a+2)%3]=1.
+		for i in [-1,1]:
+			face.call([[(u*i-v-w)*.5,u*i],[(u*i+v-w)*.5,u*i],[(u*i+v+w)*.5,u*i],[(u*i-v+w)*.5,u*i]])
+			for j in [-1,1]: face.call([[(u*i+v*j-w)*.5,u*i],[(u*i+v*j+w)*.5,u*i],[(u*i+v*j+w)*.5,v*j],[(u*i+v*j-w)*.5,v*j]])
+	for x in [-1,1]:
+		for y in [-1,1]:
+			for z in [-1,1]:
+				var p:=Vector3(x,y,z)*.5
+				face.call([[p,Vector3(x,0,0)],[p,Vector3(0,y,0)],[p,Vector3(0,0,z)]])
+	st.generate_tangents()
+	return st.commit()
 
 func _flush(parent:Node3D):
 	for id in _batches:
@@ -276,69 +310,53 @@ func _ring(f:Transform3D,r:float,depth:float,width:float,key:String,count:=32,fi
 		_put(g,Vector3.UP*r,Vector3(2.*r*tan(PI/count)*fill,width,depth),key)
 
 func _spaceport():
-	var rng := RandomNumberGenerator.new()
-	rng.seed=62
 	_put(Transform3D.IDENTITY,Vector3(0,-3,-500),Vector3(5000,4,5500),"sea")
 	# Layered ridgeline behind the launch platforms.
-	var terrain := SurfaceTool.new()
-	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var noise := FastNoiseLite.new()
 	noise.seed=1961
 	noise.frequency=.0042
+	# Gullies and arêtes over the broad massif: 16 m facets, below the size of its shadows.
+	var crags := FastNoiseLite.new()
+	crags.seed=62
+	crags.frequency=.0052
+	crags.fractal_type=FastNoiseLite.FRACTAL_RIDGED
+	crags.fractal_octaves=5
+	var terrain := SurfaceTool.new()
+	terrain.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for side in [-1,1]:
-		for z in range(-2600,1200,32):
-			for x in range(320,1550,32):
-				for corner in [0,1,2,1,3,2]:
-					var dx:float=x+32*(corner%2)
-					var dz:float=z+32*(corner/2)
-					var h:=smoothstep(320.,1060.,dx)*(258.+noise.get_noise_2d(dx*side,dz)*335.)
-					terrain.add_vertex(Vector3(dx*side,h-16.,dz))
+		var first:int = 0 if side<0 else 238*78
+		for i in 238:
+			for j in 78:
+				var x:=320.+16.*j
+				var z:=-2600.+16.*i
+				var ramp:=smoothstep(320.,1060.,x)
+				var h:=ramp*(258.+noise.get_noise_2d(x*side,z)*335.)+ramp*(.3+.7*ramp)*crags.get_noise_2d(x*side,z)*105.
+				terrain.add_vertex(Vector3(x*side,h-16.,z))
+				if i==237 or j==77: continue
+				var a:=first+i*78+j
+				var quad:=[a,a+1,a+78,a+1,a+79,a+78]
+				if side<0: quad.reverse()
+				for k in quad: terrain.add_index(k)
 	terrain.generate_normals()
 	var range_mesh:=MeshInstance3D.new()
 	range_mesh.mesh=terrain.commit()
 	mats.ridge.cull_mode=BaseMaterial3D.CULL_DISABLED
+	mats.ridge.albedo_color=Color(.62,.55,.5)
+	mats.ridge.metallic=0.
+	mats.ridge.roughness=.95
+	mats.ridge.albedo_texture=load("res://surfaces/nature/rock_albedo.png")
+	mats.ridge.normal_enabled=true
+	mats.ridge.normal_texture=load("res://surfaces/nature/rock_normal.png")
+	mats.ridge.uv1_triplanar=true
+	mats.ridge.uv1_world_triplanar=true
+	mats.ridge.uv1_scale=Vector3.ONE*.011
 	range_mesh.material_override=mats.ridge
+	range_mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(range_mesh)
 	for s in range(-120,1850,80):
 		_section = floori(s/500.)
-		var f:Transform3D = track.frame(s)
-		_put(f,Vector3(0,-31,0),Vector3(9,60,6),"metal")
-		for side in [-1,1]:
-			var base := f.translated_local(Vector3(side*rng.randf_range(60,155),-f.origin.y,0))
-			_put(base,Vector3.ZERO,Vector3(84,12,74),"carbon")
-			var h := rng.randf_range(22,64)
-			if (s+side*80)%400==120:
-				# A low operations block between the tank farms.
-				_put(base,Vector3.UP*16,Vector3(70,22,53),"metal")
-				for j in 4:
-					_put(base,Vector3.UP*(10+4*j),Vector3(71,2,54),"carbon")
-					_put(base,Vector3.UP*(11+4*j),Vector3(71.2,.28,54.2),"white")
-				continue
-			for j in 3:
-				var tank:=base.translated_local(Vector3(-21+j*21,6,0))
-				_put(tank,Vector3.UP*h*.5,Vector3(17,h,17),"porcelain","tube")
-				_put(tank,Vector3.UP*h,Vector3(17,10,17),"metal","ball")
-				for k in [1.,4.,h-5.]: _put(tank,Vector3.UP*k,Vector3(17.3,1.4,17.3),"red","tube")
-				for rung in range(7,int(h)-1,4):
-					_put(tank,Vector3(0,rung,8.5),Vector3(2,.25,.65),"metal")
-				for x in [-.96,.96]: _put(tank,Vector3(x,h*.5,8.5),Vector3(.21,h,.28),"metal")
-			if s%240==120:
-				var tower:=base.translated_local(Vector3(0,0,-23))
-				for x in [-4,4]:
-					for z in [-4,4]:
-						_put(tower,Vector3(x,51,z),Vector3(1.4,102,1.4),"red")
-					for j in 10:
-						_put(tower,Vector3(x,6+10*j,0),Vector3(.62,13,.62),"red","box",Vector3(.68 if j%2 else -.68,0,0))
-				_put(tower,Vector3(-side*6,76,0),Vector3(13,3,3),"foil")
-				for k in 9: _put(tower,Vector3.UP*(k*10+18),Vector3(14,2,15),"porcelain")
-				_put(tower,Vector3.UP*105,Vector3(2,3,2),"fire")
-				var rocket := tower.translated_local(Vector3(-side*18,0,0))
-				_put(rocket,Vector3.UP*50,Vector3(12,82,12),"porcelain","tube")
-				_put(rocket,Vector3.UP*101,Vector3(12,20,12),"porcelain","cone")
-				for z in [-7,7]:
-					_put(rocket,Vector3(0,33,z),Vector3(5,46,5),"metal","tube")
-					_put(rocket,Vector3(0,60,z),Vector3(5,8,5),"porcelain","cone")
-				for h2 in [14,55,86]: _put(rocket,Vector3.UP*h2,Vector3(12.2,5,12.2),"carbon","tube")
+		_put(track.frame(s),Vector3(0,-31,0),Vector3(9,60,6),"metal")
+	_launch_complex()
 	for s in range(-160,3200,8):
 		_section = floori(s/500.)
 		var f:Transform3D = track.frame(s+4)
@@ -361,6 +379,134 @@ func _spaceport():
 		elif s in [1000,1136,1360,1600]:
 			_ring(f.translated_local(Vector3.UP*5.),15.,3.,1.8,"carbon")
 			_ring(f.translated_local(Vector3.UP*5.),14.,.8,.35,"fire")
+
+# The working launch complex from tools/orbit_kit.py: quays along both sides of the raised road carrying the
+# assembly halls, tank farms, control blocks and pads. Rows are s, side, metres from the centreline, object, yaw.
+const COMPLEX=[[150,1,150,"AssemblyHall",0.],[60,-1,92,"TankFarm",-PI*.5],[210,-1,88,"Control",0.],[400,-1,118,"LaunchTower",0.],[400,-1,118,"Rocket",0.],
+	[360,1,92,"TankFarm",-PI*.5],[520,1,138,"Crawler",0.],[590,-1,92,"TankFarm",-PI*.5],[PAD_S,1,112,"LaunchTower",0.],[930,-1,155,"AssemblyHall",0.],[960,1,88,"Control",0.],
+	[1130,1,92,"TankFarm",-PI*.5],[1240,-1,112,"LaunchTower",0.],[1240,-1,112,"Rocket",0.],[1330,1,130,"Crawler",PI*.5],[1420,-1,92,"TankFarm",-PI*.5],
+	[1500,1,120,"LaunchTower",0.],[1500,1,120,"Rocket",0.],[1660,-1,150,"AssemblyHall",0.],[1700,1,92,"TankFarm",-PI*.5]]
+const PAD_S=740
+const QUAY_Y=6.
+var _launch: Node3D
+var _trail: MultiMesh
+var _vents: MultiMesh
+var _trucks: Array[Node3D] = []
+var _clock:=0.
+
+# A level frame on the quay, x pointing away from the road.
+func _quay(s:float,side:int,d:float,yaw:=0.) -> Transform3D:
+	var f:Transform3D=track.frame(s)
+	var out:=Vector3(f.basis.x.x,0,f.basis.x.z).normalized()*side
+	var o:=f.origin+out*d
+	return Transform3D(Basis(out,Vector3.UP,out.cross(Vector3.UP))*Basis(Vector3.UP,yaw),Vector3(o.x,QUAY_Y,o.z))
+
+func _launch_complex():
+	var kit:={}
+	var paint:=ShaderMaterial.new()
+	paint.shader=preload("res://moon_crop.gdshader")
+	paint.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
+	var root=load("res://orbit/orbit_kit.glb").instantiate()
+	for item in root.find_children("*","MeshInstance3D",true,false):
+		for i in item.mesh.get_surface_count(): item.mesh.surface_set_material(i,paint)
+		kit[str(item.name)]=item.mesh
+	root.free()
+	for row in COMPLEX:
+		var up:=12. if row[3]=="Rocket" else 0.
+		_kit_node(kit[row[3]],_quay(row[0],row[1],row[2],row[4]).translated_local(Vector3.UP*up),2000.)
+	var n:=0
+	for s in range(-150,1900,100):
+		for side in [-1,1]:
+			_kit_node(kit["Apron_A" if n%3 else "Apron_B"],_quay(s,side,40.,0.),1500.)
+			n+=1
+	for i in 10: _trucks.append(_kit_node(kit.Truck,Transform3D.IDENTITY,700.))
+	_launch=_kit_node(kit.Rocket,Transform3D.IDENTITY,2600.)
+	var flame:=MeshInstance3D.new()
+	flame.mesh=_mesh("cone")
+	flame.material_override=mats.fire.duplicate()
+	flame.material_override.emission_energy_multiplier=14.
+	flame.transform=Transform3D(Basis(Vector3.RIGHT,PI).scaled_local(Vector3(9,64,9)),Vector3(0,-30,0))
+	flame.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_launch.add_child(flame)
+	var glare:=OmniLight3D.new()
+	glare.position=Vector3(0,-12,0)
+	glare.light_color=Color(1.,.6,.3)
+	glare.light_energy=30.
+	glare.omni_range=170.
+	_launch.add_child(glare)
+	# Exhaust: 12 billows across the pad, then 16 up the trail; and steady boil-off from the other pads and farms.
+	_trail=_steam(28,Vector2(95,80),false,1.9,.25)
+	var vents:=[]
+	for row in COMPLEX:
+		if row[3] not in ["TankFarm","LaunchTower"]: continue
+		var at:=_quay(row[0],row[1],row[2],row[4])
+		vents.append(at*(Vector3(43,55,12) if row[3]=="TankFarm" else Vector3(-6,14,14)))
+		vents.append(at*(Vector3(-8,30,10) if row[3]=="TankFarm" else Vector3(7,86,0)))
+	_vents=_steam(vents.size(),Vector2(26,46),true,2.4,.35)
+	for i in vents.size():
+		_vents.set_instance_transform(i,Transform3D(Basis.IDENTITY,vents[i]))
+		_vents.set_instance_color(i,Color(1.,.95,.92,.5))
+
+func _kit_node(m:Mesh,t:Transform3D,reach:float) -> MeshInstance3D:
+	var node:=MeshInstance3D.new()
+	node.mesh=m
+	node.transform=t
+	node.visibility_range_end=reach
+	add_child(node)
+	return node
+
+func _steam(count:int,size:Vector2,column:bool,scale_:float,rise:float) -> MultiMesh:
+	var m:=ShaderMaterial.new()
+	m.shader=preload("res://hekla_steam.gdshader")
+	for p in [["billboard",true],["column",column],["scale",scale_],["rise",rise]]: m.set_shader_parameter(p[0],p[1])
+	var q:=QuadMesh.new()
+	q.size=size
+	if column: q.center_offset=Vector3(0,size.y*.5,0)
+	q.material=m
+	var batch:=MultiMesh.new()
+	batch.transform_format=MultiMesh.TRANSFORM_3D
+	batch.use_colors=true
+	batch.mesh=q
+	batch.instance_count=count
+	var node:=MultiMeshInstance3D.new()
+	node.multimesh=batch
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.custom_aabb=AABB(Vector3(-900,-20,-2300),Vector3(1800,1500,2800))
+	add_child(node)
+	return batch
+
+# The launch follows race distance, so a restart or replay shows the same climb: ignition as the pad comes
+# into view, and the vehicle already high overhead when the road passes it.
+func _launch_tick(s:float,dt:float):
+	var live:=s<2300.
+	_launch.visible=live
+	var smoke:=-1 if live and get_parent().race.controls.options.get("Particles",1)>0 else 0
+	_trail.visible_instance_count=smoke
+	_vents.visible_instance_count=smoke
+	if not live: return
+	_clock+=dt
+	var pad:=_quay(PAD_S,1,112.).translated_local(Vector3.UP*12.)
+	var k:=maxf(0.,(s-330.)/520.)
+	var h:=620.*k*k*(.35+.65*minf(k,1.6))
+	_launch.transform=pad.translated_local(Vector3.UP*h)
+	var burn:=smoothstep(240.,300.,s)
+	for child in _launch.get_children(): child.visible=burn>0.
+	for i in 28:
+		var spread:=burn*(1.+.9*smoothstep(300.,900.,s))
+		var p:=Vector3.UP*(4.+5.*(i%3))+Vector3(sin(i*2.4),0,cos(i*2.4))*(12.+i*4.)*spread
+		var size:=.4+.5*spread
+		var a:=.85*burn
+		if i>=12:
+			var y:=h*(i-11.)/17.
+			p=Vector3(sin(i*1.7)*6.,y,cos(i*2.3)*6.)
+			size=.34+.3*spread*(1.-(i-12.)/20.)
+			a*=smoothstep(20.,90.,h)*.8
+		_trail.set_instance_transform(i,Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*maxf(size,.01)),pad*p))
+		_trail.set_instance_color(i,Color(1.,.92,.86,a))
+	for i in _trucks.size():
+		var side:=1 if i%2 else -1
+		var at:=fposmod(i*211.+_clock*(9.+i%4)*(1. if i%3 else -1.),1900.)-60.
+		_trucks[i].transform=_quay(at,side,52. if i%3 else 49.2,PI if (i%3>0)==(side<0) else 0.)
 
 func _corridor():
 	for relay in track.RELAYS:
@@ -675,8 +821,10 @@ func atmosphere(game,s:float):
 	var k:=smoothstep(1830.,4480.,s)
 	var env:Environment=game.env
 	env.fog_enabled=k<1.
-	env.fog_density=.0017*(1.-k)+.0035*exp(-pow((s-2690.)/210.,2.))
-	env.fog_light_color=Color("f4b298")
+	env.fog_density=.0008*(1.-k)+.0035*exp(-pow((s-2690.)/210.,2.))
+	env.fog_light_color=Color("c79a8c")
+	# The haze is only at the ground: left on the sky it turned space brown.
+	env.fog_sky_affect=.35*(1.-smoothstep(1830.,2900.,s))
 	var release:=exp(-pow((s-3200.)/62.,2.)) if not game.race.controls.options.get("Reduced motion",0) else 0.
 	env.tonemap_exposure=.96+.64*release
 	env.ambient_light_energy=.72-k*.31
@@ -692,6 +840,7 @@ func atmosphere(game,s:float):
 func _process(_dt):
 	var race=get_parent().race
 	if not race or not is_instance_valid(race.player): return
+	_launch_tick(race.distance,_dt)
 	# Drive from race distance so a restart or replay restores the same view.
 	for index in _rotors.size():
 		var rotor:=_rotors[index]

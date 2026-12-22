@@ -5,7 +5,13 @@ uniform vec4 paint:source_color;
 uniform sampler2D finish:filter_linear_mipmap,repeat_enable;
 varying vec2 metres;
 void vertex(){
-	metres=UV*vec2(length(MODEL_MATRIX[0].xyz)*2.,length(MODEL_MATRIX[1].xyz));
+	vec3 size=vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+	metres=UV*vec2(size.x*2.,size.y);
+	if(UV2.x>.5){
+		vec3 n=abs(NORMAL);
+		metres=n.x>.5?UV*size.zy:(n.y>.5?UV*size.xz:UV*size.xy);
+		VERTEX-=sign(VERTEX)*(1.-n)*min(vec3(.07)/max(size,vec3(.001)),vec3(.18));
+	}
 }
 void fragment(){
 	vec2 p=metres*vec2(.24,.33);

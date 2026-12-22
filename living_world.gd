@@ -120,7 +120,9 @@ func model(kind: String):
 				made.surface_set_material(0,skin)
 				library[kind]=made
 				return made
-			"probe": flyers()
+			"probe":
+				library[kind]=probe()
+				return library[kind]
 			_: array_mesh(kind=="dish")
 		surface.generate_normals()
 		surface.set_material(material)
@@ -159,7 +161,9 @@ func build(route):
 				kind="ice_dust"
 				tint=Color("45deff") if s<route.HEKLA_INTAKE else Color("bf83ff")
 			"moon":
+				if s%960!=160 or route.HABITATS.any(func(c): return absf(s-c[0])<c[1]+120.): continue
 				kind="dish"
+				distance=70.
 				height=10.
 				tint=Color("ff952a") if s<6500 else Color("50dbff")
 			"orbit":
@@ -211,26 +215,18 @@ func build(route):
 const CROSSINGS = {
 	"preserve": [650,1740,3120,4300,5700,6690,8380,9690,12340],
 	"ocean": [530,1460,2800,4270,5700,6320,7340,8620,11240,12600],
-	"hekla": [550,1340,2050,5720,7320,7940,11400,12450],
+	"hekla": [550,1340,2050,11400,12450],
 	"moon": [610,1720,2850,4330,5690,7460,9220,10440,12700],
 	"orbit": [4240,5080,5720,7470,8460,10200,11860]
 }
 var crossings := []
 var game
 
-func flyers():
-	# Foil-wrapped bus, bifacial cell banks, antenna and attitude lights.
-	beam(Vector3.FORWARD*2.,Vector3.BACK*2.,.94,Color(.78,.42,.08,.045))
-	beam(Vector3.LEFT*6.,Vector3.RIGHT*6.,.1,FRAME)
-	beam(Vector3.UP*2.,Vector3.DOWN*2.,.12,SHELL)
-	for side in [-1.,1.]:
-		var z := Vector3(0.,.68,1.12)
-		for i in 9:
-			var a: Vector3=Vector3.RIGHT*side*(1.1+i*.58)
-			var b: Vector3=a+Vector3.RIGHT*side*.54
-			strip([[a-z,a+z,0],[b-z,b+z,0]],Color(.024,.09,.26,.045))
-		var tip: Vector3=Vector3.RIGHT*side*6.34
-		beam(tip-z,tip+z,.065,LIGHT)
+func probe() -> Mesh:
+	var fleet:=preload("res://fleet.glb").instantiate()
+	var mesh:Mesh=fleet.find_child("Probe").mesh
+	fleet.free()
+	return mesh
 
 func add_crossings(route):
 	game=get_parent().get_parent()

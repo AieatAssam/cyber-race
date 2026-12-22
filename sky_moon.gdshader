@@ -1,13 +1,12 @@
 shader_type sky;
 // Airless sky: black with real stars, a hard white sun disc and Earth in its phase.
-uniform sampler2D stars:source_color,filter_linear_mipmap;
+#include "res://starfield.gdshaderinc"
 uniform sampler2D earth:source_color,filter_linear_mipmap;
 uniform vec3 earth_dir=vec3(.5,.38,-.78);
 uniform float earth_size=.052;
 void sky(){
  vec3 d=EYEDIR;
- vec2 uv=vec2(atan(d.x,d.z)/6.2831853+.5,acos(clamp(d.y,-1.,1.))/3.1415927);
- vec3 col=texture(stars,uv).rgb*.9;
+ vec3 col=starfield(d);
  // Stars wash out near the sun's glare but are not hidden by air.
  vec3 sd=LIGHT0_DIRECTION;
  float cs=dot(d,sd);

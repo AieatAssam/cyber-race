@@ -93,11 +93,11 @@ def surface(x, y):
     slope = np.gradient(ridges, axis=0)+np.gradient(ridges, axis=1)
     dry = clamp(1.16-abs(abs(lat)-24)/11 + n*.64)
     ice = clamp((abs(lat)-65)/10 + ridges*.52)
-    green = np.array([.145,.295,.145])
-    earth = mix(green, np.array([.79,.58,.345]), dry[...,None])
+    green = mix(np.array([.12,.2,.085]), np.array([.34,.3,.17]), clamp(.5+field(x, y, 48, 7, 61, .7)*1.6)[...,None])
+    earth = mix(green, np.array([.7,.53,.34]), dry[...,None])
     earth = mix(earth, np.array([.9,.95,.99]), ice[...,None])
     earth *= (.8+.28*n+.16*ridges+.65*slope)[...,None]
-    ocean = np.array([.016,.089,.236]) + coast[...,None]**.77*np.array([.01,.62,.48])
+    ocean = np.array([.012,.06,.17]) + coast[...,None]**1.6*np.array([.03,.24,.24])
     surface = np.where(land[...,None],earth,ocean)
     # Dense coastal strings and small clusters connected by branching lights.
     density = field(x,y,64,5,80,.66)
