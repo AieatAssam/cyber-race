@@ -189,7 +189,8 @@ func telemetry():
 	if race.pb > 0:
 		label("PB    "+clock(race.pb),48,207,17,ICE)
 	if race.nemesis != "":
-		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],48,245,18,RED)
+		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],72,245,18,WHITE)
+		slash(50,230,9,17,RED)
 	var x := width-48
 	var tier := 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
 	label(SECTOR_NAMES[race.track.stage][tier],x,57,20,VOLT,RIGHT,true)
