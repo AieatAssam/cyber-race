@@ -66,8 +66,8 @@ func build(city,driver):
 					block(n,"dark",Vector3(.29*side,-.29,0),Vector3(.045,.34,.47))
 			mesh(n,halo,"",Vector3(0,0,.4),Vector3.ONE)
 		else:
-			mesh(n,c.models.Shuttle if kind==0 else c.models.Train,"",Vector3.ZERO,Vector3.ONE*[.41,.29,.48,.21][kind])
-			for d in [-1,1]:
+			mesh(n,c.models[["Shuttle","Taxi","Train","Hauler"][kind]],"",Vector3.ZERO,Vector3.ONE*[.41,1.,.48,.9][kind])
+			for d in [-1,1] if kind%2==0 else []:
 				block(n,"white",Vector3(d*.39,0,-2.5),Vector3(.32,.18,.63))
 				block(n,"red",Vector3(d*.39,0,2.5),Vector3(.22,.14,1.1))
 			if kind==2: block(n,"amber",Vector3(0,.8,0),Vector3(1.5,.32,5))
@@ -112,19 +112,22 @@ func build(city,driver):
 					block(cargo,"amber",Vector3(0,d*2.5,2.51),Vector3(13,.21,.19))
 				label(cargo,"K  /  062",Vector3(0,0,2.6),.024)
 			7210:
+				var crane=preload("res://flyer.gd").new().crane()
+				c.mats.crane=ShaderMaterial.new()
+				c.mats.crane.shader=preload("res://flyer.gdshader")
 				for j in 36:
-					var bird=Node3D.new()
-					node.add_child(bird)
-					for d in [-1,1]:
-						var wing=block(bird,"pink" if j%4==0 else "ice",Vector3(d*.69,0,0),Vector3(1.55,.13,.38))
-						wing.rotation.y=d*.38
+					var bird=mesh(node,crane,"crane",Vector3.ZERO,Vector3.ONE*(1.25+.15*sin(j*5.)))
+					bird.rotation=Vector3(.12,-PI*.5+.14*sin(j*3.),0)
+					bird.set_instance_shader_parameter("phase",j*1.7)
+					bird.set_instance_shader_parameter("drift",.35)
+					bird.set_instance_shader_parameter("flap",11.)
 			8860:
 				for j in 6:
 					var t=track.frame(s+j*18)
 					c.hoop(t,23+j*.9,"alloy",1.6)
 					c.hoop(t,22+j*.9,"ice" if j%2 else "pink",.34)
 				c.flush_batches()
-				tickers.append(label(node,"LIVE",Vector3(0,10,0),.035))
+				tickers.append(label(node,"LIVE",Vector3(0,10,0),.025))
 				block(node,"dark",Vector3(0,10,-.4),Vector3(36,4.8,.6))
 			10185:
 				mesh(node,SphereMesh.new(),"alloy",Vector3.ZERO,Vector3(68,14,15))
@@ -168,6 +171,8 @@ func build(city,driver):
 		sounds.append(sound)
 		sound.play()
 func stands(s):
+	# No roof where one would cut the lanterns, the mirror wall, the hoops or the hinged fins.
+	var roofed=not s in [310,3260,3660,8830,9950]
 	for d in [-1,1]:
 		for j in 8:
 			var t=track.frame(s+j*8)
@@ -175,21 +180,39 @@ func stands(s):
 				var aisle=t.translated_local(Vector3(d*14.22,1,0))
 				var walker="Fan9" if (j+(1 if d>0 else 0))%2==0 and c.models.has("Fan9") else "Fan6"
 				c.batch(walker,aisle,Color(.76,.29,.055,-1.32-j*.022))
+			for y in [1.45,1.95]: c.cable(t*Vector3(d*13.86,y,4),t*Vector3(d*13.86,y,-4),.06)
+			for z in [-3,-1,1,3]: c.box("alloy",t,Vector3(d*13.86,1.45,z),Vector3(.06,1.1,.06))
+			# transit() stands a sign every 210 m; the ones on the left lean through the roof line.
+			var free=d>0 or absf(fposmod(s+j*8+105.,210.)-105.)>=11.
+			if free and s!=3260: c.box("dark",t,Vector3(d*22.4,6.6,0),Vector3(.3,4.2,7.9)) # the mirror wall would show its bare back
+			if roofed and free:
+				# Cantilever roof on raking frames, lit from under its front edge.
+				c.beam("alloy",t*Vector3(d*22.8,2,3.9),t*Vector3(d*22.6,12.2,3.9),.5,.6)
+				c.beam("alloy",t*Vector3(d*24.8,2,3.9),t*Vector3(d*22.6,9.4,3.9),.3,.3)
+				c.beam("alloy",t*Vector3(d*22.6,12.1,3.9),t*Vector3(d*15.2,13.1,3.9),.24,.42)
+				c.beam("alloy",t*Vector3(d*22.6,9.6,3.9),t*Vector3(d*17.6,12.5,3.9),.2,.26)
+				var roof=t.translated_local(Vector3(d*19,12.85,0)).rotated_local(Vector3.BACK,-d*.134)
+				c.box("dark",roof,Vector3.ZERO,Vector3(8.2,.16,8))
+				for z in 5: c.box("alloy",roof,Vector3(0,.12,z*1.6-3.2),Vector3(8.2,.1,.09))
+				c.box("alloy",roof,Vector3(-d*4.1,.02,0),Vector3(.2,.44,8))
+				c.box("white",roof,Vector3(-d*3.4,-.14,0),Vector3(.16,.09,6.6))
 			for h in 4:
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
-				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.12,.18,8))
+				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.07,.09,7.9))
+				c.batch("Seats",t.translated_local(Vector3(d*(15.32+h*2),h*1.4+1.,0)).rotated_local(Vector3.UP,0. if d>0 else PI))
 				for i in 9:
 					var phase=i*1.94+j*11.32+h*2.57+d
 					if cos(phase*13.)>.91: continue
 					if i%4==3 and sin(j+h)>.0: continue
-					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
+					var seated=(i+j+h)%3==0
+					var away=0. if seated else -.5+.18*cos(phase)
+					var p=t.translated_local(Vector3(d*(15.3+h*2+away),h*1.4+1.,i*.88-3.52+(0. if seated else .12*sin(phase)))).rotated_local(Vector3.UP,-d*PI*.5+(.12 if seated else .4)*sin(phase))
 					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
-					if (i+j+h)%4==0:
+					if seated:
 						pose=8 if (i+j*2+h+(1 if d>0 else 0))%2==0 and c.models.has("Fan8") else 7
 						p.origin-=p.basis.y*.44
-						c.box("dark",p,Vector3(0,.61,0),Vector3(.55,.37,.42))
 						phase+=pose*1.37
-					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase*1.3),.36+.32*sin(phase*3.),phase))
+					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.94+.1*sin(phase*5.))),Color(.29+.26*sin(phase),.17+.14*cos(phase*1.3),.36+.32*sin(phase*3.),phase))
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -256,10 +279,10 @@ func _process(dt):
 				if performance.visible and not reduced: c.get_parent().sun.light_energy+=.86
 			6070: performance.get_child(-1).position=Vector3(17*sin(phase*1.6),13+3*cos(phase),0)
 			7210:
+				c.mats.crane.set_shader_parameter("motion",.26+.74*opt.get("Animation",1))
 				for bird in performance.get_children():
 					var j=bird.get_index()
 					bird.position=Vector3(phase*42+sin(j*8.)*17,10+sin(j)*6+phase*9,-j*.64)
-					for wing in bird.get_children(): wing.rotation.z=signf(wing.position.x)*sin(clock*11+j)*.84
 			8860:
 				var order=[]
 				for j in 5: order.append([race._ai_s[j],race.NAMES[j]])
@@ -308,7 +331,7 @@ func infrastructure():
 		block(bot,"amber",Vector3(0,0,-1.08),Vector3(.66,.12,.1))
 		service.append([bot,wall.translated_local(Vector3(0,0,1.46)),at])
 		var walk=track.frame(at+52).translated_local(Vector3(0,11,0))
-		c.box("dark",walk,Vector3(0,-.42,0),Vector3(66,.84,4))
+		c.span(walk,-.7,66,4,1.3)
 		for side in [-1,1]:
 			c.box("ice",walk,Vector3(0,-.21,2*side),Vector3(66,.13,.14))
 			c.box("alloy",walk,Vector3(28*side,-12,0),Vector3(2,24,4))
@@ -427,8 +450,8 @@ func vistas():
 		mesh(self,pipe,"",Vector3.ZERO,Vector3.ONE).transform=t.rotated_local(Vector3.BACK,PI/2)
 		for i in range(-8,9):
 			var cuff=t.translated_local(Vector3(i*12,0,0)).rotated_local(Vector3.UP,PI/2)
-			c.hoop(cuff,3.8,"alloy",.54,20)
-			c.hoop(cuff.translated_local(Vector3.BACK*.45),3.8,"amber",.19,20)
+			c.hoop(cuff,3.8,"alloy",.54)
+			c.hoop(cuff.translated_local(Vector3.BACK*.45),3.8,"amber",.19)
 		for d in [-1,1]:
 			c.box("alloy",t,Vector3(d*66,-31,0),Vector3(5,58,7))
 			c.box("ice",t,Vector3(0,d*3.7,0),Vector3(196,.21,.4))

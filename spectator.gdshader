@@ -71,11 +71,17 @@ void vertex() {
 
 void fragment() {
 	vec3 skin = mix(vec3(0.20, 0.092, 0.062), vec3(0.76, 0.49, 0.36), clamp(coat.b * 1.08, 0.0, 1.0));
+	// Most of a real crowd wears black, navy, grey, denim, khaki and white; one coat in four is loud.
+	float pick = fract(style_hash.y * 7.13 + style_hash.x * 3.7);
+	vec3 plain = pick < 0.24 ? vec3(0.018, 0.019, 0.022) : (pick < 0.42 ? vec3(0.022, 0.034, 0.070)
+	           : (pick < 0.56 ? vec3(0.12, 0.125, 0.13) : (pick < 0.68 ? vec3(0.21, 0.165, 0.105)
+	           : (pick < 0.80 ? vec3(0.055, 0.068, 0.038) : (pick < 0.91 ? vec3(0.52, 0.51, 0.48) : vec3(0.16, 0.028, 0.022))))));
+	vec3 coat_col = mix(plain, coat, step(0.74, fract(style_hash.x * 5.3 + style_hash.y)));
 	vec3 denim_col = mix(vec3(0.032, 0.045, 0.078), vec3(0.072, 0.088, 0.115), style_hash.y);
 	vec3 hair_col = mix(vec3(0.024, 0.018, 0.020), vec3(0.11, 0.062, 0.038), smoothstep(0.55, 0.98, style_hash.x));
-	vec3 silk_col = mix(coat.brg * 0.72 + vec3(0.06), vec3(0.72, 0.70, 0.68), step(0.72, style_hash.y));
+	vec3 silk_col = mix(plain.brg * 0.8 + vec3(0.05), vec3(0.72, 0.70, 0.68), step(0.72, style_hash.y));
 
-	ALBEDO = fabric == 0 ? coat
+	ALBEDO = fabric == 0 ? coat_col
 	       : (fabric == 1 ? skin
 	       : (fabric == 2 ? denim_col
 	       : (fabric == 3 ? hair_col : silk_col)));
@@ -100,6 +106,26 @@ void fragment() {
 		}
 	}
 
+	// Folds gather at the elbows, waist and knees and run diagonally; knit and weave break up the flat fill.
+	if (fabric == 0 || fabric == 2 || fabric == 4) {
+		float near = 1.0 - smoothstep(9.0, 38.0, length(VERTEX));
+		float seed = style_hash.x * 40.0;
+		float pull = exp(-pow((local.y - 1.02) * 5.0, 2.0)) + exp(-pow((local.y - 0.50) * 6.0, 2.0)) + 0.35;
+		float around = atan(local.z, local.x);
+		// Diagonal pulls whose spacing drifts, so they never line up into bands.
+		float run = around * 4.0 + local.y * 21.0 + seed + 2.0 * sin(local.y * 11.0 + around * 2.0 + seed);
+		float cross_run = local.y * 33.0 - around * 3.0 + 2.6 * sin(around * 2.0 + local.y * 7.0 + seed * 1.7);
+		vec2 bend = vec2(cos(run), 0.6 * cos(cross_run));
+		float crease = 0.5 + 0.35 * sin(run) + 0.15 * sin(cross_run);
+		NORMAL = normalize(NORMAL + vec3(bend.x * 0.26, bend.y * 0.20, 0.0) * pull * near);
+		ALBEDO *= mix(1.0, 0.80 + 0.34 * crease, near * min(pull, 1.0));
+		ALBEDO *= mix(1.0, 0.9 + 0.2 * sin(local.y * 900.0) * sin(around * 160.0), near * (1.0 - smoothstep(0.0004, 0.002, fwidth(local.y))));
+	}
+	// Bodies shade themselves: under the arms, between the legs and below a hem.
+	float shade = mix(0.55, 1.0, smoothstep(0.0, 0.95, local.y)) * mix(0.72, 1.0, smoothstep(0.02, 0.16, length(local.xz)));
+	ALBEDO *= shade;
+	AO = shade;
+
 	ROUGHNESS = fabric == 4 ? 0.52
 	          : (fabric == 3 ? 0.54
 	          : (fabric == 2 ? 0.82
@@ -112,5 +138,5 @@ void fragment() {
 	float rim = pow(1.0 - max(0.0, dot(NORMAL, VIEW)), 3.0);
 	EMISSION = ALBEDO * 0.08
 	         + mix(vec3(0.026, 0.27, 0.44), vec3(0.56, 0.042, 0.19), smoothstep(-0.3, 0.3, NORMAL.x))
-	           * rim * (fabric == 1 ? 0.14 : 0.36);
+	           * rim * (fabric == 1 ? 0.10 : 0.16);
 }

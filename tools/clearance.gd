@@ -58,6 +58,9 @@ class Scan extends "res://city.gd":
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
+	# A ring is hollow: test it as a chain of blocks, not as the box around it.
+	func hoop(t,r,key,width,depth=0.):
+		for j in 48: box(key,t.rotated_local(Vector3.BACK,TAU*j/48),Vector3(0,r,0),Vector3(r*TAU/48,width,depth if depth else width))
 	func flush_batches(): pass
 	func group_batch(): return Node3D.new()
 

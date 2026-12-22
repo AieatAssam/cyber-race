@@ -166,9 +166,9 @@ void fragment(){
  float wall_zone=edge_aa(7490.,s)*edge_aa(s,8460.);
  if(wall_zone>.01){
   float mag_rail=edge_aa(8.65,x)*edge_aa(x,9.10)+edge_aa(2.35,x)*edge_aa(x,2.75);
-  float flux_chev=band(-(s-abs(x)*1.1+TIME*24.)*.18,.28)*edge_aa(x,8.4);
+  float flux_chev=band(-(s-abs(x)*1.1+TIME*24.)*.18,.06)*edge_aa(3.1,x)*edge_aa(x,8.4);
   vec3 mag_col=mix(vec3(.08,.78,1.35),vec3(.55,.24,1.35),.5+.5*sin(s*.08-TIME*6.));
-  EMISSION+=mag_col*wall_zone*(mag_rail*.85+flux_chev*.26);
+  EMISSION+=mag_col*wall_zone*(mag_rail*.85+flux_chev*.4);
  }
  if(planar>.0){
   vec2 offset=ripple_vec*.05+vec2(aggregate,sheen-.5)*.002*(1.-pool);

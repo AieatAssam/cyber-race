@@ -3,12 +3,47 @@ var track
 var rng=RandomNumberGenerator.new()
 var batches={}
 var mats={}
-var cube=BoxMesh.new()
+var cube=bevelled()
 var tower_mesh=ArrayMesh.new()
 var glass=ShaderMaterial.new()
 var occupied={}
 var models={}
 var modules={}
+# Unit box with zero-width faces along its edges and corners. UV2 marks it for
+# cladding.gdshaderinc, which opens them into a bevel; other shaders see a plain box.
+func bevelled():
+	var a=BoxMesh.new().get_mesh_arrays()
+	var p=a[Mesh.ARRAY_VERTEX]
+	var n=a[Mesh.ARRAY_NORMAL]
+	var idx=Array(a[Mesh.ARRAY_INDEX])
+	var add=func(i,j,k):
+		var q=[i,j,k].map(func(v):return p[v]*.8+n[v]*.1)
+		var out=(q[1]-q[0]).cross(q[2]-q[0]).dot(n[i]+n[j]+n[k])
+		idx.append_array([i,k,j] if out>0. else [i,j,k])
+	for i in 24:
+		for j in range(i+1,24):
+			if not p[i].is_equal_approx(p[j]): continue
+			for k in range(j+1,24):
+				if p[i].is_equal_approx(p[k]): add.call(i,j,k)
+			# The other end of this edge, joined once.
+			var along=n[i].cross(n[j]).abs()
+			if p[i].dot(along)>0.: continue
+			var far=p[i]+along
+			for k in 24:
+				if not p[k].is_equal_approx(far): continue
+				if n[k].is_equal_approx(n[i]):
+					add.call(i,j,k)
+				elif n[k].is_equal_approx(n[j]):
+					for m in 24:
+						if p[m].is_equal_approx(far) and n[m].is_equal_approx(n[i]): add.call(m,j,k)
+	var mark=PackedVector2Array()
+	mark.resize(24)
+	mark.fill(Vector2(0,7))
+	a[Mesh.ARRAY_INDEX]=PackedInt32Array(idx)
+	a[Mesh.ARRAY_TEX_UV2]=mark
+	var box_mesh=ArrayMesh.new()
+	box_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+	return box_mesh
 func load_models():
 	var distant=ShaderMaterial.new()
 	distant.shader=load("res://distant.gdshader")
@@ -44,6 +79,7 @@ func load_models():
 		inset.set_shader_parameter("tint",mats[key].albedo_color)
 		inset.set_shader_parameter("power",mats[key].emission_energy_multiplier*.69)
 		insets[key]=inset
+	mats.suede=mats.dark
 	var library=load("res://kits.glb").instantiate()
 	mats.stone=metal("a39389")
 	mats.stone.set_shader_parameter("concrete",true)
@@ -154,8 +190,13 @@ func batch(key,t,custom=Color.WHITE):
 	if not batches.has(key): batches[key]=[]
 	batches[key].append([t,custom])
 
+# Custom alpha seeds the weathering in cladding.gdshaderinc.
+func soiled(p):
+	return Color(1,1,1,.02+.98*fposmod(p.dot(Vector3(.131,.071,.173)),1.))
+
 func box(key,t,pos,size):
-	batch(key,t.translated_local(pos).scaled_local(size))
+	t=t.translated_local(pos)
+	batch(key,t.scaled_local(size),soiled(t.origin))
 
 func cable(a,b,diameter,sag=0.):
 	var prev=a
@@ -169,18 +210,19 @@ func cable(a,b,diameter,sag=0.):
 func beam(key,a,b,width,depth):
 	var v=b-a
 	var up=Vector3.UP if abs(v.normalized().y)<.99 else Vector3.RIGHT
-	batch(key,Transform3D(Basis.looking_at(v,up).scaled_local(Vector3(width,depth,v.length()+.04)),(a+b)*.5))
+	batch(key,Transform3D(Basis.looking_at(v,up).scaled_local(Vector3(width,depth,v.length()+.04)),(a+b)*.5),soiled(a))
 
 func flush_batches():
 	if batches.has("Barrier"): batches.RailFar=batches.Barrier
-	for key in batches:
+	for id in batches:
+		var key=id.get_slice("@",0)
 		var mm=MultiMesh.new()
 		mm.transform_format=MultiMesh.TRANSFORM_3D
 		mm.use_custom_data=true
-		mm.mesh=models.get(key,tower_mesh as Mesh if key=="glass" else cube)
-		mm.instance_count=batches[key].size()
+		mm.mesh=models.get(id,tower_mesh as Mesh if key=="glass" else cube)
+		mm.instance_count=batches[id].size()
 		for i in mm.instance_count:
-			var item=batches[key][i]
+			var item=batches[id][i]
 			mm.set_instance_transform(i,item[0])
 			mm.set_instance_custom_data(i,item[1])
 		var node=MultiMeshInstance3D.new()
@@ -204,7 +246,7 @@ func flush_batches():
 			node.layers=16
 			if key in ["Fan6","Fan9"]: node.extra_cull_margin=10
 		if key.begins_with("Fan") or key=="Ribbon":
-			node.visibility_range_end=66 if key!="Ribbon" else 270
+			node.visibility_range_end=105 if key!="Ribbon" else 270
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key=="Subdeck":
 			node.layers=16
@@ -232,9 +274,9 @@ func flush_batches():
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			node.visibility_range_end=650
 		if key=="Barrier": node.visibility_range_end=220
-		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train","Orchard","Spire","Mirror","water","Bell","Frame","Guide","Saddle"]:
+		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train","Seats","Orchard","Spire","Mirror","water","Bell","Frame","Guide","Saddle"]:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","Kiosk","Garden","Farm"]:
+		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","Kiosk","Garden","Farm","Seats"]:
 			node.visibility_range_end=110 if key=="Garden" else 270
 		if key=="RailFar":
 			node.visibility_range_begin=160
@@ -405,7 +447,7 @@ func road():
 				box("stud_white",mid,Vector3(d*3.69,.015,0),Vector3(.11,.03,.19))
 			if s%8==0: box("stud_white",mid,Vector3(d*10.91,.25,0),Vector3(.09,.18,.41))
 		if not clear and s%48==0 and (s<7500 or s>8450):
-			box("alloy",Transform3D(Basis.IDENTITY,a.origin),Vector3(0,-a.origin.y*.5-4,0),Vector3(5,a.origin.y+2,5))
+			batch("Pier",Transform3D(Basis.IDENTITY,Vector3(a.origin.x,-5,a.origin.z)).scaled_local(Vector3(.55,(a.origin.y+2)/100.,.55)))
 			for d in [-1,1]:
 				beam("dark",a*Vector3(0,-14,0),a*Vector3(d*10,-1,0),2,2)
 				if s%210>18 and s%210<142: batch("Mast",a.translated_local(Vector3(d*11.8,0,0)).rotated_local(Vector3.UP,PI if d<0 else 0.))
@@ -461,19 +503,68 @@ func road():
 
 func gate(s,title):
 	var t=track.frame(s)
+	var finish=s==13000
 	for d in [-1,1]:
-		box("dark",t,Vector3(d*12,5,0),Vector3(1.8,12,2))
-		box("amber",t,Vector3(d*11.4,5,1.05),Vector3(.32,10,.1))
-	box("dark",t,Vector3(0,10,0),Vector3(26,3.7,2))
-	box("white",t,Vector3(0,8.21,1),Vector3(25,.12,.08))
+		# Laced twin-column tower on a cast plinth.
+		box("stone",t,Vector3(d*12.5,-.3,0),Vector3(2.2,2,3.4))
+		box("dark",t,Vector3(d*12.5,.95,0),Vector3(1.7,.5,2.9))
+		for z in [-1,1]:
+			box("alloy",t,Vector3(d*12.3,6.8,z*1.05),Vector3(.52,11.6,.52))
+			box("alloy",t,Vector3(d*13.15,6.8,z*.8),Vector3(.26,11.6,.26))
+		for y in 6:
+			var lo=1.4+y*1.8
+			beam("alloy",t*Vector3(d*12.3,lo,1),t*Vector3(d*12.3,lo+1.8,-1),.13,.13)
+			beam("alloy",t*Vector3(d*12.3,lo,-1),t*Vector3(d*12.3,lo+1.8,1),.13,.13)
+			box("dark",t,Vector3(d*12.7,lo,0),Vector3(1.1,.16,2.3))
+		box("dark",t,Vector3(d*12.02,5,1.36),Vector3(.5,8.6,.16))
+		box("amber",t,Vector3(d*12.02,5,1.45),Vector3(.2,8.2,.08))
+		box("dark",t,Vector3(d*13.4,2,1.1),Vector3(.8,1.7,.7))
+		cable(t*Vector3(d*13.4,2.8,1),t*Vector3(d*12.8,8.6,1),.07,.4)
+		if finish:
+			for y in 8:
+				for x in 2: box("white" if (x+y)%2 else "dark",t,Vector3(d*(12.75+x*.62),2.2+y*.62,1.52),Vector3(.6,.6,.08))
+	# Box truss header: four chords, zigzag webs and cross frames.
+	for z in [-1,1]:
+		for y in [8.75,12.2]: box("alloy",t,Vector3(0,y,z*1.05),Vector3(26.2,.34,.34))
+		for x in range(-6,6):
+			beam("alloy",t*Vector3(x*2.05,8.75,z*1.05),t*Vector3(x*2.05+1.025,12.2,z*1.05),.15,.15)
+			beam("alloy",t*Vector3(x*2.05+1.025,12.2,z*1.05),t*Vector3(x*2.05+2.05,8.75,z*1.05),.15,.15)
+	for x in range(-6,7):
+		box("dark",t,Vector3(x*2.05,12.2,0),Vector3(.12,.12,2))
+		box("dark",t,Vector3(x*2.05,8.75,0),Vector3(.12,.12,2))
+	# LED cabinet wall in a framed bezel, hung in front of the truss.
+	box("dark",t,Vector3(0,10.5,1.42),Vector3(20.4,2.7,.34))
+	for x in range(-4,5): box("carbon",t,Vector3(x*2.2,10.5,1.61),Vector3(2.16,2.36,.07))
+	for d in [-1,1]:
+		box("alloy",t,Vector3(0,10.5+d*1.36,1.5),Vector3(20.8,.15,.6))
+		box("alloy",t,Vector3(d*10.32,10.5,1.5),Vector3(.15,2.85,.6))
+		box("white",t,Vector3(0,10.5+d*1.23,1.68),Vector3(20,.05,.06))
+		box("red" if finish else "amber",t,Vector3(d*11.6,12.62,.9),Vector3(.3,.34,.3))
+	for x in range(-5,6):
+		box("dark",t,Vector3(x*2.05,8.5,1.2),Vector3(.75,.3,.5))
+		box("white",t,Vector3(x*2.05,8.33,1.2),Vector3(.55,.05,.34))
+	if finish:
+		for x in range(-20,20):
+			for y in 2: box("white" if (x+y)%2 else "dark",t,Vector3(x*.51+.255,12.66+y*.5,1.42),Vector3(.5,.49,.12))
 	var label=Label3D.new()
 	label.text=title
 	label.font_size=112
-	label.pixel_size=.018
+	label.pixel_size=.0185
 	label.outline_size=0
 	label.modulate=Color(1,.92,.59)
-	label.transform=t.translated_local(Vector3(0,10,1.08))
+	label.transform=t.translated_local(Vector3(0,10.5,1.7))
 	add_child(label)
+
+# Girder deck for the overhead crossings: edge beams, cross ribs, pipe runs and drip rails.
+func span(t,y,length,width,depth):
+	box("dark",t,Vector3(0,y,0),Vector3(length,depth*.45,width))
+	for d in [-1,1]:
+		box("alloy",t,Vector3(0,y-depth*.12,d*width*.5),Vector3(length,depth*.8,.36))
+		for e in [-1,1]: box("dark",t,Vector3(0,y-depth*.12+e*depth*.4,d*width*.5),Vector3(length,.16,.9))
+		beam("Duct",t*Vector3(-length*.5,y-depth*.44,d*width*.22),t*Vector3(length*.5,y-depth*.44,d*width*.22),.5,.5)
+	for x in range(-int(length/12.),int(length/12.)+1):
+		box("dark",t,Vector3(x*6,y-depth*.36,0),Vector3(.5,depth*.36,width-.5))
+		for d in [-1,1]: box("dark",t,Vector3(x*6,y-depth*.12,d*(width*.5+.24)),Vector3(.22,depth*.76,.3))
 
 func terminal(point):
 	# Each pier stays vertical even when the crossing guideway banks.
@@ -491,7 +582,7 @@ func transit():
 		var t=track.frame(s).rotated_local(Vector3.UP,rng.randf_range(-.48,.48))
 		var y=rng.randf_range(34,69)
 		if s%3==0: y=-38
-		box("dark",t,Vector3(0,y,0),Vector3(330,4,11))
+		span(t,y,330,11,4)
 		for d in [-1,1]:
 			terminal(t*Vector3(158*d,y-1.9,0))
 			box("ice",t,Vector3(0,y+.9,d*5.6),Vector3(330,.32,.3))
@@ -504,11 +595,20 @@ func transit():
 		for j in 32:
 			var t=track.frame(start+j*8)
 			var r=16+2.4*sin(j*.32)
-			for k in 16:
-				var ring=t.translated_local(Vector3(0,4,0)).rotated_local(Vector3.BACK,k*TAU/16+j*.048)
-				box("alloy" if j%4==0 else "dark",ring,Vector3(0,r,0),Vector3(r*.41,1.5,2.2))
-				if k%4==0 or j%4==0:
-					batch("pulse",ring.translated_local(Vector3(0,r-.81,0)).scaled_local(Vector3(r*.38,.14,.48)),Color(3,.35,.04) if start==5320 else Color(.03,1.35,2.8))
+			var hub=t.translated_local(Vector3(0,4,0))
+			hoop(hub.scaled_local(Vector3.ONE*(r/16.)),16.,"alloy" if j%4==0 else "dark",1.5,2.2)
+			for k in 64:
+				# Every fourth ring is lit all the way round, the rest in four arcs.
+				if j%4 and k%16>2: continue
+				var ring=hub.rotated_local(Vector3.BACK,(k-1)*TAU/64+j*.048)
+				batch("pulse",ring.translated_local(Vector3(0,r*.955,0)).scaled_local(Vector3(r*.0985,.12,.34)),Color(3,.35,.04) if start==5320 else Color(.03,1.35,2.8))
+			if j==31: continue
+			# Purlins and conduit tie the ribs into one vault.
+			var ahead=track.frame(start+j*8+8).translated_local(Vector3(0,4,0))
+			var next_r=16+2.4*sin((j+1)*.32)
+			for k in range(-3,4):
+				var up=Vector3(sin(k*.42),cos(k*.42),0)
+				beam("Duct" if k%2 else "dark",hub*(up*(r+1.05)),ahead*(up*(next_r+1.05)),.34,.5 if k%2==0 else .34)
 		flush_batches()
 	flush_batches()
 	gate(72,"S T R A T A    /    2 0 6 2")
@@ -676,10 +776,43 @@ func kinetic(key,kind):
 	mat.set_shader_parameter("kind",kind)
 	mats[key]=mat
 
-func hoop(t,r,key,width,count=48):
-	for j in count:
-		var a=t.rotated_local(Vector3.BACK,TAU*j/count)
-		box(key,a,Vector3(0,r,0),Vector3(r*TAU/count*1.02,width,width))
+# One smooth ring in the local XY plane, `width` thick and `depth` along its axis.
+func hoop(t,r,key,width,depth=0.):
+	if depth==0.: depth=width
+	var id="%s@%s/%s/%s"%[key,r,width,depth]
+	if not models.has(id): models[id]=ring_mesh(r,width,depth,key in ["alloy","dark"] and minf(width,depth)>1.)
+	batch(id,t,soiled(t.origin))
+
+func ring_mesh(r,width,depth,flanged):
+	var w=width*.5
+	var d=depth*.5
+	var b=minf(w,d)*.24
+	# Section faces as [from,to] in (radius,axis), bevelled where neighbours almost meet.
+	var faces=[[Vector2(-w,-d+b),Vector2(-w,d-b)]]
+	if flanged:
+		var f=w*.42
+		var g=d*.30
+		faces+=[[Vector2(b-w,d),Vector2(f-w,d)],[Vector2(f-w,d),Vector2(f-w,d-g)],[Vector2(f-w,d-g),Vector2(w-f,d-g)],[Vector2(w-f,d-g),Vector2(w-f,d)],[Vector2(w-f,d),Vector2(w-b,d)]]
+	else: faces.append([Vector2(b-w,d),Vector2(w-b,d)])
+	for i in faces.size(): faces.append([-faces[i][0],-faces[i][1]])
+	var steps=clampi(int(r*4.),40,192)
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in steps+1:
+		var turn=Basis(Vector3.BACK,TAU*i/steps)
+		for face in faces:
+			var n=(face[1]-face[0]).orthogonal().normalized()
+			for j in 2:
+				st.set_normal(turn*Vector3(0,-n.x,-n.y))
+				st.set_uv(Vector2(TAU*r*i/steps,j))
+				st.add_vertex(turn*Vector3(0,r+face[j].x,face[j].y))
+	var row=faces.size()*2
+	for i in steps:
+		for j in row:
+			var a=i*row+j
+			var c=i*row+(j+1)%row
+			for k in [a,a+row,c,c,a+row,c+row]: st.add_index(k)
+	return st.commit()
 
 var whale
 var ocean
@@ -704,7 +837,7 @@ func landmarks():
 					batch("air",a.scaled_local(Vector3(11,.33,.55)),Color(4,.15,.24,rng.randf()*26) if n%2 else Color(.1,2.,4.,rng.randf()*26))
 				if j in [2,4]:
 					for d in [-1,1]: terminal(flat*Vector3(d*155,y-3,0))
-					box("dark",flat,Vector3(0,y-2,0),Vector3(320,2,9))
+					span(flat,y-2,320,9,2)
 					box("pink",flat,Vector3(0,y-1,4.6),Vector3(320,.32,.25))
 			mist(flat.translated_local(Vector3(-16,2,0)),Vector3(14,22,27),.11)
 		if (s<2450 or s>4300) and (s<5900 or s>7020) and (s<7400 or s>8700):
@@ -762,14 +895,6 @@ func landmarks():
 			for y in 4:
 				batch("drones",t.translated_local(Vector3(x*.96,15-abs(x)*.61+y*.89,0)).scaled_local(Vector3.ONE*.63),Color(.3,6.,3.,rng.randf()))
 		flush_batches()
-	var veil=MeshInstance3D.new()
-	veil.mesh=QuadMesh.new()
-	veil.mesh.size=Vector2(190,130)
-	veil.transform=track.frame(4300)
-	veil.material_override=ShaderMaterial.new()
-	veil.material_override.shader=load("res://hologram.gdshader")
-	veil.material_override.set_shader_parameter("curtain",true)
-	add_child(veil)
 	for s in range(4500,5750,8):
 		var t=rail(s)
 		reserve(t.origin,6)
@@ -792,7 +917,7 @@ func landmarks():
 		box("dark",a,Vector3(0,52,-2),Vector3(5,25,8))
 		box("alloy",a,Vector3(0,52,3),Vector3(2.4,25,2))
 		box("white",a,Vector3(0,63,4.1),Vector3(1.6,2,.4))
-	for r in [39,40,64]: hoop(fusion,r,"amber" if r==40 else "alloy",.64,96)
+	for r in [39,40,64]: hoop(fusion,r,"amber" if r==40 else "alloy",.64)
 	for r in [46,58]:
 		for j in 96:
 			var a=fusion.rotated_local(Vector3.BACK,TAU*j/96.)
@@ -925,7 +1050,7 @@ func gantry(t,s):
 	for j in range(-3,4):
 		box(tone,t,Vector3(j*3.5,10.33,0),Vector3(3,.19,1))
 		box("alloy",t,Vector3(j*3.5,11,1),Vector3(.22,1.46,.52))
-	flood(t,Color("ffa04c") if tone=="amber" else Color("88deff"))
+	flood(t,Color("ffc896") if tone=="amber" else Color("88deff"))
 
 func flood(t,c):
 	var lamp=SpotLight3D.new()
@@ -933,7 +1058,7 @@ func flood(t,c):
 	lamp.spot_range=34
 	lamp.spot_angle=49
 	lamp.light_color=c
-	lamp.light_energy=76
+	lamp.light_energy=52
 	lamp.light_volumetric_fog_energy=2.1
 	lamp.distance_fade_enabled=true
 	lamp.distance_fade_begin=94
@@ -1069,7 +1194,7 @@ func specials():
 			hoop(hub,28,"amber",1.3)
 	flush_batches()
 	for s in [300,950,1100,1710,1750,2170,2240,2320,2680,2810,3120,3440,3650,3750,4280,4560,4720,5120,5320,5440,5650,6175,6320,6620,6920,7050,7200,7320,7800,7970,8140,8700,9040,9330,9750,10250,10580,10700,11190,11410,12100,12520]:
-		flood(track.frame(s),Color("70bfff") if s>=3000 and s<=4000 else Color("fc3f83") if s<4300 else Color("ff7724") if s<8700 else Color("75ddff"))
+		flood(track.frame(s),Color("70bfff") if s>=3000 and s<=4000 else Color("fc3f83") if s<4300 else Color("ffc9a0") if s<8700 else Color("75ddff"))
 
 func update_specials():
 	var cam=get_viewport().get_camera_3d()
@@ -1187,8 +1312,8 @@ func spectacles():
 			batch("glass",core.translated_local(Vector3.DOWN*42).scaled_local(Vector3(19,67,19)),Color(.5,.5,.7,.4))
 			for k in 7:
 				var ring=core.translated_local(Vector3.UP*(k*4)).rotated_local(Vector3.RIGHT,PI/2)
-				hoop(ring,10.4,"alloy",1.3,24)
-				hoop(ring.translated_local(Vector3.BACK*.91),10.4,"amber",.32,24)
+				hoop(ring,10.4,"alloy",1.3)
+				hoop(ring.translated_local(Vector3.BACK*.91),10.4,"amber",.32)
 			mist(core.translated_local(Vector3.UP*32),Vector3(19,23,19),.17)
 	flush_batches()
 	# An elevated aqueduct cascading between planted decks.
@@ -1261,17 +1386,20 @@ func hologram_depth(parent,outer,tone,radii):
 func orbital():
 	# World-fixed inclined orbital track, double hull with transfer stations.
 	var hub=Transform3D(Basis(Vector3.BACK,.19),track.frame(10100).origin+Vector3.UP*349)
+	# The sun-side ring: a pressure hull between two flanges, ribbed, with a lit seam on each edge.
+	var plane=hub.rotated_local(Vector3.RIGHT,PI*.5)
+	hoop(plane,1260,"dark",50,40)
+	for d in [-1,1]:
+		hoop(plane.translated_local(Vector3(0,0,24*d)),1260,"alloy",64,9)
+		for e in [-1,1]: hoop(plane.translated_local(Vector3(0,0,24*d)),1260+e*32.4,"amber",.9,1.6)
 	for j in 192:
 		var t=hub.rotated_local(Vector3.UP,j*TAU/192.)
-		var a=t*Vector3(0,0,-1260)
-		var b=hub.rotated_local(Vector3.UP,(j+1)*TAU/192.)*Vector3(0,0,-1260)
-		beam("dark",a,b,54,44)
-		for d in [-1,1]:
-			beam("alloy",a+hub.basis.y*24*d,b+hub.basis.y*24*d,66,11)
-			beam("amber",a+hub.basis.y*31*d,b+hub.basis.y*31*d,67,4)
-		if j%9==0:
-			box("alloy",t,Vector3(0,0,-1260),Vector3(74,98,78))
-			box("ice",t,Vector3(0,-32,-1260),Vector3(76,7,80))
+		box("alloy" if j%4==0 else "dark",t,Vector3(0,0,-1260),Vector3(7 if j%4==0 else 3,40,58))
+		if j%2: box("ice",t,Vector3(0,-7,-1234.6),Vector3(26,1.1,.5))
+		if j%12==0:
+			box("alloy",t,Vector3(0,0,-1260),Vector3(46,72,72))
+			box("dark",t,Vector3(0,0,-1260),Vector3(30,96,40))
+			for d in [-1,1]: box("ice",t,Vector3(0,34*d,-1260),Vector3(47,1.4,73))
 	# Default city cull range is shorter than the orbital radius.
 	var start=get_child_count()
 	flush_batches()

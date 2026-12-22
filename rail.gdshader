@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded,cull_disabled;
+#include "res://tube.gdshaderinc"
 varying float flux;
 void vertex(){
  // UV.x is the signed height from the centre of the continuous ribbon.
@@ -8,5 +9,5 @@ void vertex(){
  flux=.088/radius;
 }
 void fragment(){
- ALBEDO=vec3(.116,1.64,2.33)*flux*(1.-.36*smoothstep(.48,1.,abs(UV.x)));
+ ALBEDO=tube(vec3(.08,1.45,2.2),1.,1.-UV.x*UV.x)*flux;
 }

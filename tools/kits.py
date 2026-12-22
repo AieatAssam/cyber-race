@@ -4,7 +4,7 @@ from math import *
 from mathutils import Vector
 bpy.ops.wm.read_factory_settings(use_empty=True)
 materials={}
-verts=[]; faces=[]; tags=[]; vert_uvs=[]; vert_cols=[]; vert_norms=[]
+verts=[]; faces=[]; tags=[]; soft={}; vert_uvs=[]; vert_cols=[]; vert_norms=[]
 def _pad_attrs():
     missing=len(verts)-len(vert_uvs)
     if missing>0:
@@ -12,7 +12,9 @@ def _pad_attrs():
         vert_cols.extend([(0.12,0.24,0.06,1.0)]*missing)
         vert_norms.extend([None]*missing)
 
-def solid(rows,m):
+# `smooth` is the steepest angle in radians that still shades as one surface.
+def solid(rows,m,smooth=0):
+    if smooth: soft.update((i,smooth) for i in range(len(faces)+1,len(faces)+1+len(rows[0])*(len(rows)-1)))
     n=len(rows[0]); k=len(verts)
     for row in rows: verts.extend(row)
     faces.append(tuple(range(k,k+n)))
@@ -29,20 +31,34 @@ def emit(name,bevel=0,sub=0):
     mesh.from_pydata([(x,-z,y) for x,y,z in verts],[],faces)
     slots=list(dict.fromkeys(tags))
     for m in slots: mesh.materials.append(materials.setdefault(m,bpy.data.materials.get(m) or bpy.data.materials.new(m)))
-    for p,m in zip(mesh.polygons,tags):
-        p.material_index=slots.index(m); p.use_smooth=bool(sub) or m in ('leaf','bark','jacket','skin','hair','denim','silk','disc') or name in ('Drone','Duct','ExpressPod')
+    for i,(p,m) in enumerate(zip(mesh.polygons,tags)):
+        p.material_index=slots.index(m); p.use_smooth=i in soft or bool(sub) or m in ('leaf','bark','jacket','skin','hair','denim','silk','disc') or name in ('Drone','Duct','ExpressPod')
     leaf_idx=slots.index('leaf') if 'leaf' in slots else -1
     bm=bmesh.new(); bm.from_mesh(mesh)
     recalc_faces=[f for f in bm.faces if f.material_index!=leaf_idx]
     if recalc_faces: bmesh.ops.recalc_face_normals(bm,faces=recalc_faces)
+    # Round parts shade smooth along their length and stay crisp where they meet a cap or a step.
+    if soft and not sub:
+        bm.faces.ensure_lookup_table()
+        round_all=[i for i,m in enumerate(slots) if m in ('leaf','bark','jacket','skin','hair','denim','silk','disc')]
+        for e in bm.edges:
+            if len(e.link_faces)==2 and e.link_faces[0].material_index not in round_all and e.calc_face_angle()>min(soft.get(f.index,1.1) for f in e.link_faces): e.smooth=False
     bm.to_mesh(mesh); bm.free()
     ob=bpy.data.objects.new(name,mesh); bpy.context.collection.objects.link(ob)
+    if name in ('Cabin','Yoke'): ob.modifiers.new('Normals','WEIGHTED_NORMAL').keep_sharp=True
     if bevel:
-        mod=ob.modifiers.new('Fillet','BEVEL'); mod.width=bevel; mod.segments=1 if name.startswith(('Bay','Barrier','Habitat','Fusion','LiftBase')) else 2
+        mod=ob.modifiers.new('Fillet','BEVEL'); mod.width=bevel; mod.segments=1 if name.startswith(('Bay','Barrier','Habitat','Fusion','LiftBase','Frame')) else 2
         ob.modifiers.new('Normals','WEIGHTED_NORMAL')
     if sub: ob.modifiers.new('Sculpt','SUBSURF').levels=sub
     bpy.context.view_layer.objects.active=ob
     for mod in list(ob.modifiers): bpy.ops.object.modifier_apply(modifier=mod.name)
+    # facade.gdshader lays its window grid along the pane's normal, so glass keeps true flat ones.
+    if bevel and 'glass' in slots:
+        norms=[tuple(n.vector) for n in mesh.corner_normals]
+        for p in mesh.polygons:
+            if slots[p.material_index]=='glass':
+                for li in p.loop_indices: norms[li]=tuple(p.normal)
+        mesh.normals_split_custom_set(norms)
     # Encode each luminous solid's distance to its centre in metres.
     # UV pairs keep the offset continuous across split normals and bevels.
     if any(m in slots for m in ('ice','pink','white','amber','red','guide','cabinLight')):
@@ -62,7 +78,9 @@ def emit(name,bevel=0,sub=0):
                 x,z,y=a.co-(lo+hi)*.5
                 for loop in a.link_loops:
                     loop[xy].uv=(x,1-y)
-                    loop[zw].uv=(-z,1)
+                    # Cockpit faces carry a mark for cladding.gdshaderinc: 8 hard trim, 9 suede.
+                    lit=slots[loop.face.material_index] in ('ice','pink','white','amber','red','guide','cabinLight')
+                    loop[zw].uv=(-z,1 if lit or name not in ('Cabin','Yoke') else -8 if slots[loop.face.material_index]=='suede' else -7)
         bm.to_mesh(mesh); bm.free()
     if 'leaf' in slots and not bevel and not sub:
         uv_layer=mesh.uv_layers[0] if mesh.uv_layers else mesh.uv_layers.new(name='UVMap')
@@ -88,19 +106,43 @@ def emit(name,bevel=0,sub=0):
                 else:
                     norms.append(base_norms[li])
             mesh.normals_split_custom_set(norms)
-    verts.clear(); faces.clear(); tags.clear(); vert_uvs.clear(); vert_cols.clear(); vert_norms.clear()
+    verts.clear(); faces.clear(); tags.clear(); soft.clear(); vert_uvs.clear(); vert_cols.clear(); vert_norms.clear()
     return ob
 
 def angles(n): return [tau*i/n for i in range(n)]
-def tube(a,b,r,m,n=6,end=None):
+def tube(a,b,r,m,n=10,end=None):
     u=(Vector(b)-Vector(a)).normalized()
     v=u.orthogonal().normalized(); w=u.cross(v)
-    solid([[Vector(p)+radius*(v*cos(t)+w*sin(t)) for t in angles(n)] for p,radius in [(a,r),(b,end or r)]],m)
+    solid([[Vector(p)+radius*(v*cos(t)+w*sin(t)) for t in angles(n)] for p,radius in [(a,r),(b,end or r)]],m,1.1 if n>=6 else 0)
 def ball(x,y,z,a,b,c,m,n=10):
-    solid([[(x+a*cos(t)*cos(h),y+b*sin(h),z+c*sin(t)*cos(h)) for t in angles(n)] for h in [-1.55,-1,-.5,0,.5,1,1.55]],m)
+    solid([[(x+a*cos(t)*cos(h),y+b*sin(h),z+c*sin(t)*cos(h)) for t in angles(n)] for h in [-1.55,-1,-.5,0,.5,1,1.55]],m,1.1)
 def ring(r,y,w,h,m,n=48):
+    c=.3*min(w,h); k=len(verts)
     for t in angles(n):
-        solid([[(a*cos(u),y+b,a*sin(u)) for a,b in [(r-w,-h),(r+w,-h),(r+w,h),(r-w,h)]] for u in (t,t+tau/n)],m)
+        verts.extend([(a*cos(t),y+b,a*sin(t)) for a,b in [(r-w,c-h),(r-w+c,-h),(r+w-c,-h),(r+w,c-h),(r+w,h-c),(r+w-c,h),(r-w+c,h),(r-w,h-c)]])
+    for i in range(n):
+        for j in range(8):
+            soft[len(faces)]=.7
+            faces.append(tuple(k+(q%n)*8+z%8 for q,z in [(i,j),(i+1,j),(i+1,j+1),(i,j+1)])); tags.append(m)
+def sweep(pts,r,m,n=12):
+    # A round member swept through points without a break at the bends.
+    # A rounded path is subdivided three times along a Catmull-Rom curve.
+    q=[Vector(p) for p in pts]; rad=list(r) if isinstance(r,(list,tuple)) else [r]*len(q)
+    pts=[]; radii=[]; rows=[]
+    for i in range(len(q)-1):
+        a,b,c,d=q[max(i-1,0)],q[i],q[i+1],q[min(i+2,len(q)-1)]
+        reach=(c-b).length
+        ma=(c-a).normalized()*reach; mb=(d-b).normalized()*reach
+        for k in range(3):
+            f=k/3
+            pts.append((2*f**3-3*f*f+1)*b+(f**3-2*f*f+f)*ma+(3*f*f-2*f**3)*c+(f**3-f*f)*mb); radii.append(rad[i]*(1-f)+rad[i+1]*f)
+    pts.append(q[-1]); radii.append(rad[-1])
+    side=(pts[1]-pts[0]).orthogonal().normalized()
+    for i,p in enumerate(pts):
+        u=(pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)]).normalized()
+        side=(side-u*side.dot(u)).normalized(); w=u.cross(side)
+        rows.append([p+radii[i]*(side*cos(t)+w*sin(t)) for t in angles(n)])
+    solid(rows,m,1.1)
 def box(x,y,z,w,h,d,m,rot=0):
     solid([[(a*cos(rot)-b*sin(rot),y+i*h/2,a*sin(rot)+b*cos(rot)) for a,b in [(x+j*w/2,z+k*d/2) for j,k in [(-1,-1),(1,-1),(1,1),(-1,1)]]] for i in [-1,1]],m)
 A,B,D,G,I,W,L='alloy','bark','dark','glass','ice','amber','leaf'
@@ -178,6 +220,14 @@ def spray(center,t,r,tilt,kind=3,depth_v=0.82):
     crown=base-Vector((cos(t)*0.3,0.4,sin(t)*0.3))
     d_v=Vector((cos(t),tilt,sin(t)))
     _sprig_rosette(base,d_v,5,max(0.085,min(0.15,r*0.48)),0.40,tilt*0.5,depth_v,kind,crown,t*13.7+base.x*5.1+base.y*3.3,spread=0.06)
+
+def hedge(r,y,n,size=.62):
+    # Clipped planting along a round terrace: leaves over a dark soil bed.
+    ring(r,y-.12,.62,.16,B,32)
+    for i,t in enumerate(angles(n)):
+        for k in (-1,1):
+            c=Vector(((r+.28*k)*cos(t+.03*k),y+.1+.22*_hash01(i,k,r),(r+.28*k)*sin(t+.03*k)))
+            _sprig_rosette(c,Vector((0,1,0)),9,size*(.75+.5*_hash01(i,k,2.1)),.42,.35,.55+.4*_hash01(i,k,5.3),3,c-Vector((0,.7,0)),i*7.3+k+y*3.1,spread=.5)
 
 def tree(x,y,z,s,sprays=False,kind=None):
     if kind is None: kind=int(abs(x*3.7+z*5.3))%4
@@ -322,10 +372,9 @@ emit('Transfer')
 # Hydroponic floors. Ovoid plan, bowed glasshouse, grow lights and drip rails.
 for y,r,m,h in [(0,21,A,1.1),(1.1,20.8,'pink',.18),(1.28,18.4,G,2.72)]:
     skin([(y,r,0,0,0),(y+h,r-.5,0,0,0)],m,16)
-ring(19.4,1.7,.85,.5,L,24)
+hedge(19.4,1.75,64)
 for t in angles(16):
     tube((19*cos(t),1,19*sin(t)),(18*cos(t+.07),4,18*sin(t+.07)),.19,A,5)
-    ball(19.65*cos(t),2.25,19.65*sin(t),1.28,.79,1.29,L,7)
 emit('Farm')
 # Recessed shopping gallery, paired edge trims and roof buttresses.
 box(5,2.5,0,4,5,7.4,G)
@@ -344,18 +393,18 @@ for style in range(5):
         steps=8 if style==1 and lod<2 else 1
         skin([profile(32*i/steps) for i in range(steps+1)],G,sides)
         if lod<2:
-            for j in range(0,8,1 if not lod else 4):
+            for j in range(0,8,1 if not lod else 2):
                 y=j*4
                 skin([profile(y,1.048),profile(y+(.95 if style==2 else .44),1.048)],'stone' if style==2 else A,sides)
                 if style==3 and j%4==0:
-                    ring(19,y,2,.52,A,24); ring(20,y+.85,.85,.56,L,24)
+                    ring(19,y,2,.52,A,24); (ring(20,y+.85,.7,.42,L,24) if lod else hedge(20,y+.7,72))
                     if not lod:
-                        for t in angles(8): tree(20*cos(t),y+1,20*sin(t),.77)
+                        for t in angles(8): tree(20*cos(t),y+.7,20*sin(t),.92)
             for t in angles(8):
                 if style==1:
                     for j in range(8):
                         def edge(k): return (19.9*cos(t+pi/8+k*pi/16),k*4,19.9*sin(t+pi/8+k*pi/16))
-                        tube(edge(j),edge(j+1),.41,A)
+                        tube(edge(j),edge(j+1),.41,A,6 if lod else 10)
                 else:
                     box(7.35,16,18,.88,32,1.3,A,t)
                     if not lod:
@@ -375,10 +424,19 @@ for style in range(5):
                                 box(0,y+1,20.1,10,.16,.16,I,t)
                     if style==4:
                         for d in [-1,1]:
-                            tube(((19*cos(t)-d*7*sin(t)),0,19*sin(t)+d*7*cos(t)),(19*cos(t)+d*7*sin(t),32,19*sin(t)-d*7*cos(t)),.58,A)
+                            tube(((19*cos(t)-d*7*sin(t)),0,19*sin(t)+d*7*cos(t)),(19*cos(t)+d*7*sin(t),32,19*sin(t)-d*7*cos(t)),.58,A,6 if lod else 12)
                         if not lod:
                             box(0,18,19.4,8.8,1.2,2.4,D,t)
                             box(0,18.7,20.4,8.2,.14,.16,'pink',t)
+            if not lod and style in (0,2,4):
+                # Occupied balconies: a thin slab, a rail on posts and a planter or an AC unit.
+                for k,t in enumerate(angles(8)):
+                    y=4*(1+(k*5+style)%7); x=-3.4+6.8*_hash01(k,style)
+                    if style==0 and y in (8,24): continue
+                    box(x,y,19.9,6.2,.18,2,'stone',t)
+                    box(x,y+1.12,20.82,6.1,.07,.07,A,t); box(x,y+.6,20.82,6.1,.04,.04,A,t)
+                    for q in (-3,-1,1,3): box(x+q,y+.6,20.82,.06,1.05,.06,A,t)
+                    box(x+2.1,y+.42,19.7,1,.66,.5,D if k%2 else 'stone',t)
             ring(19.7,1.1,.26,.14,W if style%2 else I,12 if lod==0 else 8)
             if not lod:
                 # Mid-bay stepped sky-deck collar
@@ -442,6 +500,10 @@ for i in range(6):
                     ring(r_r,y_r,1.6,1.2,I if y_r<120 else W,8)
                 for ang in (0,pi/2):
                     box(0,85,0,2.2,165,30,D,ang)
+            if lod==2:
+                for j in range(1,steps):
+                    a=level(j,1.05)
+                    skin([a,(a[0]+3.2,*a[1:])],D if j%2 else A,n_sides)
             if lod<2:
                 for j in range(steps):
                     a=level(j,1.09)
@@ -450,7 +512,7 @@ for i in range(6):
                         def point(q):
                             y,r,t,x,z=level(q,1.02)
                             return (x+r*cos(t+k),y,r*sin(t+k))
-                        tube(point(j),point(j+1),.43,A,5)
+                        tube(point(j),point(j+1),.43,A,6)
         if i==2:
             # Linked twin cyber-blades with illuminated sky-bridges & central energy core
             for y in [48,96,144,186]:
@@ -485,6 +547,15 @@ for i in range(4):
         # Angled holographic projector ring
         for t in angles(16):
             box(11*cos(t),14+3*sin(t),11*sin(t),1.4,.28,.35,I,t)
+    # Plant common to every roof: parapet rail, cooling fans, ducts and a dish.
+    for k in range(3):
+        a=k*2.1+i*.9; x,z=13.2*cos(a),13.2*sin(a)
+        box(x,4.75,z,3.4,1.5,2.4,A,a); box(x,5.6,z,3.1,.2,2.1,D,a)
+        for q in (-.75,.75): tube((x+q*cos(a),5.6,z+q*sin(a)),(x+q*cos(a),5.95,z+q*sin(a)),.58,D,14,.64)
+        sweep([(x*.78,4.2,z*.78),(x*.72,5.4,z*.72),(x*.5,5.5,z*.5),(x*.42,4.2,z*.42)],.24,A,8)
+    ring(15.8,5.05,.05,.05,A,24)
+    for t in angles(24): tube((15.8*cos(t),4,15.8*sin(t)),(15.8*cos(t),5.05,15.8*sin(t)),.045,A,6)
+    if i!=1: tube((9.5,4,-9.5),(9.5,11.5,-9.5),.14,A,8,.05); ball(9.5,8.2,-9.3,.9,.9,.28,A)
     emit('Roof'+str(i))
 skin([(0,21,0,0,0),(3,21,0,0,0),(10,18,0,0,0)],G)
 for t in angles(16): tube((21*cos(t),0,21*sin(t)),(18*cos(t),10,18*sin(t)),.7,A)
@@ -507,7 +578,7 @@ for x in [-1,1]:
     box(x*2,1,0,.35,.25,9,I)
 box(0,0,0,4.6,1.65,9,D)
 emit('Guide',.13)
-solid([[(2.17*r*cos(t),1.66*r*sin(t),z) for t in angles(12)] for z,r in [(-8,.55),(-6,1),(6,1),(8,.55)]],A)
+solid([[(2.17*r*cos(t),1.66*r*sin(t),z) for t in angles(24)] for z,r in [(-8,.5),(-7.6,.7),(-6.9,.88),(-6,1),(6,1),(6.9,.88),(7.6,.7),(8,.5)]],A,.7)
 for x in [-1,1]:
     for j in range(-5,6,2):
         box(x*2.12,.18,j,.18,1.32,1.86,D)
@@ -587,24 +658,33 @@ box(0,.55,0,.81,1.29,4.33,D)
 box(0,.85,0,1,.09,4.25,I)
 emit('RailFar')
 for d in [-1,1]:
-    tube((13*d,-2,0),(12*d,8,0),1,A,8,.52)
-    tube((12*d,8,0),(7*d,11,0),.57,A)
+    sweep([(13*d,-2,0),(12.2*d,6,0),(12*d,8,0),(11.5*d,8.9,0),(10.6*d,9.5,0),(7*d,11,0)],[1,.62,.55,.55,.55,.5],A,16)
+    ring_at=(12.6*d,.6,0); tube(ring_at,(12.55*d,1.1,0),1.12,D,16)
     tube((11.6*d,1,.6),(11.4*d,7,.6),.125,I)
     box(d*15,2,0,4.8,4,7,D)
     for j in range(6): box(d*15,1+j*.43,3.5,4,.18,.51,A)
-tube((-12,11,0),(12,11,0),.82,D,8)
+tube((-12,11,0),(12,11,0),.82,D,16)
 for x in range(-10,11,2): tube((x,11,0),(x+1,12.4,0),.117,A,8)
 tube((-11,12.4,0),(11,12.4,0),.21,A,12)
 emit('Portal',.09)
-tube((0,0,0),(0,9,0),.27,A,8,.11)
-tube((0,9,0),(-4,8.8,0),.13,A)
+sweep([(0,0,0),(0,7.6,0),(-.12,8.45,0),(-.6,8.88,0),(-1.4,9,0),(-4,8.8,0)],[.27,.15,.14,.13,.12,.09],A,14)
 tube((-2,8.77,0),(-4,8.67,0),.078,I)
 ball(-3,8.8,0,1.27,.16,.38,D)
 tube((0,0,0),(0,1,0),.39,D,12,.26)
 emit('Mast',.028)
 box(0,0,-.56,22,14,.84,D)
-for x in [-11,11]: tube((x,-8,0),(x,8,0),.25,A)
-emit('Frame',.19)
+for x in (-11,11): tube((x,-8,0),(x,8,0),.25,A,14)
+for x in range(-4,5):
+    for y in range(-3,4): box(x*2.36,y*1.92,-.12,2.3,1.86,.1,'carbon')
+for d in (-1,1):
+    box(0,d*7.05,-.3,22.4,.42,1.5,A); box(d*11.05,0,-.3,.42,14.2,1.3,A)
+    for x in range(-8,9,4): box(x,d*7.4,-.9,.3,1.1,.3,D)
+for x in (-8,-2.7,2.7,8): tube((x,-7,-1.9),(x,7,-1.9),.16,A)
+for y in (-5,0,5): tube((-10,y,-1.9),(10,y,-1.9),.16,A)
+for x in (-8,-2.7,2.7):
+    for y in (-5,0): tube((x,y,-1.9),(x+5.35,y+5,-1.9),.09,A,8)
+for x in (-8,2.7): box(x+2,-3,-1.5,2.2,1.6,.9,D)
+emit('Frame',.05)
 box(0,0,0,12,1.3,5,A)
 # Neat recessed planter boxes & coping around the deck perimeter.
 box(0,.68,0,11.3,.12,4.3,B)
@@ -651,7 +731,7 @@ for x in (-5.4,5.4):
             prev=nxt
 emit('Garden')
 # Sleek curved skybridge transit tube with glowing cyan/amber side channels
-solid([[(x,r*2.6*cos(t),r*2.2*sin(t)) for t in angles(10)] for x,r in [(-12,.92),(-6,1.0),(6,1.0),(12,.92)]],D)
+solid([[(x,r*2.6*cos(t),r*2.2*sin(t)) for t in angles(18)] for x,r in [(-12,.92),(-6,1.0),(6,1.0),(12,.92)]],D,1.1)
 for d in [-1,1]:
     box(0,d*3.1,0,24,.48,4.8,A)
     box(0,d*2.72,2.55,24,.16,.20,I if d>0 else W)
@@ -670,11 +750,11 @@ emit('Arcology')
 
 # Sleek futuristic overhead half-arch / energy portal framing the track (clears 24m x 12m corridor)
 for d in [-1,1]:
-    tube((d*14.6,-2,0),(d*13.8,9.5,0),.85,D,8,.62)
-    tube((d*13.8,9.5,0),(d*8.5,14.8,0),.58,A,8,.46)
+    sweep([(d*14.6,-2,0),(d*14,7,0),(d*13.7,9.4,0),(d*13,11.4,0),(d*11.7,13.2,0),(d*10.2,14.3,0),(d*8.4,14.8,0),(0,14.95,0)],[.9,.68,.63,.6,.58,.55,.52,.5],D,18)
+    for q in (.2,.45,.7): tube((d*(14.6-.6*q),-2+9*q,0),(d*(14.6-.6*q-.02),-1.6+9*q,0),1,A,18)
     tube((d*13.4,1.2,.45),(d*13.0,8.5,.45),.14,I,6)
-tube((-8.5,14.8,0),(8.5,14.8,0),.52,D,8)
-tube((-8.2,14.35,0),(8.2,14.35,0),.14,I,6)
+sweep([(x,14.33+.13*(1-abs(x)/8.2),0) for x in (-8.2,-4,0,4,8.2)],.12,I,8)
+for d in (-1,1): sweep([(d*13.35,9.2,0),(d*12.5,11.1,0),(d*11.3,12.7,0),(d*9.9,13.75,0),(d*8.6,14.25,0)],.1,I,8)
 for x in range(-6,7,3):
     box(x,15.4,0,1.4,.42,.9,A)
 emit('HoloArch')
@@ -721,85 +801,105 @@ def _crot(p,rx,ry):
     y,z=y*cos(rx)-z*sin(rx),y*sin(rx)+z*cos(rx)
     x,z=x*cos(ry)+z*sin(ry),-x*sin(ry)+z*cos(ry)
     return (x,y,z)
-def _cbox(cx,cy,cz,w,h,d,m,rx=0.0,ry=0.0):
-    hw,hh,hd=w*.5,h*.5,d*.5
-    rows=[[Vector((cx,cy,cz))+Vector(_crot((sx*hw,sy*hh,sz*hd),rx,ry)) for sx,sz in [(-1,-1),(1,-1),(1,1),(-1,1)]] for sy in (-1,1)]
-    solid(rows,m)
-# Dual-tier sweeping carbon dash cowl (vanishing point unobstructed above y=-0.31)
-_cowl_rows=[]
-for k in range(-32,33):
-    u=k/32.0; x=u*1.16; y0=-.458+.056*u*u; z0=-.620+.175*u*u
-    prof=[(0,.082,-.018),(0,.070,.068),(0,.042,.092),(0,-.065,.076),(0,-.088,-.020),(0,.042,-.076)]
-    _cowl_rows.append([(x,y0+py,z0+pz) for _,py,pz in prof])
-solid(_cowl_rows,'carbon')
+def _rr(w,h,r,n=4):
+    # Rounded rectangle, counter-clockwise.
+    return [(x*(w/2-r)+r*cos(q+k*pi/2/n),y*(h/2-r)+r*sin(q+k*pi/2/n)) for x,y,q in ((1,1,0),(-1,1,pi/2),(-1,-1,pi),(1,-1,3*pi/2)) for k in range(n+1)]
+def _place(c,p,rx=0,ry=0): return Vector(c)+Vector(_crot(p,rx,ry))
+def _pad(cx,cy,cz,w,h,d,m,rx=0,ry=0,r=None,lip=None):
+    # Moulded part: rounded outline of radius r, rounded over by `lip` at both ends of its depth.
+    r=r or .32*min(w,h); lip=lip or min(.35*d,.8*r)
+    rows=[]
+    for e in (-1,1):
+        for k in range(4) if e<0 else range(3,-1,-1):
+            t=k/3*pi/2; inset=lip*(1-sin(t))
+            rows.append([_place((cx,cy,cz),(x,y,e*(d/2-lip*(1-cos(t)))),rx,ry) for x,y in _rr(w-2*inset,h-2*inset,max(r-inset,.0004))])
+    solid(rows,m,.9)
+def _band(rows,m):
+    # Closed both ways, so nothing caps the middle.
+    k=len(verts); n=len(rows[0]); verts.extend(p for row in rows for p in row)
+    for i in range(len(rows)):
+        for j in range(n):
+            soft[len(faces)]=1.1
+            faces.append(tuple(k+(q%len(rows))*n+z%n for q,z in ((i,j),(i+1,j),(i+1,j+1),(i,j+1)))); tags.append(m)
+def _frame(c,w,h,rx,ry,r=.010,deep=.012):
+    # Screen or vent surround: a thin rolled lip, a hairline of alloy and a recessed back plate.
+    solid([[_place(c,(x,y,z),rx,ry) for x,y in _rr(w+2*o,h+2*o,r+o,5)] for o,z in ((.004,-deep),(.0075,-deep*.5),(.008,.008),(.0072,.0125),(.0055,.0145),(.0035,.0140),(.0022,.0115),(.0015,.004))],'carbon',1.0)
+    path=_rr(w+.0155,h+.0155,r+.0077,5)
+    _band([[_place(c,(x*(1+.0011*cos(t)/w),y*(1+.0011*cos(t)/h),.0095+.0013*sin(t)),rx,ry) for t in angles(6)] for x,y in path],A)
+def _chaikin(prof,n=2):
+    for _ in range(n):
+        prof=[tuple(p*(1-f)+q*f for p,q in zip(prof[i],prof[(i+1)%len(prof)])) for i in range(len(prof)) for f in (.22,.78)]
+    return prof
+def _stitch(pts):
+    for a,b in zip(pts,pts[1:]):
+        a,b=Vector(a),Vector(b)
+        tube(a.lerp(b,.18),a.lerp(b,.82),.0009,A,4)
+# Padded dash roll in suede with a saddle-stitched seam (vanishing point unobstructed above y=-0.31)
+def _dash(u,p): return (u*1.16,-.458+.056*u*u+p[1],-.620+.175*u*u+p[0])
+_roll=_chaikin([(-.018,.082),(.038,.076),(.058,.030),(.060,-.065),(-.020,-.088),(-.076,.042)])
+solid([[_dash(k/40,p) for p in _roll] for k in range(-40,41)],'suede',1.2)
+_stitch([_dash(k/90,(.0482,.0535)) for k in range(-90,91)])
 # Upper glare-shield binnacle hood & brushed-alloy / cyan holo emitter lip (raised +0.028m for full center screen clearance)
 _hood_rows=[]
-for k in range(-20,21):
-    u=k/20.0; x=u*.58; arch=max(0.0,1.0-u*u)
-    y0=-.350+.066*arch; z0=-.625+.025*u*u
-    prof=[(0,.008,-.055),(0,.010,.032),(0,-.006,.042),(0,-.010,.028),(0,-.006,-.052)]
-    _hood_rows.append([(x,y0+py,z0+pz) for _,py,pz in prof])
-solid(_hood_rows,'carbon')
+for k in range(-28,29):
+    u=k/28; arch=1-u*u
+    prof=_chaikin([(-.055,.008),(.032,.011),(.043,-.001),(.028,-.010),(-.052,-.006)])
+    _hood_rows.append([(u*.58,-.350+.066*arch+py,-.625+.025*u*u+pz) for pz,py in prof])
+solid(_hood_rows,'carbon',1.2)
 # Upper holographic projector emitter bar along the cowl lip
-_cbox(0,-.284,-.598,.46,.012,.034,A,-.12,0)
-_cbox(0,-.280,-.590,.40,.006,.014,I,-.12,0)
-for j in range(-28,29):
-    u=j/28.0
-    _p=Vector((u*1.10,-.458+.056*u*u+.084,-.620+.175*u*u+.032))
-    if j==-28: _alloy_trim=[]
-    _alloy_trim.append([_p+Vector((0,.004*cos(t),.004*sin(t))) for t in angles(8)])
-    if j==28: solid(_alloy_trim,A)
-_lip_pts=[Vector((u*.56,-.350+.066*max(0.0,1.0-u*u)+.009,-.625+.025*u*u+.038)) for u in [k/20.0 for k in range(-11,12)]]
-solid([[p+Vector((0,.0034*cos(t),.0034*sin(t))) for t in angles(8)] for p in _lip_pts],I)
-# 3 recessed curved glass-cockpit screen bezels (left +24 deg, raised center, right -24 deg)
-_cbox(0,-.340,-.588,.378,.130,.018,D,-.18,0)
-_cbox(0,-.277,-.579,.386,.009,.020,A,-.18,0)
-_cbox(0,-.403,-.604,.386,.009,.020,A,-.18,0)
-for d in [-1,1]:
-    _cbox(d*.193,-.340,-.589,.011,.134,.022,A,-.18,0)
-    # Wing bezels angled inward +-24 deg
+_pad(0,-.284,-.598,.46,.011,.034,D,-.12,0,.005)
+_pad(0,-.2795,-.588,.40,.0045,.012,I,-.12,0,.002)
+sweep([(u*1.10,-.458+.056*u*u+.0835,-.620+.175*u*u+.030) for u in [j/14 for j in range(-14,15)]],.0026,A,8)
+sweep([(u*.56,-.350+.066*(1-u*u)+.009,-.625+.025*u*u+.038) for u in [k/20 for k in range(-11,12)]],.0026,I,8)
+# Screen surrounds: raised centre, wings turned in 24 degrees, each over a vent with separate vanes.
+_frame((0,-.340,-.588),.366,.126,-.18,0)
+for d in (-1,1):
     ry=-d*.419
-    _cbox(d*.355,-.388,-.535,.236,.120,.018,D,-.20,ry)
-    _cbox(d*.355,-.329,-.524,.244,.009,.020,A,-.20,ry)
-    _cbox(d*.355,-.447,-.548,.244,.009,.020,A,-.20,ry)
-    _cbox(d*.468,-.388,-.485,.011,.124,.022,A,-.20,ry)
-# Slim aerodynamic A-pillars with brushed-alloy inner edge trim & lower sill bolsters
-for d in [-1,1]:
-    ap_lo=Vector((d*1.15,-.51,-.65)); ap_hi=Vector((d*.48,.95,-.70))
-    solid([[ap+Vector((d*px,py,pz)) for px,py,pz in [(-.024,0,.026),(.016,0,.042),(.030,0,-.028),(-.020,0,-.042)]] for ap in (ap_lo,ap_hi)],'carbon')
-    tube((d*1.116,-.50,-.624),(d*.446,.95,-.674),.007,A,8)
-    # Sleek lower sill bolster & recessed climate louver slats
-    _cbox(d*.64,-.485,-.36,.18,.11,.34,'carbon',.12,-d*.25)
-    _cbox(d*.55,-.432,-.36,.014,.014,.32,A,.12,-d*.25)
-    for j in range(4):
-        _cbox(d*.355,-.470+j*.009,-.48,.16,.004,.014,A,-.10,-d*.419)
-# Central steering column shroud
-_cbox(0,-.368,-.490,.12,.068,.135,'carbon',-.14,0)
-_cbox(0,-.364,-.455,.126,.072,.018,A,-.14,0)
-emit('Cabin',.005)
-# Ultra-sleek butterfly carbon steering yoke with central mini-screen recess, paddles & LED brow
-_hub_prof=[(-.078,-.070),(.078,-.070),(.092,-.042),(.092,.002),(.076,.012),(-.076,.012),(-.092,.002),(-.092,-.042)]
-solid([[(x,y,z) for x,y in _hub_prof] for z in (-.022,-.018,.010,.014)],'carbon')
-# Central mini-screen dark recess & alloy side brackets
-_cbox(0,-.034,.016,.088,.044,.010,D)
-# Top LED shift/boost light-bar housing brow
-_cbox(0,.012,.012,.142,.014,.024,'carbon')
-_cbox(0,.018,.015,.138,.004,.020,A)
-for d in [-1,1]:
-    _cbox(d*.052,-.034,.015,.012,.048,.012,A)
-    # Sculpted twin spoke connecting hub to butterfly grip
-    _cbox(d*.126,-.034,.002,.082,.028,.020,'carbon',0,-d*.10)
-    _cbox(d*.124,-.034,.011,.076,.010,.008,A,0,-d*.10)
-    # Contoured F1 butterfly grip (smoothly lofted for subsurf)
-    _grip_path=[(.142,-.106,.004,.012),(.168,-.088,.006,.019),(.186,-.046,.008,.023),(.188,.005,.008,.022),(.176,.048,.006,.020),(.150,.072,.003,.016),(.126,.074,0,.008)]
-    solid([[(d*(gx+r*cos(t)),gy,gz+r*1.15*sin(t)) for t in angles(14)] for gx,gy,gz,r in _grip_path],'carbon')
-    # Ergonomic thumb-rest cyan accent & lower horn alloy tip
-    _cbox(d*.162,-.012,.017,.012,.026,.007,I,0,-d*.18)
-    _cbox(d*.146,-.098,.006,.024,.012,.016,A,d*.25,0)
-    # Metallic paddle shifters behind the spokes (rotate with Yoke!)
-    _cbox(d*.136,-.010,-.030,.052,.072,.006,A,.08,-d*.16)
-    _cbox(d*.106,-.018,-.024,.032,.016,.008,D,0,-d*.10)
-emit('Yoke',0,1)
+    _frame((d*.355,-.388,-.535),.226,.116,-.20,ry)
+    vent=(d*.352,-.487,-.487)
+    _frame(vent,.150,.030,-.32,ry,.013,.03)
+    for j in range(4): _pad(*_place(vent,(0,-.0111+j*.0074,.0075),-.32,ry),.146,.0024,.010,A,-.32+.25,ry,.0011,.001)
+    _pad(*_place(vent,(d*.018,-.0036,.0115),-.32,ry),.009,.012,.006,A,-.32,ry,.0025)
+# Slim aerodynamic A-pillars, door-side armrests and pull handles
+for d in (-1,1):
+    lo=Vector((d*1.15,-.51,-.65)); hi=Vector((d*.48,.95,-.70))
+    solid([[ap+Vector((d*px,0,pz)) for px,pz in _chaikin([(-.026,.028),(.018,.044),(.034,-.030),(-.022,-.044)])] for ap in (lo,hi)],'suede',1.2)
+    tube((d*1.116,-.50,-.624),(d*.446,.95,-.674),.004,A,10)
+    rest=(d*.64,-.490,-.36); turn=-d*.25
+    _pad(*rest,.18,.11,.36,'suede',.12,turn,.042,.045)
+    _stitch([_place(rest,(-d*.062,.0535,-.13+k*.0105),.12,turn) for k in range(26)])
+    sweep([_place(rest,q,.12,turn) for q in ((-d*.055,.050,.11),(-d*.060,.070,.100),(-d*.064,.077,.07),(-d*.064,.079,0),(-d*.064,.077,-.07),(-d*.060,.070,-.100),(-d*.055,.050,-.11))],[.0065,.0060,.0055,.0055,.0055,.0060,.0065],A,12)
+# Steering column: tapered two-part moulded shroud, with an alloy collar at the wheel
+def _shroud(z,grow=0):
+    f=(z+.60)/.17; w=.150-.066*f; h=.074-.026*f; y=-.383+.012*f
+    out=[]
+    for t in angles(28):
+        c,q=cos(t),sin(t)
+        out.append((copysign(abs(c)**.62,c)*(w/2+grow),y+copysign(abs(q)**(.75 if q>0 else .62),q)*(h/2+grow),z))
+    return out
+solid([_shroud(-.60+k*.0165) for k in range(11)]+[_shroud(-.432,-.002),_shroud(-.430,-.006)],'suede',1.0)
+_band([[Vector((a[0]*(1+.028*cos(t)),(a[1]+.371)*(1+.05*cos(t))-.371,-.446+.0035*sin(t))) for t in angles(8)] for a in _shroud(-.446)],A)
+for d in (-1,1): sweep([(d*.045,-.374,-.475),(d*.075,-.368,-.468),(d*.108,-.360,-.462),(d*.122,-.357,-.461)],[.0045,.004,.005,.0062],D,12)
+emit('Cabin')
+# Butterfly yoke: rounded carbon hub with a readout recess, moulded spokes, suede grips and blade paddles
+_hub=_chaikin([(-.080,-.072),(.080,-.072),(.094,-.042),(.094,.004),(.076,.022),(-.076,.022),(-.094,.004),(-.094,-.042)])
+solid([[(x*g,(y+.026)*g-.026,z) for x,y in _hub] for z,g in ((-.024,.90),(-.022,.96),(-.017,.995),(-.012,1),(.004,1),(.0095,.99),(.0128,.965),(.0142,.93))],'carbon',.8)
+_frame((0,-.034,.0085),.082,.040,0,0,.005,.004)
+_pad(0,.0135,.0125,.146,.013,.019,D,0,0,.006,.003)
+for d in (-1,1):
+    for y,m in ((-.014,D),(-.034,I),(-.054,D)):
+        tube((d*.066,y,.012),(d*.066,y,.0162),.0072,A,20); ball(d*.066,y,.0162,.0052,.0052,.0026,m,16)
+    # Twin spoke: a slim moulding split by an alloy inlay
+    _pad(d*.124,-.034,0,.094,.027,.018,'carbon',0,-d*.10,.010)
+    _pad(d*.124,-.034,.0086,.066,.0032,.0024,A,0,-d*.10,.0014)
+    _grip=[(.130,-.112,.004,.0065),(.142,-.106,.004,.0125),(.168,-.088,.006,.0185),(.186,-.046,.008,.0215),(.188,.005,.008,.021),(.176,.048,.006,.0185),(.150,.072,.003,.0145),(.128,.077,0,.0085),(.121,.0775,0,.004)]
+    sweep([(d*x,y,z) for x,y,z,_ in _grip],[r for *_,r in _grip],'suede',20)
+    _stitch([(d*(x-r*.80),y,z+r*.62) for (x,y,z,r) in [tuple(p*(1-f)+q*f for p,q in zip(_grip[i],_grip[i+1])) for i in range(2,6) for f in (0,.25,.5,.75)]])
+    _pad(d*.160,-.012,.0205,.010,.020,.006,I,0,-d*.18,.0045)
+    # Paddles behind the spokes (rotate with Yoke!): thin blades raked out to the fingertips
+    solid([[(d*x,y,z+g) for x,y in _chaikin([(.100,-.026),(.150,-.040),(.166,.016),(.158,.046),(.128,.040),(.104,.004)])] for z,g in ((-.034,0),(-.030,0))],'carbon',.5)
+    _pad(d*.106,-.018,-.027,.030,.015,.012,D,0,-d*.10)
+emit('Yoke')
 # Fluted lighthouse and staggered residential orchard, with occupied sky lobbies.
 for style in range(2):
     skin([(0,13,0,0,0),(208,9,0,0,0)],D,12)
@@ -819,12 +919,19 @@ for style in range(2):
 
 # Walk-in retail bay, service ducts, lit recessed counter and scalloped canopy.
 box(0,2,-2,7.9,5,3,D)
-box(0,2,-.46,6.8,3,.12,'cabinLight')
+box(0,2,-.46,6.8,3,.12,'stone')
+box(0,3.4,.1,6.6,.07,.5,'cabinLight')
 for x in range(-3,4):
     box(x,1.9,-.28,.085,3.5,.3,A)
     box(x,1,.28,.93,1.2,1,D)
     box(x,1.65,.28,.95,.1,1.16,A)
     for j in range(3): tube((x+.27*j-.3,1.7,.55),(x+.27*j-.3,1.89+j*.08,.55),.075,W)
+for x in range(-3,4):
+    for j in range(3):
+        box(x,2.0+j*.52,-.22,.86,.035,.3,A); box(x,2.47+j*.52,-.36,.84,.05,.05,'cabinLight')
+        for q in range(5):
+            h=.16+.2*_hash01(x,j,q)
+            tube((x-.33+q*.165,2.02+j*.52,-.18),(x-.33+q*.165,2.02+j*.52+h,-.18),.055,('stone','bark','airframe','carbon','stone','pink')[int(6*_hash01(q,x,j)*(.8 if j%2 else 1))],7,.055 if q%2 else .022)
 for i in range(12):
     x=i*.65-3.575
     box(x,3.68,.54,.65,.18,2.5,D if i%2 else 'pink')
@@ -1261,6 +1368,34 @@ ball(-.11,.31,0,.26,.43,.42,A,8)
 emit('ExpressPod')
 ball(0,0,0,.5,.5,.5,D,10)
 emit('Commuter',0,1)
+# Air taxi, nose to -Z: lofted shell, bubble canopy, four lift pods.
+solid([[(w*cos(t)*(1-.12*max(0,sin(t))),(hi if sin(t)>0 else lo)*abs(sin(t))**.8,z) for t in angles(14)] for z,w,lo,hi in
+       [(-2.42,.2,-.1,.02),(-2.2,.55,-.26,.12),(-1.4,.84,-.4,.3),(-.2,.95,-.46,.44),(1.2,.92,-.44,.46),(2,.76,-.32,.4),(2.4,.52,-.16,.3)]],'airframe')
+ball(0,.36,-.35,.7,.5,1.45,'windscreen',14)
+for d in (-1,1):
+    for z in (-1.45,1.35):
+        tube((d*.7,-.16,z),(d*1.2,-.2,z),.13,D,8,.09)
+        ball(d*1.24,-.2,z,.27,.23,.62,D); tube((d*1.24,-.47,z),(d*1.24,-.43,z),.19,I,12)
+    ball(d*.42,-.02,-2.2,.17,.06,.12,'white'); ball(d*.86,.02,-.3,.05,.035,1.3,W)
+    solid([[(d*.55+q*.05,.3+y,z) for q,z in ((-1,1.5+y*.8),(1,1.5+y*.8),(1,2.3+y*.5),(-1,2.3+y*.5))] for y in (0,.55)],D)
+ball(0,.16,2.36,.52,.045,.06,'red'); box(0,.86,2.35,1.3,.05,.3,D)
+emit('Taxi',0,1)
+# Parcel hauler: cab, ribbed container on a skid frame.
+solid([[(w*cos(t),(hi if sin(t)>0 else lo)*abs(sin(t))**.6,z) for t in angles(16)] for z,w,lo,hi in [(-2.5,.5,-.3,.1),(-2.2,.85,-.42,.5),(-1.6,.98,-.45,.86),(-1,1,-.45,.92)]],'airframe',1.1)
+ball(0,.42,-1.95,.72,.34,.5,'windscreen',14)
+box(0,.35,.75,1.9,1.5,3.3,'carbon')
+for z in range(8): box(0,.35,-.8+z*.44,1.98,1.56,.1,D)
+for d in (-1,1):
+    box(d*.8,-.52,.2,.2,.2,4.4,A)
+    for z in (-1.3,0,1.6): ball(d*1.18,-.42,z,.24,.24,.55,A); tube((d*1.18,-.7,z),(d*1.18,-.66,z),.17,I,12)
+    box(d*.6,-.05,-2.38,.3,.09,.12,'white'); box(d*.7,.2,2.43,.4,.12,.05,'red'); box(d*.965,.95,.75,.03,.06,3.1,W)
+emit('Hauler',.03)
+# Nine moulded stand seats along Z, facing -X.
+for i in range(9):
+    z=i*.88-3.52
+    solid([[(x,y,z+q) for x,y in ((-.24,.44),(-.2,.48),(.16,.45),(.27,.52),(.36,.96),(.33,.97),(.22,.55),(.14,.41))] for q in (-.27,.27)],'carbon',1.1)
+    box(.05,.2,z,.07,.42,.3,A)
+emit('Seats')
 # Continuous curved ribbons with paired vertex rails and normalized arc coordinates.
 for j in range(49):
     for side in (-1,1): verts.append((side*.23,-j/48,0))
