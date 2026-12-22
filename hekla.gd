@@ -447,6 +447,9 @@ func structures():
 		var ct=upright(cs,Vector3([-6.,7.,-3.,8.,-7.][i],0,0))
 		ct.origin.y=tundra_h(cs,0.)[0]
 		place("Crystal_A",ct.scaled_local(Vector3.ONE*2.6))
+	# Cold work lights over the deck, a lit steel hall between the few real heat sources.
+	for s in range(int(breach)+300,int(TUBE)-150,150):
+		_glow(track.frame(s)*Vector3(17. if s%300<150 else -17.,16.,0),Color(.7,.86,1.),75.,7.,s)
 	for pair in [[6350.,95.],[7450.,-100.]]:
 		var t=upright(pair[0],Vector3(pair[1],0,0))
 		t.origin.y=_lake_y-1.
@@ -628,7 +631,7 @@ func terrain():
 			if cv[3]<.2: p.y=maxf(p.y,track.frame(s).origin.y-1.6)
 			if s==breach: p=track.frame(s)*ice_point(s,a)
 			var low=1.-smoothstep(_lake_y,_lake_y+90.,p.y)
-			row.append([p,Color(.25+.75*low,.35+.65*low,0.)])
+			row.append([p,Color(.75*low*low,.12+.6*low*low,0.)])
 		rows.append(row)
 	_skin(rows,_rock,true,false)
 	# Magma tube and vent.
@@ -684,23 +687,27 @@ func lava():
 		var w=rng.randf_range(9,20)
 		var foot=Vector3(cv[0].x+side*(x+10.),_lake_y-.5,cv[0].z)
 		var lip=Vector3(cv[0].x+side*(x+16.),cv[0].y+top,cv[0].z)
-		var pts=[lip+Vector3(side*8,2,0),lip,lip.lerp(foot,.12)+Vector3(-side*5,0,0),foot+Vector3(-side*3,0,0)]
-		var v:=0.
-		for j in 3:
-			var l:float=pts[j].distance_to(pts[j+1])
-			# A thick tongue, not a ribbon: the cross-section bulges out from the wall.
-			for c in 6:
-				var q=[]
-				for jj in [j,j+1]:
-					for cc in [c,c+1]:
-						var u:float=cc/6.
-						var th:float=w*(.5 if jj==0 else .42)*sin(PI*u)
-						q.append([pts[jj]+Vector3(-side*th,0,(u-.5)*2.*w*(1. if jj<3 else 1.25)),Vector2(u*2.*w,v if jj==j else v+l),Vector2(u,0)])
-				for k2 in [0,1,3,0,3,2]:
-					st.set_uv(q[k2][1])
-					st.set_uv2(q[k2][2])
-					st.add_vertex(q[k2][0])
-			v+=l
+		var path:=Curve3D.new()
+		path.add_point(lip+Vector3(side*9,4,0),Vector3.ZERO,Vector3(-side*5,1,0))
+		path.add_point(lip.lerp(foot,.14)+Vector3(-side*4,0,0),Vector3(side*2,14,0),Vector3(0,-14,0))
+		path.add_point(foot+Vector3(-side*3,0,0))
+		var run:=path.get_baked_length()
+		# A main tongue and two thin runnels, pinched at the lip, wandering and spreading as they drop.
+		for strand in [[0.,w],[w*1.15,w*.2],[-w*.9,w*.13]]:
+			for j in 16:
+				for c in 8:
+					var q=[]
+					for jj in [j,j+1]:
+						var at:float=jj/16.
+						var span:float=strand[1]*lerpf(.42,1.2,at)*(1.+.07*sin(jj*1.1+i)+.06*sin(jj*2.9+i*2.))
+						var p:Vector3=path.sample_baked(at*run)+Vector3(0,0,strand[0]*(.55+.45*at)+strand[1]*.08*sin(jj*.55+i*3.+strand[0]))
+						for cc in [c,c+1]:
+							var u:float=cc/8.
+							q.append([p+Vector3(-side*span*.5*sin(PI*u),0,(u-.5)*2.*span),Vector2(u*2.*strand[1]+strand[0],at*run),Vector2(u,0)])
+					for k2 in [0,1,3,0,3,2]:
+						st.set_uv(q[k2][1])
+						st.set_uv2(q[k2][2])
+						st.add_vertex(q[k2][0])
 		_falls.append([foot,cv[0].y+top-_lake_y])
 		_glow(foot+Vector3(-side*14,22,0),Color(1.,.38,.08),260.,26.,s)
 	st.generate_normals()
@@ -822,29 +829,31 @@ func vapour():
 		var s=breach+3.+i*i*2.2
 		wall.append([track.frame(s)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.+i*.5,1.+i*.35,1.)),Vector3(0,9.+i*2.,0)),Color(.8-.07*i,.55-.055*i,.38-.045*i,.27-.026*i)])
 	_steam_wall.append(_sheets(wall,Vector2(64,46),500.,{"column":false,"rise":.5,"scale":3.4,"lit":Color(1.,1.,1.)}))
-	# Cloud tops standing round the summit below the rim road: real billows in front of the sky's cloud sea.
+	# Cloud tops standing round the summit: dark billows whose crests stay under the rim road, in front of
+	# the sky's cloud sea, so the aurora and the far volcano stay in view.
 	var puffs=[]
-	for i in 70:
+	for i in 44:
 		var ps=rng.randf_range(10500.,13250.)
-		var pd=rng.randf_range(230,820)*(1 if rng.randf()<.5 else -1)
+		var pd=rng.randf_range(260,820)*(1 if rng.randf()<.5 else -1)
 		var po:Vector3=track.frame(ps).origin
 		var glow:float=1.-smoothstep(200.,900.,absf(ps-10780.))
-		puffs.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.6),rng.randf_range(.8,2.2),1.)),Vector3(po.x+pd,track._altitude(ps)-rng.randf_range(10,170),po.z)),Color(.3+.3*glow,.4,.5-.15*glow,.8)])
-	_sheets(puffs,Vector2(420,220),1800.,{"billboard":true,"column":false,"rise":.02,"scale":1.5,"density":1.})
+		var high:=rng.randf_range(.5,1.1)
+		puffs.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.6),high,1.)),Vector3(po.x+pd,track._altitude(ps)-30.-110.*high-rng.randf()*60.,po.z)),Color(.13+.3*glow,.2+.03*glow,.25-.1*glow,.8)])
+	_sheets(puffs,Vector2(420,220),1800.,{"billboard":true,"column":false,"rise":.02,"scale":4.2,"near":120.})
 	# Ash: curtains across the upper vent and the column standing over the crater.
 	var ash=[]
 	for s in [10330.,10410.,10480.,10540.,10585.]:
 		ash.append([track.frame(s)*Transform3D(Basis.IDENTITY,Vector3(0,8,0)),Color(.16,.12,.11,.6)])
-	_sheets(ash,Vector2(90,70),500.,{"column":false,"rise":.9,"scale":2.})
+	_sheets(ash,Vector2(90,70),500.,{"column":false,"rise":.9,"scale":3.4,"near":45.})
 	var col=[]
 	var mouth:Vector3=track.frame(track.GAP_START).origin
 	var fwd:Vector3=-track.frame(track.GAP_START).basis.z
 	var rgt:Vector3=track.frame(track.GAP_START).basis.x
-	for i in 9:
-		var p=mouth+fwd*(40.+i*34.)-rgt*(40.+(i%3)*85.)*(1. if i%2==0 else -1.6)
-		p.y=mouth.y-70.
+	for i in 6:
+		var p=mouth+fwd*(150.+i*75.)-rgt*(210.+(i%3)*110.)*(1. if i%2==0 else -1.15)
+		p.y=mouth.y-190.
 		col.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.5),rng.randf_range(.8,1.3),1.)),p),Color(.09,.07,.07,1.)])
-	_sheets(col,Vector2(150,420),1800.,{"billboard":true,"rise":.2,"scale":2.2,"core":Color(.9,.2,.03)})
+	_sheets(col,Vector2(330,560),1800.,{"billboard":true,"rise":.16,"scale":8.,"near":90.,"core":Color(.9,.2,.03)})
 
 # ---- particles and events ---------------------------------------------------------------
 func _soft()->Texture2D:
@@ -1141,7 +1150,13 @@ func build(route_node):
 	var game=get_parent()
 	_sky=ShaderMaterial.new()
 	_sky.shader=load("res://sky_hekla.gdshader")
-	_sky.set_shader_parameter("stars",load("res://surfaces/moon/stars.png"))
+	# The second volcano stands ahead of the rim road.
+	var rim:Vector3=track.frame(12400.).origin
+	var ahead:Vector3=(track.frame(13000.).origin-track.frame(11800.).origin).slide(Vector3.UP).normalized().rotated(Vector3.UP,.2)
+	var peak:Vector3=rim+ahead*5200.
+	peak.y=track._altitude(12000.)-190.
+	_sky.set_shader_parameter("peak",peak)
+	_sky.set_shader_parameter("face_dir",Vector2(-ahead.x,-ahead.z))
 	var c:Vector3=track.frame(1200.).origin
 	_sky.set_shader_parameter("ring_c",Vector2(c.x+1700.,c.z-2600.))
 	_sky.set_shader_parameter("ring_r",3100.)
@@ -1218,33 +1233,33 @@ func atmosphere(game,s:float):
 	env.fog_enabled=true
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var cold:=Color(.035,.075,.1).lerp(Color(.012,.07,.13),cave)
-	var warm:=Color(.2,.05,.012).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)
+	var warm:=Color(.27,.095,.035).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)
 	var sky_color:=Color(.03,.06,.085)
 	env.fog_light_color=cold.lerp(Color(.5,.2,.06),near*.7).lerp(warm,hot).lerp(sky_color,out)
 	var dens:=lerpf(.0034,.0075,cave)
-	dens=lerpf(dens,lerpf(lerpf(.0013,.006,tube),.0055,vent),hot)
+	dens=lerpf(dens,lerpf(lerpf(.0034,.006,tube),.0055,vent),hot)
 	env.fog_density=lerpf(dens,.00045,out)
 	env.fog_sky_affect=lerpf(.35,.08,out)
 	env.fog_aerial_perspective=0.
 	env.fog_sun_scatter=0.
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY if open>.5 else Environment.REFLECTION_SOURCE_DISABLED
-	var amb:=Color(.1,.34,.3).lerp(Color(.06,.22,.4),cave).lerp(Color(.8,.42,.25),hot).lerp(Color(.12,.36,.34),out)
+	var amb:=Color(.1,.34,.3).lerp(Color(.06,.22,.4),cave).lerp(Color(.34,.42,.52).lerp(Color(.8,.42,.25),tube),hot).lerp(Color(.12,.36,.34),out)
 	env.ambient_light_color=amb
 	env.ambient_light_energy=lerpf(lerpf(.62,.34,cave),lerpf(.3,.36,tube),hot)*(1.-out)+out*.7+flash*1.5
 	# Moonlight outside, a cold glow from above in the ice, furnace glare in the foundry.
 	var el:=deg_to_rad(lerpf(lerpf(24.,70.,cave),lerpf(58.,80.,tube),hot)*(1.-out)+out*30.)
 	var az:=deg_to_rad(lerpf(-40.,30.,out))
 	game.sun.look_at_from_position(Vector3.ZERO,-Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)))
-	game.sun.light_color=Color(.55,.72,1.).lerp(Color(.3,.75,1.),cave).lerp(Color(1.,.5,.18),hot).lerp(Color(.6,.8,1.),out)
+	game.sun.light_color=Color(.55,.72,1.).lerp(Color(.3,.75,1.),cave).lerp(Color(.74,.86,1.).lerp(Color(1.,.5,.18),tube),hot).lerp(Color(.6,.8,1.),out)
 	game.sun.light_energy=lerpf(lerpf(.75,.22,cave),lerpf(1.5,.5,tube),hot)*(1.-out)+out*1.05
-	_up.light_energy=hot*lerpf(1.1,1.6,tube)
+	_up.light_energy=hot*lerpf(1.3,1.6,tube)
 	# The breakthrough: a white-hot spike that settles into the furnace grade.
 	var blast:=smoothstep(breach-3.,breach+1.,s)*(1.-smoothstep(breach+6.,breach+190.,s))
 	var burst:=smoothstep(gap-8.,gap+4.,s)*(1.-smoothstep(gap+10.,gap+120.,s))
 	env.tonemap_exposure=lerpf(lerpf(1.35,1.25,cave),lerpf(.92,1.,tube),hot)*(1.-out)+out*1.3+blast*.1+burst*.2+flash*.5-vent*.15
 	env.glow_hdr_threshold=lerpf(1.,.85,hot)
-	env.adjustment_saturation=lerpf(1.05,1.1,hot)
+	env.adjustment_saturation=lerpf(1.05,lerpf(.95,1.1,tube),hot)
 	env.adjustment_contrast=lerpf(1.04,1.1,hot)
 	_haze.visible=hot>0. or blast>0. or near>.2 or out>0. and s<gap+260.
 	_haze_mat.set_shader_parameter("heat",maxf(hot*lerpf(.55,1.,maxf(tube,blast)),near*.5))
@@ -1263,7 +1278,7 @@ func atmosphere(game,s:float):
 	# Headlights in the dark: the glacier and the magma tube.
 	if game.race and is_instance_valid(game.race.player):
 		if _headlamps.is_empty(): _headlamps=game.race.enable_headlights(true,tier)
-		var lv:=clampf(maxf(ice*(1.-near*.6),tube*.55*(1.-vent)),0.,1.)
+		var lv:=clampf(maxf(ice*.6*(1.-near*.6),tube*.55*(1.-vent)),0.,1.)
 		for h in _headlamps:
 			if is_instance_valid(h): h.level=lv
 	if game.verify and game.race and game.race.countdown<=0.:

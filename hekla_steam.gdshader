@@ -7,6 +7,7 @@ uniform sampler2D depth_tex:hint_depth_texture,filter_nearest;
 uniform float rise=.25;
 uniform float scale=3.;
 uniform float density=1.;
+uniform float near=9.; // metres from the lens over which a sheet thins away
 uniform vec3 lit:source_color=vec3(1.);
 uniform vec3 core:source_color=vec3(0.);
 uniform bool billboard=false;
@@ -35,10 +36,16 @@ void fragment(){
  float wdt=.08+.4*y;
  float shape=column?smoothstep(wdt,wdt*.25,abs(UV.x-.5+(vn(vec2(y*3.-t*.5,seed*5.))-.5)*.25*y))*smoothstep(0.,.05,y)*smoothstep(1.,.5,y)
   :smoothstep(.5,.15,abs(UV.x-.5))*smoothstep(.5,.2,abs(UV.y-.5));
- float a=smoothstep(.12,.55,shape*(n*1.9-.42));
+ // Folded noise gives round lobes with creases between, and it cuts the edge.
+ float puff=1.-(abs(vn(p*1.4-vec2(0.,t*.8))*2.-1.)*.6+abs(vn(p*3.3-vec2(.2,t*1.4))*2.-1.)*.3+abs(vn(p*7.7)*2.-1.)*.1);
+ float a=smoothstep(.34,.78,shape*(.55+.5*n)+.55*(puff-.62))*smoothstep(0.,.12,shape);
+ // Relief: compare with the noise a little toward the light, so billows have lit shoulders and dark folds.
+ vec2 pl=p+vec2(.16,.22);
+ float relief=n-(vn(pl*vec2(1.,.6)-vec2(0.,t))*.5+vn(pl*2.3-vec2(.3,t*1.7))*.3+.1);
+ float shade=clamp(.3+relief*2.+.55*puff,.15,1.3);
  float d=texture(depth_tex,SCREEN_UV).r;
  vec4 v=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,d,1.); v.xyz/=v.w;
- a*=clamp((VERTEX.z-v.z)*.12,0.,1.)*smoothstep(1.5,9.,-VERTEX.z);
- ALBEDO=mix(COLOR.rgb*lit*(.55+.6*n),core,column?smoothstep(.25,.0,y)*.8:0.);
+ a*=clamp((VERTEX.z-v.z)*.12,0.,1.)*smoothstep(near*.17,near,-VERTEX.z);
+ ALBEDO=mix(COLOR.rgb*lit*shade,core,column?smoothstep(.45,.0,y+.35*(1.-puff))*(.25+.75*puff*puff):0.);
  ALPHA=a*COLOR.a*density;
 }

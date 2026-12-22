@@ -34,13 +34,14 @@ void fragment(){
  vec3 gr=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
  NORMAL=normalize(abs(det)*NORMAL-2.2*gr);
  float glass=smoothstep(.55,.75,vn3(wp*.12));
- ALBEDO=mix(a*vec3(.16,.155,.17)*(1.-joint*.6),vec3(.75,.8,.86),COLOR.b*smoothstep(.2,.7,n.y+vn3(wp*.5)*.5));
+ ALBEDO=mix(a*mix(vec3(.24,.25,.28),vec3(.16,.155,.17),COLOR.r)*(1.-joint*.6),vec3(.75,.8,.86),COLOR.b*smoothstep(.2,.7,n.y+vn3(wp*.5)*.5));
  float bed=smoothstep(.07,.0,abs(fract(wp.y*.085+.25*vn3(wp*.03))-.5))*strata;
  ALBEDO=mix(ALBEDO,vec3(.34,.27,.2),bed*.85);
  ROUGHNESS=mix(.75,.28,glass)*(1.-COLOR.b*.2);
  SPECULAR=.5;
  float c1=abs(vn3(wp*.04)-.5+.06*(vn3(wp*.3)-.5));
- float gate=smoothstep(.48,.72,vn3(wp*.035+2.));
+ // Only the hot rock is split: cold walls stay bare basalt.
+ float gate=smoothstep(.74-.26*COLOR.r,.86-.14*COLOR.r,vn3(wp*.035+2.));
  // Lava seams: a white-hot core in a wide orange channel, a few to a wall.
  float crack=(1.6*smoothstep(.012,.0,c1)+.5*smoothstep(.04,.008,c1)+.12*smoothstep(.1,.02,c1))*gate;
  float pulse=.75+.25*sin(TIME*1.3+vn3(wp*.05)*12.);

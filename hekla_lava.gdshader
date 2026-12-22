@@ -46,6 +46,16 @@ void fragment(){
  float temp=clamp(mix(edge*.9+.05*melt,.38+.4*melt+.3*streak*streak,1.-plate),0.,1.)*heat;
 if(edge_fade)temp*=smoothstep(0.,.3,min(UV2.x,1.-UV2.x))*.9+.1;
  float crust=plate*(1.-smoothstep(.0,.25,edge));
+ if(!world&&speed>12.){
+  // A free fall: ropes of melt with a white-hot heart, skinned over by torn dark rafts that stretch as they drop.
+  float u=UV.x*.9+(vn(vec2(UV.x*.35,UV.y*.05-t*speed*.05))-.5)*2.2;
+  float y=UV.y-t*speed;
+  float rope=vn(vec2(u*.9,y*.07))*.68+vn(vec2(u*2.4,y*.16+7.))*.32;
+  float raft=smoothstep(.6,.74,vn(vec2(u*1.7+3.,y*.11))*.6+vn(vec2(u*4.6,y*.3))*.4);
+  float mid=edge_fade?smoothstep(0.,.42,min(UV2.x,1.-UV2.x)+.16*(rope-.5)):.8;
+  temp=clamp((.2+rope*1.05)*(.22+.9*mid)*(1.-.5*raft),0.,1.);
+  crust=max(raft*.6,1.-smoothstep(.08,.3,temp));
+ }
  ALBEDO=vec3(.025,.02,.02)*crust*(.6+.8*vn(q*9.));
  ROUGHNESS=mix(.35,.95,crust);
  float hh=crust*(.5+.3*vn(q*9.))-edge*.2;
