@@ -40,6 +40,7 @@ var _whales=[]
 var _towers=[]
 var _lamps=[]
 var _floods:Array[Transform3D]=[]
+var _city_floods:=0 # those before this index light concrete; the rest pale coral and kelp, at half power
 var _schools=[]
 # Halcyon traffic: [node, s0, lateral, speed m/s, height]; hydrofoils on the water, air taxis.
 var _movers=[]
@@ -240,6 +241,8 @@ func seabed(s:float,d:float)->float:
 	y-=1.5*smoothstep(14.,6.,a)
 	# Silt has banked up round the city, so its streets lie level with the glass.
 	y+=4.6*w_city(s)*smoothstep(15.,33.,a)
+	# The reef climbs away from the glass as a slope of coral, in view over the barrier.
+	y+=(6.*smoothstep(15.,34.,a)+9.*smoothstep(34.,75.,a))*w_reef(s)*(1.-w_city(s))
 	var trench_weight=w_trench(s)
 	y+=trench_weight*(150.*smoothstep(42.,120.,a)+30.*n*smoothstep(40.,90.,a))
 	# The shaft rises from the trench floor through open water.
@@ -436,6 +439,26 @@ func structures():
 		var to:Vector3=aim-lamp.origin-Vector3(0,2,0)
 		place("SiteLamp",Transform3D(Basis.looking_at(-Vector3(to.x,0,to.z).normalized()),lamp.origin))
 		_floods.append(Transform3D(Basis.looking_at(to.normalized()),lamp.origin+Vector3(0,2.1,0)+to.normalized()*.4))
+	_city_floods=_floods.size()
+	# The same lamps light the kelp's trunks and a bank of coral every 45 m through the reef.
+	for i in 60:
+		var s:=3880.+i*45.
+		var side:=1. if i%2==0 else -1.
+		if maxf(w_kelp(s),w_reef(s))<.4: continue
+		var lamp:=upright(s,Vector3(side*20.5,0,0))
+		lamp.origin.y=seabed(s,20.5*side)+.2
+		var aim:=upright(s+14.,Vector3(side*33.,0,0)).origin
+		aim.y=seabed(s+14.,side*33.)+(9. if w_kelp(s)>.5 else 2.5)
+		var to:Vector3=aim-lamp.origin-Vector3(0,2,0)
+		place("SiteLamp",Transform3D(Basis.looking_at(-Vector3(to.x,0,to.z).normalized()),lamp.origin))
+		_floods.append(Transform3D(Basis.looking_at(to.normalized()),lamp.origin+Vector3(0,2.1,0)+to.normalized()*.4))
+		if w_reef(s)<.4: continue
+		for k in 9:
+			var d:float=side*near.randf_range(27.,40.)
+			var at:float=s+near.randf_range(2.,30.)
+			var bed:=upright(at,Vector3(d,0,0))
+			bed.origin.y=seabed(at,d)-.3
+			place(["Coral_Branch","Coral_Table","Coral_Fan","Coral_Brain","Coral_Tube","Anemone"][near.randi_range(0,5)],bed.rotated_local(Vector3.UP,near.randf()*TAU).scaled_local(Vector3.ONE*near.randf_range(1.3,2.8)))
 	# Hydrothermal vents in the trench.
 	for i in 40:
 		var s=rng.randf_range(8500,9500)
@@ -495,11 +518,11 @@ func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance
 	return node
 
 func floodlights():
-	for t in _floods:
+	for i in _floods.size():
 		var l:=SpotLight3D.new()
-		l.transform=t
+		l.transform=_floods[i]
 		l.light_color=Color(1.,.95,.82)
-		l.light_energy=100.
+		l.light_energy=100. if i<_city_floods else 50.
 		l.light_specular=.3
 		l.spot_range=48.
 		l.spot_angle=46.
@@ -1295,7 +1318,7 @@ func atmosphere(game,s:float):
 	sea_col=sea_col.lerp(Color(.035,.27,.34),.85*w_city(s))
 	sea_col=sea_col.lerp(Color(.04,.26,.22),.7*w_kelp(s))
 	env.fog_light_color=Color(.15,.19,.2).lerp(sea_col,under).lerp(Color(.34,.62,.86),sunny)
-	env.fog_density=lerpf(lerpf(.0019,.019-.006*rise-.011*w_city(s),under),.00006,sunny)
+	env.fog_density=lerpf(lerpf(.0019,.019-.006*rise-.011*w_city(s)-.008*maxf(w_kelp(s),w_reef(s))*(1.-w_city(s)),under),.00006,sunny)
 	env.fog_density=lerpf(env.fog_density,.0035,bore)
 	env.fog_sky_affect=lerpf(.6,1.,under)*(1.-sunny*.97)
 	env.fog_aerial_perspective=0.

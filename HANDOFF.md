@@ -966,3 +966,4 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Water maps** come from `tools/ocean_water.py` (`ocean/chop.png`, `foam.png`, `blue.png`), synthesised with numpy.
 - **Far sea** is a ring, open in the middle: a full plane hid the troughs of the swell. Water and scenery fade to the same scene fog, or the drowned city goes flat blue.
 - **Drowned city** has 90 near ruins at 30 to 37 m with survey lamps. If the stage needs GPU time back, cut lamps first, then near-ruin spacing.
+- **Kelp and reef** share the survey lamps at half power (`_city_floods`), and the reef bed climbs away from the glass so coral shows over the barrier.
