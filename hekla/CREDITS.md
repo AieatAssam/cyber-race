@@ -9,6 +9,6 @@ The snowfield, caldera and basalt shaders reuse two terrain sets that already sh
 | `rock_albedo.png`, `rock_normal.png` | bare rock on the tundra and rim, basalt in the foundry and magma tube (darkened) | Poly Haven scan, see [nature/CREDITS.md](../nature/CREDITS.md) | CC0 |
 | `snow_albedo.png`, `snow_normal.png` | snow cover | procedural (`tools/flora.py`) | n/a |
 
-`surfaces/hekla_range.png` (the mountains on the horizon) and `surfaces/hekla_ice.png` are procedural, written by `tools/hekla_surfaces.py`.
+`surfaces/hekla_range.png` (the mountains on the horizon), `hekla_ice.png`, `hekla_crust.png` (lava skin) and `hekla_cloud.png` (cloud tops) are procedural, written by `tools/hekla_surfaces.py`.
 
 Stage sound effects (`tools/audio_assets/sfx_hk_*.wav`) were generated with ElevenLabs Sound Effects from the prompts in `tools/audio_catalogue.json`.

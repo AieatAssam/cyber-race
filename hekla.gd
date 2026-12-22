@@ -41,7 +41,11 @@ var _up:DirectionalLight3D
 var _haze:ColorRect
 var _haze_mat:ShaderMaterial
 var _membrane:ShaderMaterial
-var _snow=[]
+var _snow=[]          # [flake box, its density]
+var _rim_spatter=[]
+var _cloudy=[]        # materials that draw the cloud sea
+var _billows=[]
+var _lens:=Vector3.INF
 var _embers:CPUParticles3D
 var _fall:CPUParticles3D
 var _impellers=[]
@@ -136,6 +140,7 @@ func _adopt(m:Mesh):
 				var ice=ShaderMaterial.new()
 				ice.shader=load("res://hekla_ice.gdshader")
 				ice.set_shader_parameter("slab",true)
+				ice.set_shader_parameter("clear",.3)
 				_tex(ice)
 				_swap[id]=ice
 			m.surface_set_material(i,_swap[id])
@@ -151,7 +156,9 @@ func _adopt(m:Mesh):
 				var g=ShaderMaterial.new()
 				g.resource_name=id
 				g.shader=load("res://hekla_clear.gdshader" if id=="ice_clear" else "res://hekla_fall.gdshader")
-				if id=="lava_flow": g.set_shader_parameter("sheet",false)
+				if id=="lava_flow":
+					g.set_shader_parameter("sheet",false)
+					g.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
 				_swap[id]=g
 			m.surface_set_material(i,_swap[id])
 		elif id.begins_with("glass_"):
@@ -647,7 +654,6 @@ func _summit_ground(s:float,d:float)->Array:
 	var o:Vector3=track.frame(s).origin
 	var q:float=crater_h(o.x+d,o.z).y if s<11250. else 9.
 	if q<1.25: g[0]-=lerpf(150.,2.5,smoothstep(.9,1.1,q))
-	g[1].g=clampf((track._altitude(12000.)-140.-g[0])/75.,0.,1.)
 	return g
 
 func _tex(m:ShaderMaterial):
@@ -656,18 +662,79 @@ func _tex(m:ShaderMaterial):
 		m.set_shader_parameter(k+"_n",load("res://surfaces/nature/"+k+"_normal.png"))
 	m.set_shader_parameter("ice_map",load("res://surfaces/hekla_ice.png"))
 
+# What every shader with hekla_cloud.gdshaderinc needs. The volcano's foot stands at the cloud tops ahead of the rim road.
+func _clouds(m:ShaderMaterial):
+	var ahead:Vector3=(track.frame(13000.).origin-track.frame(11800.).origin).slide(Vector3.UP).normalized().rotated(Vector3.UP,.2)
+	var top:float=track._altitude(12000.)-190.
+	var peak:Vector3=track.frame(12400.).origin+ahead*5200.
+	peak.y=top
+	m.set_shader_parameter("cloud_map",load("res://surfaces/hekla_cloud.png"))
+	m.set_shader_parameter("deck",top-70.)
+	m.set_shader_parameter("peak",peak)
+	m.set_shader_parameter("crater",_crater)
+	m.set_shader_parameter("face_dir",Vector2(-ahead.x,-ahead.z))
+	_cloudy.append(m)
+
+# The cloud sea near the summit road, as a grid lifted by its shader; it stays out of the crater.
+func billows():
+	var m=ShaderMaterial.new()
+	m.shader=load("res://hekla_billow.gdshader")
+	_clouds(m)
+	const C=22.
+	var road=[]
+	for s in range(int(track.GAP_START),13400,150): road.append(track.frame(s).origin)
+	var from:Transform3D=track.frame(track.GAP_START)
+	var tiles={}
+	var lo:=Vector2i(1<<20,1<<20)
+	var hi:=-lo
+	for p in road:
+		lo=lo.min(Vector2i(int(p.x/C)-46,int(p.z/C)-46))
+		hi=hi.max(Vector2i(int(p.x/C)+46,int(p.z/C)+46))
+	for i in range(lo.x,hi.x):
+		for j in range(lo.y,hi.y):
+			var p:=Vector3(i*C,0,j*C)
+			if (p-from.origin).slide(Vector3.UP).dot(from.basis.z)>-20.: continue
+			var near:=1e9
+			for q in road: near=minf(near,Vector2(p.x-q.x,p.z-q.z).length())
+			if near>1000. or near>30. and absf(p.x-_crater.x)<300. and absf(p.z-_crater.z)<300. and crater_h(p.x,p.z).y<1.3: continue
+			if absf(p.x-_crater.x)<150. and absf(p.z-_crater.z)<150.: continue
+			var key:=Vector2i(floori(i/24.),floori(j/24.))
+			if not tiles.has(key): tiles[key]=PackedVector3Array()
+			tiles[key].append_array([p,p+Vector3(C,0,0),p+Vector3(C,0,C),p,p+Vector3(C,0,C),p+Vector3(0,0,C)])
+	for key in tiles:
+		var a=[]
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX]=tiles[key]
+		var node=MeshInstance3D.new()
+		node.mesh=ArrayMesh.new()
+		node.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		node.material_override=m
+		node.custom_aabb=node.mesh.get_aabb().merge(AABB(Vector3(tiles[key][0].x,track._altitude(12000.)-270.,tiles[key][0].z),Vector3(1,190,1)))
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible=false
+		add_child(node)
+		_billows.append(node)
+
 func terrain():
 	var snow=ShaderMaterial.new()
 	snow.shader=load("res://hekla_snow.gdshader")
 	_tex(snow)
 	_ground(-240,int(MOUTH)+8,tundra_h,snow)
-	_ground(int(track.GAP_START)-40,13304,_summit_ground,snow,5,32)
-	# The summit's skirts sink into the sky's cloud sea: ragged where the billows lap, then gone.
+	_ground(int(track.GAP_START)-40,13304,_summit_ground,snow,8,31)
+	# The summit's skirts sink into the sky's cloud sea: they take its light where its billows lap them, then thin out.
 	var skirt=snow.duplicate()
 	skirt.shader=Shader.new()
-	skirt.shader.code=snow.shader.code.replace("void fragment(){","void fragment(){\n if(COLOR.g>.02+.70*vn(wp.xz*.021+TIME*.03)+.28*h21(FRAGCOORD.xy)) discard;")
+	skirt.shader.code=snow.shader.code.replace("void vertex(){","#include \"res://hekla_cloud.gdshaderinc\"\nvoid vertex(){").replace("void fragment(){","""void fragment(){
+ vec4 cl=cloud_at(wp.xz,TIME,0.);
+ float fog=smoothstep(-42.,16.,deck+cl.r*RELIEF-wp.y+(vn(wp.xz*.035+TIME*.08)-.5)*26.);
+ if(fog>.45+.55*fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715))))) discard;""").replace("+g*.25);","""+g*.25);
+ ALBEDO*=1.-fog;
+ SPECULAR*=1.-fog;
+ EMISSION=mix(EMISSION,cloud_light(cl,wp.xz,TIME,0.,length(VERTEX),1.),fog);""")
 	skirt.set_shader_parameter("sheen",1.5)
-	for side in [[0,6],[31,37]]: _ground(int(track.GAP_START)-40,13304,_summit_ground,skirt,side[0],side[1])
+	_clouds(skirt)
+	billows()
+	for side in [[0,9],[30,37]]: _ground(int(track.GAP_START)-40,13304,_summit_ground,skirt,side[0],side[1])
 	mats.snow=snow
 	_ice=ShaderMaterial.new()
 	_ice.shader=load("res://hekla_ice.gdshader")
@@ -764,8 +831,9 @@ func terrain():
 func crevasse():
 	_cut_ice=_ice.duplicate()
 	_cut_ice.set_shader_parameter("ash",1.)
-	_cut_ice.set_shader_parameter("glow_sky",Color(.42,.72,.95))
-	_cut_ice.set_shader_parameter("glow_cold",Color(.30,.75,1.))
+	_cut_ice.set_shader_parameter("clear",.12)
+	_cut_ice.set_shader_parameter("glow_sky",Color(.62,.78,.86))
+	_cut_ice.set_shader_parameter("glow_cold",Color(.48,.78,.92))
 	const H=44
 	for side in [-1,1]:
 		var rows=[]
@@ -827,20 +895,20 @@ func crater():
 		rows.append(row)
 	_skin(rows,_crater_rock,true,false,false,1100.)
 
-func _lava(world:bool,uv_scale:float,speed:float,crusted:float)->ShaderMaterial:
+func _lava(world:bool,tile:float,speed:float,heat:float)->ShaderMaterial:
 	var m=ShaderMaterial.new()
 	m.shader=load("res://hekla_lava.gdshader")
 	m.set_shader_parameter("world",world)
-	m.set_shader_parameter("scale",uv_scale)
+	m.set_shader_parameter("tile",tile)
 	m.set_shader_parameter("speed",speed)
-	m.set_shader_parameter("crusted",crusted)
+	m.set_shader_parameter("heat",heat)
+	m.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
 	return m
 
 func lava():
 	var breach:float=track.HEKLA_BREACH
 	# The magma lake fills the cavern floor, white hot where a fall lands (COLOR.g drops there).
-	var lake=_lava(true,.032,1.,.62)
-	lake.set_shader_parameter("heat",.5)
+	var lake=_lava(true,190.,.6,.1)
 	var feet=_falls.map(_foot)
 	var rows=[]
 	for s in range(int(breach)+40,int(TUBE)-39,12):
@@ -855,12 +923,13 @@ func lava():
 	_skin(rows,lake,false,false)
 	var melt=ShaderMaterial.new()
 	melt.shader=load("res://hekla_fall.gdshader")
+	melt.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
 	_spur_rock=_rock.duplicate()   # both faces: the channel's roof shows from below
 	_spur_rock.shader=Shader.new()
 	_spur_rock.shader.code=_rock.shader.code.replace("shader_type spatial;","shader_type spatial;\nrender_mode cull_disabled;")
 	for fl in _falls: _pour(fl,melt)
 	# The channel beside the road in the magma tube, rising toward the deck.
-	var chan=_lava(false,.16,9.,.32)
+	var chan=_lava(false,46.,8.,.75)
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in range(int(TUBE)+20,int(RAIL)+60,6):
@@ -880,13 +949,24 @@ func lava():
 	cm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(cm)
 	# Crater floor under the eruption jump.
-	var pool=MeshInstance3D.new()
-	pool.mesh=PlaneMesh.new()
-	pool.mesh.size=Vector2(330,250)
-	pool.material_override=_lava(true,.035,1.4,.62)
-	pool.position=_crater
-	pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pool)
+	# COLOR.r falls to 0 at the bank, where the skin churns.
+	rows=[]
+	for j in 41:
+		var row=[]
+		for i in 57:
+			var p=_crater+Vector3(lerpf(-170,170,i/56.),0,lerpf(-125,125,j/40.))
+			row.append([p,Color(smoothstep(.5,11.,_crater.y-crater_h(p.x,p.z).x),1,1)])
+		rows.append(row)
+	_skin(rows,_lava(true,170.,.8,.36),false,false)
+	# Spatter thrown up along the bank.
+	for i in 7:
+		var u=Vector2.from_angle(TAU*(i+.35*n1(i*91.))/7.)
+		var r:=90.
+		while r<200. and crater_h(_crater.x+u.x*r,_crater.z+u.y*r).x<_crater.y: r+=2.
+		var sp=_motes(34,1.5,Vector3(4,.4,4),Vector3(-u.x*.3,1,-u.y*.3),8.,21.,Vector2(.45,1.3),Color(4.5,1.1,.12,1.),true,Vector3(0,-16,0))
+		sp.position=_crater+Vector3(u.x*(r-4.),0,u.y*(r-4.))
+		sp.spread=30.
+		_rim_spatter.append(sp)
 	for at in [Vector3(-75,20,30),Vector3(70,20,-20),Vector3(0,16,-75)]: _glow(_crater+at,Color(1.,.40,.10),170.,16.,track.GAP_START+176.)
 
 # Radius of a fall's buttress at bearing a from its front and height y. The channel is cut through its crown.
@@ -925,7 +1005,7 @@ func _pour(fl:Array,melt:Material):
 			var lat:float=absf(sin(a))*fl[4]
 			var near:=exp(-maxf(lat-fl[3]*.6,0.)/7.)*float(absf(a)<1.6)
 			var low:=exp(-(y-_lake_y)/14.)
-			row.append([_spur_point(fl,a,y,0.),Color(.25*low,maxf(near*(1. if y<lip+13. else exp((lip+13.-y)/6.)),low*.8),0.)])
+			row.append([_spur_point(fl,a,y,0.),Color(.25*low,maxf(near*(.6 if y<lip+13. else .6*exp((lip+13.-y)/6.)),low*.8),0.)])
 		rows.append(row)
 	_skin(rows,_spur_rock,false,fl[1]<0,false,1100.)
 	# The ribbon starts deep in the channel, thickens over the lip and hugs the rock, spreading as it drops.
@@ -937,8 +1017,8 @@ func _pour(fl:Array,melt:Material):
 		var line=[]
 		var t:=(j-6)/39.
 		var wide:float=fl[3]*(.96 if j<=6 else lerpf(.96,1.5,pow(t,.7)))
-		for c in 15:
-			var u:float=c/14.
+		for c in 41:
+			var u:float=c/40.
 			var x:float=(u-.5)*wide
 			var a:float=asin(clampf(x/fl[4],-.95,.95))
 			var p:Vector3
@@ -948,14 +1028,14 @@ func _pour(fl:Array,melt:Material):
 			else:
 				var sill:=_sill(fl,x)
 				var y:=lerpf(sill+.9,_lake_y-.4,maxf(t,0.))
-				p=_spur_point(fl,a,minf(y,sill-.01),1.3+1.6*exp(-pow((t-.05)*9.,2.))+.8*sin(PI*u))
+				p=_spur_point(fl,a,minf(y,sill-.01),1.+1.4*exp(-pow((t-.05)*9.,2.))+.5*sin(PI*u))
 				p.y=y
 			line.append([p,Vector2(x+fl[0],0.),Vector2(u,maxf(t,0.))])
-		if j: run+=line[7][0].distance_to(lines[-1][7][0])
+		if j: run+=line[20][0].distance_to(lines[-1][20][0])
 		for q in line: q[1].y=run
 		lines.append(line)
 	for j in 45:
-		for c in 14:
+		for c in 40:
 			var q=[lines[j][c],lines[j][c+1],lines[j+1][c+1],lines[j+1][c]]
 			for k in ([0,1,2,0,2,3] if fl[1]<0 else [0,2,1,0,3,2]):
 				st.set_uv(q[k][1])
@@ -1037,7 +1117,7 @@ func vapour():
 	var hiss=[]
 	for fl in _falls: hiss.append([Transform3D(Basis.IDENTITY.scaled(Vector3(fl[3]/9.,1.,1.)),_foot(fl)+Vector3(-fl[1]*5.,-1.,0)),Color(1.5,.42,.10,.34)])
 	_sheets(hiss,Vector2(40,34),900.,{"billboard":true,"rise":.4,"scale":2.2,"soft":1.})
-	_sheets(vents,Vector2(22,70),600.,{"billboard":true,"rise":.3,"scale":2.6,"soft":1.})
+	_sheets(vents,Vector2(22,70),600.,{"billboard":true,"rise":.3,"scale":2.6,"soft":1.,"near":70.})
 	# Ice fog lying in banks across the snowfield and the rim.
 	var banks=[]
 	for i in 150:
@@ -1048,6 +1128,14 @@ func vapour():
 		var y:float=(summit_h(s,d) if summit else tundra_h(s,d))[0]
 		banks.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.8),rng.randf_range(.6,1.3),1.)),Vector3(o.x+d,y+3.,o.z)),Color(.35,.55,.55,.3)])
 	_sheets(banks,Vector2(120,14),700.,{"billboard":true,"column":false,"rise":.05,"scale":1.6})
+	# Cloud spilling over the rim's shoulders, so the crest melts into the sea behind it.
+	var spill=[]
+	for i in 26:
+		var s=rng.randf_range(10620.,11500.)
+		var d=rng.randf_range(115,200)*(-1 if i%2 else 1)   # clear of the lanes
+		var o:Vector3=track.frame(s).origin
+		spill.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.6),rng.randf_range(.7,1.3),1.)),Vector3(o.x+d,summit_h(s,d)[0]+4.,o.z)),Color(.30,.37,.43,.26)])
+	_sheets(spill,Vector2(110,40),1100.,{"billboard":true,"column":false,"rise":.04,"scale":2.6,"soft":1.,"near":60.})
 	# The steam wall behind the membrane: sheets across the road that the car tears through.
 	var breach:float=track.HEKLA_BREACH
 	var jets=[]
@@ -1061,17 +1149,6 @@ func vapour():
 		var s=breach+3.+i*i*2.2
 		wall.append([track.frame(s)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.+i*.5,1.+i*.35,1.)),Vector3(0,9.+i*2.,0)),Color(.8-.07*i,.55-.055*i,.38-.045*i,.27-.026*i)])
 	_steam_wall.append(_sheets(wall,Vector2(64,46),500.,{"column":false,"rise":.5,"scale":3.4,"lit":Color(1.,1.,1.)}))
-	# Cloud tops standing round the summit: dark billows whose crests stay under the rim road, in front of
-	# the sky's cloud sea, so the aurora and the far volcano stay in view.
-	var puffs=[]
-	for i in 44:
-		var ps=rng.randf_range(10500.,13250.)
-		var pd=rng.randf_range(260,820)*(1 if rng.randf()<.5 else -1)
-		var po:Vector3=track.frame(ps).origin
-		var glow:float=1.-smoothstep(200.,900.,absf(ps-10780.))
-		var high:=rng.randf_range(.5,1.1)
-		puffs.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.6),high,1.)),Vector3(po.x+pd,track._altitude(ps)-30.-110.*high-rng.randf()*60.,po.z)),Color(.13+.3*glow,.2+.03*glow,.25-.1*glow,.8)])
-	_sheets(puffs,Vector2(420,220),1800.,{"billboard":true,"column":false,"rise":.02,"scale":4.2,"near":120.})
 	# Ash: curtains across the upper vent and the column standing over the crater.
 	var ash=[]
 	for s in [10330.,10410.,10480.,10540.,10585.]:
@@ -1132,9 +1209,23 @@ func _motes(amount:int,life:float,box:Vector3,dir:Vector3,v0:float,v1:float,size
 	return p
 
 func effects():
-	# Blowing snow: a fine near layer and long far streaks, driven across the road.
-	_snow.append(_motes(2600,.5,Vector3(16,7,22),Vector3(1,-.12,.25),26.,40.,Vector2(.07,.07),Color(.9,.97,1.,.85),false,Vector3.ZERO,false))
-	_snow.append(_motes(1800,.9,Vector3(60,14,80),Vector3(1,-.08,.2),30.,46.,Vector2(.16,.16),Color(.8,.92,.95,.5),false,Vector3.ZERO,false))
+	# Snow on the wind, near and far. It stands in the world, so at speed it comes at the lens in streaks.
+	for k in [[1500,Vector3(26,14,44),.016],[2600,Vector3(90,44,130),.034]]:
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=QuadMesh.new()
+		mm.instance_count=k[0]
+		var m=ShaderMaterial.new()
+		m.shader=load("res://hekla_flake.gdshader")
+		m.set_shader_parameter("box",k[1])
+		m.set_shader_parameter("size",k[2])
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=mm
+		node.material_override=m
+		node.custom_aabb=AABB(Vector3.ONE*-1e5,Vector3.ONE*2e5)
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		_snow.append(node)
 	_embers=_motes(900,1.6,Vector3(26,10,40),Vector3(.15,1,0),3.,11.,Vector2(.06,.3),Color(4.,1.3,.25,1.),true)
 	_embers.spread=40.
 	_drips=_motes(140,1.1,Vector3(15,.3,60),Vector3(0,-1,0),6.,10.,Vector2(.09,.9),Color(5.,1.6,.3,1.),true,Vector3(0,-22,0))
@@ -1383,14 +1474,7 @@ func build(route_node):
 	var game=get_parent()
 	_sky=ShaderMaterial.new()
 	_sky.shader=load("res://sky_hekla.gdshader")
-	# The second volcano stands ahead of the rim road.
-	var rim:Vector3=track.frame(12400.).origin
-	var ahead:Vector3=(track.frame(13000.).origin-track.frame(11800.).origin).slide(Vector3.UP).normalized().rotated(Vector3.UP,.2)
-	var peak:Vector3=rim+ahead*5200.
-	peak.y=track._altitude(12000.)-190.
-	_sky.set_shader_parameter("peak",peak)
 	_sky.set_shader_parameter("range_map",load("res://surfaces/hekla_range.png"))
-	_sky.set_shader_parameter("face_dir",Vector2(-ahead.x,-ahead.z))
 	var c:Vector3=track.frame(1200.).origin
 	_sky.set_shader_parameter("ring_c",Vector2(c.x+1700.,c.z-2600.))
 	_sky.set_shader_parameter("ring_r",3100.)
@@ -1400,6 +1484,7 @@ func build(route_node):
 	var started=Time.get_ticks_msec()
 	road()
 	structures()
+	_clouds(_sky)
 	terrain()
 	lava()
 	vapour()
@@ -1438,7 +1523,8 @@ func atmosphere(game,s:float):
 	if cam: _sky.set_shader_parameter("cam",cam.global_position)
 	_sky.set_shader_parameter("plain_y",lerpf(112.,track._altitude(12000.)-190.,out))
 	_sky.set_shader_parameter("cloud",out)
-	_sky.set_shader_parameter("ember",out*(1.-smoothstep(gap+300.,gap+1400.,s))*.5)
+	for m in _cloudy: m.set_shader_parameter("ember",out*(1.-smoothstep(gap+300.,gap+1400.,s))*.5)
+	for node in _billows: node.visible=s>gap-10.
 	# Volcanic lightning: fixed course distances in the ash, a double flicker each.
 	var flash:=0.
 	var which:=0
@@ -1535,10 +1621,18 @@ func _process(dt):
 	var parts:bool=race.controls.options.get("Particles",1)>0
 	var f:Transform3D=track.frame(s)
 	var breach:float=track.HEKLA_BREACH
-	var open:bool=s<MOUTH-40. or s>track.GAP_START+20.
-	for i in _snow.size():
-		_snow[i].emitting=parts and open
-		_snow[i].transform=Transform3D(f.basis,f.origin).translated_local(Vector3(-10. if i==0 else -40.,4. if i==0 else 9.,-18. if i==0 else -50.))
+	# Snow thins out before the cave and starts again over the crater.
+	var snowing:=maxf(1.-smoothstep(MOUTH-190.,MOUTH-70.,s),smoothstep(track.GAP_START+15.,track.GAP_START+70.,s))
+	var eye:=get_viewport().get_camera_3d()
+	var at:Vector3=eye.global_position if eye else f.origin
+	var lens:Vector3=(at-_lens)/dt if dt>0. and at.distance_to(_lens)<400.*dt else Vector3.ZERO
+	for node in _snow:
+		node.visible=parts and snowing>0.
+		node.material_override.set_shader_parameter("amount",snowing)
+		node.material_override.set_shader_parameter("vel",lens)
+		node.material_override.set_shader_parameter("shutter",.003 if race.controls.options.get("Reduced motion",0) else .008)
+	_lens=at
+	for sp in _rim_spatter: sp.emitting=parts and s>track.GAP_START-60. and s<track.GAP_END+250.
 	var hot:bool=s>breach and s<track.GAP_START+60.
 	_embers.emitting=parts and hot
 	_embers.transform=Transform3D(f.basis,f.origin).translated_local(Vector3(0,3,-30))

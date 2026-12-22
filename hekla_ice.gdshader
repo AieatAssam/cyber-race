@@ -11,6 +11,7 @@ uniform sampler2D ice_map:repeat_enable,filter_linear_mipmap_anisotropic; // RG 
 uniform sampler2D rock_a:source_color,repeat_enable,filter_linear_mipmap_anisotropic;
 uniform bool slab=false;
 uniform float ash=.35; // how strongly eruption layers are written in the ice
+uniform float clear=.55; // how much of it is old, bubble-free blue ice; the rest is white
 varying vec3 wp;
 varying vec3 wn;
 void vertex(){wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -49,24 +50,33 @@ void fragment(){
  float grain=smoothstep(.015,.14,length(fwidth(wp))); // relief finer than a pixel becomes roughness, not sparkle
  NORMAL=normalize((VIEW_MATRIX*vec4(wn2,0.)).xyz);
  float fr=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),4.);
- // Layers of ash laid down by old eruptions, tilted and folded by the flow.
- float bed=wp.y+(vn3(wp*vec3(.017,.02,.017))-.5)*15.+(wp.x+wp.z)*.04+(big.x-.4)*.5;
- float layer=.95*smoothstep(.50,.66,vn3(vec3(bed*.31,wp.xz*.012)))+.55*smoothstep(.55,.75,vn3(vec3(bed*1.7+40.,wp.xz*.02)));
- layer=clamp(layer,0.,1.)*ash*(.5+.7*fine.x)*(.35+.9*body);
- // Clear blue ice is dark where it is thick; cusps, fractures and bubbly bands scatter pale.
+ // Layers of dirt laid down by old eruptions, tilted and folded by the flow: thin, dark, running right along the wall.
+ float bed=wp.y+(vn3(wp*vec3(.017,.02,.017))-.5)*13.+(wp.x+wp.z)*.04+(big.x-.4)*1.5+(fine.x-.4)*.5;
+ float pack=smoothstep(.42,.68,vn3(vec3(bed*.085,wp.xz*.004)));
+ float layer=smoothstep(.55,.72,vn3(vec3(bed*.36,wp.xz*.010)))*pack*(.35+.65*smoothstep(.3,.6,vn3(wp*vec3(.05,.3,.05)+9.)));
+ layer+=.45*smoothstep(.60,.80,vn3(vec3(bed*1.5+40.,wp.xz*.02)))*pack;
+ layer=clamp(layer*(.55+.75*fine.x),0.,1.)*ash;
+ // Old snow full of air is white and grey. Only ice that has lost its bubbles is blue: deep in the hollows,
+ // in tall seams where meltwater froze again, and low in the wall.
  float cusp=smoothstep(.34,.85,big.x);
- float split=clamp(big.y*.7+fine.y*.22,0.,1.);
- float pale=clamp(.75*smoothstep(.42,.78,body)+.32*cusp+.55*split,0.,1.);
- vec3 base=mix(vec3(.006,.052,.14),vec3(.035,.25,.47),smoothstep(.0,.45,pale));
- base=mix(base,vec3(.42,.70,.84),smoothstep(.45,1.,pale)*.75);
- base=mix(base,vec3(.035,.04,.046),min(layer,.9));
+ float split=clamp(big.y*.30+fine.y*.10,0.,1.);
+ float vein=vn3(vec3((wp.x+wp.z)*.075+body*1.6,wp.y*.011,3.));
+ float blue=smoothstep(.63,.80,vein+.22*(body-.5)+.20*(big.x-.42)+.08*(fine.x-.4)+.30*(clear-.35));
+ blue=max(blue,smoothstep(.62,.36,body+.30*cusp)*clear);
+ blue*=1.-.8*cusp*(1.-clear);
+ blue*=.88;
+ float pale=1.-blue;
+ vec3 base=mix(vec3(.20,.28,.34),vec3(.60,.65,.68),clamp(.55*cusp+.75*smoothstep(.35,.7,body)+.35*split-.1,0.,1.));
+ base=mix(base,mix(vec3(.012,.080,.15),vec3(.12,.34,.45),clamp(cusp*.7+split,0.,1.)),blue);
+ base*=.62+.85*big.x*(.6+.8*fine.x); // cups in the melt surface
+ base=mix(base,vec3(.050,.046,.043),min(layer,.92));
  float frost=clamp(COLOR.b+smoothstep(.45,.8,wn2.y)*.9,0.,1.)*smoothstep(.3,.55,fine.x*.5+body*.6+n.y*.3+COLOR.b*.3);
  ALBEDO=mix(base,vec3(.72,.82,.90),frost*.9);
- ROUGHNESS=mix(.17+.18*split+.3*layer+.22*grain,.75,frost);
+ ROUGHNESS=mix(.20+.34*pale+.3*layer+.22*grain,.75,frost);
  SPECULAR=.62;
- float through=(.16+.55*pale+.45*deep.y+.25*deep.x)*(1.-.85*min(layer,1.));
+ float through=(.20+.34*pale+.16*deep.y+.45*deep.x)*(1.-.92*min(layer,1.));
  vec3 e=base*(.10+.30*through)*lamp;
- vec3 tint=mix(vec3(.05,.42,.95),vec3(1.),pale*.55); // long paths through ice leave only blue
+ vec3 tint=mix(vec3(.05,.42,.95),vec3(1.,.97,.92),pale*.9); // long paths through clear ice leave only blue
  e+=glow_cold*tint*COLOR.g*COLOR.g*1.35*through*lamp;
  e+=glow_sky*tint*COLOR.a*through*.9;
  float hot=COLOR.r*COLOR.r;

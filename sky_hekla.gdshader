@@ -5,14 +5,13 @@ shader_type sky;
 // the horizon a snow plain or cloud sea found by a ray-plane hit from the real camera
 // position, so the particle-collider ring painted on it keeps true perspective and parallax.
 #include "res://starfield.gdshaderinc"
+#include "res://hekla_cloud.gdshaderinc"
 uniform vec3 cam=vec3(0.,120.,0.);
 uniform float plain_y=112.;
 uniform vec2 ring_c=vec2(1400.,-5200.);
 uniform float ring_r=2500.;
 uniform float cloud=0.;   // 0 snow plain (tundra), 1 cloud sea (summit)
 uniform float power=1.;   // aurora strength
-uniform float ember=0.;   // eruption glow low in the sky
-uniform vec3 peak=vec3(0.,300.,-6000.); // foot of the erupting volcano's axis, at the cloud tops
 uniform sampler2D range_map:repeat_disable,filter_linear_mipmap; // R moonlit, G snow, B haze, A coverage
 uniform vec2 face_dir=vec2(0.,1.); // from the peak towards the road: the lava runs on this side
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -55,7 +54,7 @@ float over(vec2 p){
  float s=clamp(1.-(length(p)-RIM)/(FOOT-RIM),0.,1.);
  return TOP*pow(s,2.1)+176.*s+35.*smoothstep(.75,1.,s);
 }
-vec3 volcano(vec3 col,vec3 d,float jit,float t){
+vec3 volcano(vec3 col,vec3 d,float jit,float t,float far){
  vec3 o=cam-peak;
  // The mountain: march the ray through the cylinder that holds it, down to the cloud tops.
  float a=dot(d.xz,d.xz),b=dot(o.xz,d.xz),c=dot(o.xz,o.xz)-FOOT*FOOT;
@@ -114,8 +113,8 @@ vec3 volcano(vec3 col,vec3 d,float jit,float t){
   // The open vent lights the lip and the near slope.
   lit+=vec3(1.5,.4,.07)*exp(-abs(r-RIM*.8)/90.)*smoothstep(TOP*.72,TOP,p.y)*(.7+.3*sin(t*3.1+3.*vn(vec2(t*2.,1.))));
   lit=mix(lit,vec3(.03,.05,.07)+vec3(.006,.026,.022)*power,1.-exp(-hit*.00006));
-  // Cloud laps the foot.
-  float lap=smoothstep(0.,95.,p.y-55.*vn(p.xz*.004+t*.01));
+  // Cloud laps the foot, and heads standing nearer hide it.
+  float lap=smoothstep(-12.,48.,p.y+peak.y-deck-RELIEF*cloud_at(p.xz+peak.xz,t,1.).r)*smoothstep(-90.,30.,far-hit);
   col=mix(col,lit,lap);
  }
  // The ash column leans downwind and spreads as it climbs; marched as a volume, lit by the moon and the vent.
@@ -187,44 +186,61 @@ vec3 aurora(vec3 d,float t,int n,float jit){
  }
  return c/float(n)*smoothstep(.02,.22,d.y)*3.2;
 }
-vec3 ground(vec3 d,float t){
- float tt=max(cam.y-plain_y,3.)/max(-d.y,.0005);
- vec2 hit=cam.xz+d.xz*tt;
- float far=1.-exp(-tt*.00022);
- float n=fbm(hit*.004)+.5*fbm(hit*.019);
- vec3 snow=vec3(.035,.06,.085)*(.6+.6*n)+vec3(.014,.052,.042)*power*(.5+.5*vn(hit*.0015+t*.01));
- // Cloud sea: billowed tops catching moon and aurora, dark gaps between the cells.
- vec2 cp=hit*.0011+vec2(t*.003,0.);
- float bil=0.,lit=0.,am=.5;
- for(int i=0;i<4;i++){bil+=am*(1.-abs(2.*vn(cp)-1.));lit+=am*(1.-abs(2.*vn(cp+vec2(.35,.2))-1.));cp=cp*2.13+4.7;am*=.5;}
- float top=smoothstep(.42,.78,bil);
- vec3 cl=mix(vec3(.008,.014,.028),(vec3(.29,.36,.45)+vec3(.02,.11,.08)*power)*(.45+2.6*clamp(bil-lit+.12,0.,.5)),top);
- cl+=vec3(1.,.36,.08)*ember*top*.9*exp(-tt*.0008);
- vec3 col=mix(snow,cl,cloud);
- // The collider: a lit ring on the plain with brighter stations, diffused under cloud.
- vec2 rv=hit-ring_c;
+// The collider: a lit ring on the plain with brighter stations, diffused under cloud.
+vec3 collider(vec3 d,float tt){
+ vec2 rv=cam.xz+d.xz*tt-ring_c;
  float rd=abs(length(rv)-ring_r);
  float wd=10.+tt*.006+cloud*120.;
  float ang=atan(rv.y,rv.x);
  float st=pow(.5+.5*cos(ang*24.),24.);
  vec3 rc=vec3(.35,.9,1.)*(exp(-rd/wd)*(1.2+5.*st)+.25*exp(-rd/(wd*8.)))*mix(1.,.35,cloud);
  rc+=vec3(1.,.55,.2)*st*exp(-rd/(wd*2.))*1.5*(1.-cloud);
- col+=rc*exp(-tt*.00012);
- return mix(col,vec3(.03,.05,.08),far*.85);
+ return rc*exp(-tt*.00012);
+}
+// The cloud sea: baked billows (hekla_cloud.png) stood up to their real height and met by stepping the ray down onto
+// them, so near heads hide what is behind and slide past as the road climbs. tt returns the distance.
+vec3 clouds(vec3 d,float t,int n,out float tt){
+ float y0=cam.y-deck,dn=max(-d.y,.0005);
+ float last=y0/dn;
+ tt=max((y0-RELIEF)/dn,0.);
+ if(n==0) tt=y0/dn;
+ float lod=0.;
+ vec4 s=vec4(.4);
+ for(int i=0;i<max(n,1);i++){
+  lod=log2(max(tt*.00035/sqrt(dn),1.));
+  s=cloud_at(cam.xz+d.xz*tt,t,lod);
+  float gap=y0-dn*tt-s.r*RELIEF;
+  if(n==0 || gap<.5+tt*.001) break;
+  tt=min(tt+gap/(dn+.62),last);
+ }
+ return cloud_light(s,cam.xz+d.xz*tt,t,lod,tt,power);
+}
+vec3 ground(vec3 d,float t,int n,out float tt){
+ tt=max(cam.y-plain_y,3.)/max(-d.y,.0005);
+ vec3 ring=collider(d,tt);
+ vec3 col=vec3(0.);
+ if(cloud<1.){
+  vec2 hit=cam.xz+d.xz*tt;
+  float n2=fbm(hit*.004)+.5*fbm(hit*.019);
+  col=vec3(.035,.06,.085)*(.6+.6*n2)+vec3(.014,.052,.042)*power*(.5+.5*vn(hit*.0015+t*.01));
+  col=mix(col,vec3(.03,.05,.08),(1.-exp(-tt*.00022))*.85);
+ }
+ if(cloud>0.) col=mix(col,clouds(d,t,n,tt),cloud);
+ return col+ring*mix(1.,exp(-tt*.00022),.85);
 }
 void sky(){
  vec3 d=normalize(EYEDIR);
  float t=TIME;
  vec3 col;
+ float far=1e6;
  if(d.y<0.){
-  col=ground(d,t);
+  col=ground(d,t,AT_CUBEMAP_PASS?0:16,far);
  }else{
   vec3 s=starfield(d);
   col=vec3(.004,.008,.02)+vec3(.012,.03,.045)*pow(1.-d.y,5.)+s*1.2*smoothstep(.0,.25,d.y);
   col+=aurora(d,t,AT_CUBEMAP_PASS?6:14,AT_CUBEMAP_PASS?.5:fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(t*60.),64.),vec2(.06711056,.00583715)))))*power;
   // Glow standing over the collider ring where it meets the horizon.
-  vec3 g=ground(vec3(d.x,-d.y-.004,d.z),t);
-  col+=max(g-vec3(.12),vec3(0.))*exp(-d.y*55.)*.6;
+  if(d.y<.1) col+=max(collider(d,max(cam.y-plain_y,3.)/(d.y+.004))-vec3(.08),vec3(0.))*exp(-d.y*55.)*.6;
   float az=atan(d.x,-d.z);
   col+=vec3(1.,.32,.06)*ember*exp(-d.y*7.)*(.6+.4*vn(vec2(az*9.,t*.5)));
  }
@@ -241,6 +257,6 @@ void sky(){
   face=mix(face,haze,exp(-lift*mix(150.,75.,cloud)));
   col=mix(col,face,r.a);
  }
- if(cloud>.01 && !AT_CUBEMAP_PASS) col=mix(col,volcano(col,d,fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(t*60.),64.),vec2(.06711056,.00583715)))),t),cloud);
+ if(cloud>.01 && !AT_CUBEMAP_PASS) col=mix(col,volcano(col,d,fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(t*60.),64.),vec2(.06711056,.00583715)))),t,far),cloud);
  COLOR=col;
 }
