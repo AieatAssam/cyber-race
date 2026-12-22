@@ -25,6 +25,27 @@ func mesh(parent,shape,mat,pos,dimensions):
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(n)
 	return n
+# A lightning channel: each halving kinks it less, and it sheds thinner, dimmer forks on the way down.
+func strike(st,rng,a,b,width,depth):
+	var pts=[a,b]
+	var sway:float=a.distance_to(b)*.11
+	for i in 7-depth:
+		var next=[pts[0]]
+		for k in pts.size()-1:
+			next.append((pts[k]+pts[k+1])*.5+Vector3(rng.randf_range(-1,1),rng.randf_range(-.35,.35),rng.randf_range(-1,1))*sway)
+			next.append(pts[k+1])
+		pts=next
+		sway*=.55
+	for k in pts.size()-1:
+		var fade:float=1. if depth==0 else 1.-.8*k/pts.size()
+		st.set_color(Color(1,1,1)*fade*[1.,.45,.2][depth])
+		for side in [Vector3.RIGHT,Vector3.BACK]:
+			var w:Vector3=side*width*fade*.5
+			for v in [pts[k]-w,pts[k]+w,pts[k+1]+w,pts[k]-w,pts[k+1]+w,pts[k+1]-w]: st.add_vertex(v)
+		if depth<2 and rng.randf()<[.13,.16][depth]:
+			var reach:float=(b-a).length()*rng.randf_range(.16,.38)
+			strike(st,rng,pts[k],pts[k]+Vector3(rng.randf_range(-.8,.8),-1,rng.randf_range(-.5,.5)).normalized()*reach,width*.42,depth+1)
+
 func block(parent,mat,pos,dimensions):
 	var part=mesh(parent,c.cube,mat,pos,dimensions)
 	if c.filaments.has(mat): part.material_override=c.filaments[mat]
@@ -90,13 +111,18 @@ func build(city,driver):
 						dot.set_meta("home",p)
 						block(dot,"pink" if row==1 else "ice",Vector3(0,0,.3),Vector3(1.25,.94,.85))
 			3970:
-				for d in [-1,1]:
-					var p=Vector3(d*12,1,0)
-					for j in 16:
-						var v=Vector3(sin(j*7.1+d)*6,5,0)
-						var bolt=block(node,"white",p+v*.5,Vector3(.71,v.length(),.68))
-						bolt.rotation.z=-atan2(v.x,v.y)
-						p+=v
+				var rng=RandomNumberGenerator.new()
+				rng.seed=3970
+				var st=SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				for d in [-1,1]: strike(st,rng,Vector3(d*58,150,-46-d*30),Vector3(d*24,-14,-30-d*30),.42,0)
+				var arc=StandardMaterial3D.new()
+				arc.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+				arc.cull_mode=BaseMaterial3D.CULL_DISABLED
+				arc.vertex_color_use_as_albedo=true
+				arc.albedo_color=Color(5.2,6.4,9.)
+				c.mats.lightning=arc
+				mesh(node,st.commit(),"lightning",Vector3.ZERO,Vector3.ONE)
 				c.mist(node.transform.translated_local(Vector3(0,12,0)),Vector3(140,56,70),.021)
 			6070:
 				for d in [-1,1]:
