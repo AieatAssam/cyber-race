@@ -20,7 +20,8 @@ void vertex(){
  eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
  at=VERTEX;
 }
-float density(vec3 p,out float relief){
+// loose widens the torn edge: where water has left the jet as separate drops.
+float density(vec3 p,float loose,out float relief){
  relief=.5;
  float tau=age-(42.-p.z)/120.;
  if(tau<=0.) return 0.;
@@ -41,9 +42,30 @@ float density(vec3 p,out float relief){
  vec3 q=vec3((p.x+tau*13.)*.055,(p.y-lift)*.075*stretch,p.z*.075)+seed;
  float n=texture(noise,q).r*.52+texture(noise,q*2.9+.37).r*.3+texture(noise,q*8.3+.71).r*.18;
  relief=clamp(.5+(n-texture(noise,q+vec3(.03,.07,-.04)).r*.62-.19)*5.,0.,1.);
- float torn=mix(.36,.6,h*h)+.17*smoothstep(.35,1.1,tau);
+ float torn=mix(.36,.6,h*h)+.17*smoothstep(.35,1.1,tau)-loose;
  float d=smoothstep(torn,torn+.13,n+.22*(1.-h)*(1.-smoothstep(.3,1.1,tau)));
  return d*body*smoothstep(1.,.75,h)*exp(-1.5*max(tau-.75,0.));
+}
+float hash(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+// Water thrown clear of the jets: single drops on sheets across the road, fixed in the world, so
+// they stream past at the car's speed and each keeps its place from frame to frame.
+float drops(vec3 p,float z,float px){
+ float tau=max(age-(42.-z)/120.,0.);
+ float relief;
+ float d=density(p,.17,relief);
+ if(d<.01) return 0.;
+ float hit=0.;
+ for(int k=0;k<2;k++){
+  float size=k==0?.34:.15;
+  vec2 q=vec2(p.x+tau*13.,(p.y-min(tau,.9)*16.+max(tau-.9,0.)*7.)*.62)/size;
+  vec3 cell=vec3(floor(q),z*3.+float(k)*17.);
+  float r=hash(cell);
+  vec2 off=fract(q)-.5-(vec2(hash(cell+5.),hash(cell+9.))-.5)*.6;
+  float rad=mix(.07,.2,r*r);
+  float soft=max(px/size,.02);
+  hit=max(hit,(1.-smoothstep(rad,rad+soft,length(off)))*min(1.,rad/soft)*step(hash(cell+13.),.75*d));
+ }
+ return hit;
 }
 void fragment(){
  vec3 ray=at-eye;
@@ -58,7 +80,7 @@ void fragment(){
  vec4 sp=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);
  t1=min(t1,length(sp.xyz/sp.w));
  if(t1<=t0) discard;
- float jitter=fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))));
+ float jitter=fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715))));
  float through=1.; vec3 sum=vec3(0.);
  float prev=t0;
  for(int i=0;i<steps;i++){
@@ -66,7 +88,7 @@ void fragment(){
   float f=(float(i)+jitter)/float(steps); f*=mix(f,1.,.45);
   float t=mix(t0,t1,f); float dt=t-prev; prev=t;
   float relief; vec3 p=eye+ray*t;
-  float d=density(p,relief);
+  float d=density(p,0.,relief);
   if(d>.004){
    // Thinner right in front of the lens, so the player's own car stays readable.
    float a1=1.-exp(-d*dt*.6*mix(.12,1.,smoothstep(5.,20.,t)));
@@ -74,6 +96,15 @@ void fragment(){
    sum+=through*a1*c; through*=1.-a1;
    if(through<.02) break;
   }
+ }
+ // Nearest sheets last, over the mist behind them.
+ float first=ray.z<0.?floor((eye.z+ray.z*t0)/5.5):ceil((eye.z+ray.z*t0)/5.5);
+ for(int k=5;k>=0;k--){
+  float zk=(first+(ray.z<0.?-1.:1.)*float(k))*5.5;
+  float t=(zk-eye.z)/(abs(ray.z)<.02?.02:ray.z);
+  if(t<max(t0,1.5)||t>t1) continue;
+  float a1=drops(eye+ray*t,zk,t*1.6/(VIEWPORT_SIZE.y*PROJECTION_MATRIX[1][1]))*.85*smoothstep(1.5,5.,t);
+  sum=mix(sum,light*(1.1+flash*.6),a1); through*=1.-a1;
  }
  ALPHA=1.-through;
  if(ALPHA<.004) discard;
