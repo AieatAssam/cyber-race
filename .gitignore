@@ -3,7 +3,8 @@
 *.blend1
 .backup*.tgz
 .astra-*
-build/
+build/*
+!build/.gdignore
 dist/
 nature/polyhaven/*
 !nature/polyhaven/.gdignore

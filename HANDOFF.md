@@ -952,6 +952,9 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 **22 Dec · Preserve alpine third**
 - **Rock** comes from `tools/preserve_rock.py` (`nature/preserve_rock.glb`, scans already in the project). Snow lies by tilt, aspect, gully and ledge. The terrain cache is `preserve-grid-v14.bin`, so the first launch rebuilds it.
 - **Canopy towers** (`canopy` in `landmarks.glb`, `living_world.gd` `canopies()`) replaced the flower towers. They stand on their own footings on level ground only.
+- **`hekla_steam.gdshader`** seeds its pattern from position. Set `moving` for any puff that travels, or the pattern jumps every frame.
+- **`build/.gdignore`** is tracked: without it Godot imports the Xcode project's icons and the next export packs them.
+- **Signed iOS builds:** `sh tools/ios_signed.sh` reads the team from the keychain. `export_presets.cfg` keeps the 0000000000 placeholder; never commit a real team ID.
 - **Hekla's magma tube** is lit by `_glow` lamps on the melt and every other rib. `_bore` runs below the lava lake, so it must not take the lake's `lava_y` glow (that painted every wall red). The cavern's last ring is the tube's first, or sky shows through.
 - **Falling water** is `surfaces/fall.png` from `tools/fall_water.py`, shared with the moon's garden. Keep its white below clipping: a saturated sheet reads as paint.
 - **Falls** leave a narrow notch, wander and fan out (`falls()` rows), and `wild` in `falls.gdshader` parts the water round standing rock. A constant-width sheet read as a concrete chute.
