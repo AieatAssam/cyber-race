@@ -252,7 +252,8 @@ func flush_batches():
 		if folk or key=="Umbrella":
 			if folk: node.set_meta("traffic",true)
 			node.layers=16
-			node.visibility_range_end=140
+			# Far rows draw as the mesh's lowest LOD; ending any nearer leaves the stands empty on approach.
+			node.visibility_range_end=320
 			node.extra_cull_margin=2.
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			node.gi_mode=GeometryInstance3D.GI_MODE_DISABLED
