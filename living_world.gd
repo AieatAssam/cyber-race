@@ -102,7 +102,7 @@ func build(route):
 				kind="ice_dust"
 				tint=Color("45deff") if s<route.HEKLA_INTAKE else Color("bf83ff")
 			"moon":
-				if s%960!=160 or route.HABITATS.any(func(c): return absf(s-c[0])<c[1]+120.): continue
+				if s%960!=160 or s>route.GAP_START-60 and s<route.GAP_END or route.HABITATS.any(func(c): return absf(s-c[0])<c[1]+120.): continue
 				kind="dish"
 				distance=70.
 				height=10.

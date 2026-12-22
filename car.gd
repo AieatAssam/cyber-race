@@ -70,6 +70,7 @@ var _was_up := false
 var thrust := 0.0
 var jet=ShaderMaterial.new()
 var vapor=[]
+var _streaks: Array[ShaderMaterial] = []
 var _vent_plumes=[]
 var _vent_particles=[]
 var _vent_mat=ShaderMaterial.new()
@@ -348,27 +349,25 @@ func _add_vent_particles(pos: Vector3) -> void:
 	puff.initial_velocity_max = 10.5
 	puff.damping_min = 6.0
 	puff.damping_max = 12.0
-	var qm := QuadMesh.new()
-	qm.size = Vector2(0.14, 0.14)
-	var mat := StandardMaterial3D.new()
-	var mist := GradientTexture2D.new()
-	mist.fill = GradientTexture2D.FILL_RADIAL
-	mist.fill_from = Vector2(0.5, 0.5)
-	mist.fill_to = Vector2(1.0, 0.5)
-	mist.gradient = Gradient.new()
-	mist.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
-	mat.albedo_texture = mist
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	qm.material = mat
-	puff.mesh = qm
+	_streak(puff, .07, 1., 1.)
 	puff.emitting = false
 	puff.visible = false
 	add_child(puff)
 	_vent_particles.append(puff)
+
+# Particles off the car draw as streaks along their path past the lens (streak.gdshader).
+func _streak(puff: CPUParticles3D, width: float, glow: float, soft: float) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://streak.gdshader")
+	mat.set_shader_parameter("width", width)
+	mat.set_shader_parameter("glow", glow)
+	mat.set_shader_parameter("soft", soft)
+	mat.set_shader_parameter("shutter", .02 if soft > 0. else .012)
+	puff.mesh = QuadMesh.new()
+	puff.mesh.material = mat
+	puff.set_particle_flag(CPUParticles3D.PARTICLE_FLAG_ALIGN_Y_TO_VELOCITY, true)
+	puff.extra_cull_margin = 4.
+	_streaks.append(mat)
 
 func _add_rear_glow() -> void:
 	var tail_glow := OmniLight3D.new()
@@ -388,7 +387,7 @@ func _add_rear_glow() -> void:
 	add_child(sill_glow)
 	_sill_glow = sill_glow
 
-func _make_glow_puff(pos: Vector3, amount: int, life: float, dir: Vector3, spread: float, v_min: float, v_max: float, q_size: Vector2, additive: bool) -> CPUParticles3D:
+func _make_glow_puff(pos: Vector3, amount: int, life: float, dir: Vector3, spread: float, v_min: float, v_max: float, width: float, additive: bool) -> CPUParticles3D:
 	var puff := CPUParticles3D.new()
 	puff.position = pos
 	puff.amount = amount
@@ -398,33 +397,17 @@ func _make_glow_puff(pos: Vector3, amount: int, life: float, dir: Vector3, sprea
 	puff.initial_velocity_min = v_min
 	puff.initial_velocity_max = v_max
 	puff.gravity = Vector3(0.0, -4.0 if additive else 1.8, 0.0)
-	var qm := QuadMesh.new()
-	qm.size = q_size
-	var mat := StandardMaterial3D.new()
-	var grad := GradientTexture2D.new()
-	grad.fill = GradientTexture2D.FILL_RADIAL
-	grad.fill_from = Vector2(0.5, 0.5)
-	grad.fill_to = Vector2(1.0, 0.5)
-	grad.gradient = Gradient.new()
-	grad.gradient.colors = PackedColorArray([Color.WHITE, Color(1, 1, 1, 0)])
-	mat.albedo_texture = grad
-	mat.vertex_color_use_as_albedo = true
-	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD if additive else BaseMaterial3D.BLEND_MODE_MIX
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	qm.material = mat
-	puff.mesh = qm
+	_streak(puff, width, 1. if additive else 0., 0. if additive else 1.)
 	puff.emitting = false
 	add_child(puff)
 	return puff
 
 func _add_fx_particles() -> void:
-	_damage_smoke = _make_glow_puff(Vector3(0.0, 0.84, 1.75), 34, 0.62, Vector3(0.0, 0.45, 1.0), 22.0, 2.5, 6.0, Vector2(0.32, 0.32), false)
-	_damage_sparks = _make_glow_puff(Vector3(0.0, 0.35, 0.4), 38, 0.24, Vector3(0.0, 0.35, 1.0), 42.0, 6.0, 14.0, Vector2(0.03, 0.08), true)
-	_hit_sparks = _make_glow_puff(Vector3.ZERO, 140, .2, Vector3(0., .5, 1.), 52., 4., 13., Vector2(.03,.085), true)
+	_damage_smoke = _make_glow_puff(Vector3(0.0, 0.84, 1.75), 34, 0.62, Vector3(0.0, 0.45, 1.0), 22.0, 2.5, 6.0, .16, false)
+	_damage_sparks = _make_glow_puff(Vector3(0.0, 0.35, 0.4), 38, 0.24, Vector3(0.0, 0.35, 1.0), 42.0, 6.0, 14.0, .011, true)
+	_hit_sparks = _make_glow_puff(Vector3.ZERO, 140, .2, Vector3(0., .5, 1.), 52., 4., 13., .011, true)
 	_hit_sparks.color = Color(4.2,2.1,.75,.95)
-	_wall_sparks = _make_glow_puff(Vector3(0.0, 0.16, 0.0), 42, 0.20, Vector3(0.0, 0.22, 1.0), 36.0, 5.0, 12.0, Vector2(0.034, 0.09), true)
+	_wall_sparks = _make_glow_puff(Vector3(0.0, 0.16, 0.0), 42, 0.20, Vector3(0.0, 0.22, 1.0), 36.0, 5.0, 12.0, .011, true)
 
 func _physics_process(delta):
 	var dt := maxf(delta, 0.001)
@@ -574,6 +557,7 @@ func _physics_process(delta):
 			vp_em.emitting = p_on
 			vp_em.color = Color(vent_col.r, vent_col.g, vent_col.b, 0.38 * venting)
 
+	for mat in _streaks: mat.set_shader_parameter("car", -global_basis.z*speed)
 	var turn: float = speed*delta/.45
 	var smear := smoothstep(.25,.95,turn)
 	roll=fmod(roll+_visible_turn(turn,.3),TAU)
@@ -692,21 +676,7 @@ func spray(side):
 	puff.spread=24 if side else 40
 	puff.initial_velocity_min=2.2
 	puff.initial_velocity_max=13.
-	puff.mesh=QuadMesh.new()
-	puff.mesh.size=Vector2(.128,.168) if side else Vector2(.2,.22)
-	var mat=StandardMaterial3D.new()
-	var mist=GradientTexture2D.new()
-	mist.fill=GradientTexture2D.FILL_RADIAL
-	mist.fill_from=Vector2(.5,.5)
-	mist.fill_to=Vector2(1.,.5)
-	mist.gradient=Gradient.new()
-	mist.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
-	mat.albedo_texture=mist
-	mat.vertex_color_use_as_albedo=true
-	mat.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
-	mat.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-	puff.mesh.material=mat
+	_streak(puff,.07 if side else .1,0.,1.)
 	add_child(puff)
 	vapor.append(puff)
 

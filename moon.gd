@@ -163,12 +163,15 @@ func _adopt(m:Mesh):
 			src.metallic_specular=.35
 			src.cull_mode=BaseMaterial3D.CULL_DISABLED
 			src.disable_ambient_light=id=="glass_tube"
+			# Clear glass takes no daylight and no shadow: only glints and edge reflections.
+			if id=="glass_tube": src.albedo_color=Color(0,0,0,.1)
 		elif id.begins_with("emit_") and not src.emission_enabled:
 			src.emission_enabled=true
 			src.emission=src.albedo_color
 			src.emission_energy_multiplier=5.
 		elif id.begins_with("emit_"):
-			src.emission_energy_multiplier=maxf(src.emission_energy_multiplier,5.)
+			# The portal panel stays dim enough for its dark lettering.
+			src.emission_energy_multiplier=1.1 if id=="emit_banner" else maxf(src.emission_energy_multiplier,5.)
 
 func mesh(id:String)->Mesh:
 	if not models.has(id):
@@ -717,6 +720,12 @@ func structures():
 		var p=c+Vector3(sin(a),0,cos(a))*450.
 		if absf(locate(p.x,p.z).y)<60.: continue
 		place("CraterRim_A",Transform3D(Basis(Vector3.UP,a).scaled_local(Vector3.ONE*1.4),Vector3(p.x,height(p.x,p.z)-3.,p.z)))
+	# A survey camp in the far shadow gives the long jump a floor, a wall and a scale.
+	for c in [["HabModule",11990,46,.3],["HabModule",12012,58,1.2],["Greenhouse",11975,66,.8],["Hauler",12040,34,2.4],["Rover",11950,-34,.9],["Rover",12065,-28,2.7],["Printer",12020,-52,.4],["Radiator",11955,58,0.]]: stand(c[0],c[1],c[2],c[3])
+	for c in [[11905,-30],[11935,38],[11995,-40],[12030,42],[12085,-36],[12100,34]]:
+		stand("LightMast",c[0],c[1],0.)
+		var p:=_at(c[0],c[1]*.8)
+		_omni(Vector3(p.x,height(p.x,p.z)+9.,p.z),Color(1.,.88,.7),70.,75.).distance_fade_begin=900.
 	stand("Rover",12280,40,.4)
 	stand("Lander",11000,-80,1.)
 	# Vault approach: the monument vitrine before the finish.
@@ -1560,7 +1569,7 @@ func signs():
 		var label=Label3D.new()
 		label.text=near[0][1] if s!=60. else "TRANQUILITY COLONY"
 		label.font_size=160
-		label.pixel_size=.0092
+		label.pixel_size=.0092*minf(1.,20./label.text.length())
 		label.modulate=Color(.02,.03,.05)
 		label.outline_modulate=Color(.02,.03,.05)
 		label.outline_size=14

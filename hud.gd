@@ -83,7 +83,11 @@ func label(text:String, x:float, y:float, px:int, color:=WHITE, align:=HORIZONTA
 	var pos := Vector2(x,y)
 	if align != HORIZONTAL_ALIGNMENT_LEFT:
 		pos.x -= f.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x * (.5 if align == CENTER else 1.)
-	if px <= 30: draw_string_outline(f,pos+Vector2(0,1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,8,Color(BLACK,.22*color.a))
+	if px <= 30:
+		# A soft pad the size of the words, so the sky and sun around them stay clean.
+		var words := f.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+		scrim(pos.x+words*.5,y-px*.35,words*.62+px*1.6,px*1.5,.42*color.a)
+		draw_string_outline(f,pos+Vector2(0,1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,8,Color(BLACK,.22*color.a))
 	draw_string_outline(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,3,Color(BLACK,.65*color.a))
 	draw_string(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
@@ -174,9 +178,9 @@ func telemetry():
 		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,184,23,VOLT,RIGHT,true)
 		_place_cue(268,66)
 		return
-	scrim(0,0,640,430,.72)
-	scrim(width,0,720,450,.72)
-	scrim(width*.5,0,520,135,.55)
+	scrim(0,0,420,270,.34)
+	scrim(width,0,460,280,.34)
+	scrim(width*.5,0,460,110,.3)
 	logo(48,57)
 	label("%02d" % race.place,44,135,_place_size(72),_place_tint(),HORIZONTAL_ALIGNMENT_LEFT,true)
 	_place_cue(154,100)
@@ -341,7 +345,7 @@ func power():
 	var y := height-47
 	var ready_pulse := 0.55 + 0.45 * sin(race.elapsed * 9.0)
 	var tint := ICE if race.boosting else (VOLT if race.boost_ready else Color(SOFT, 0.45))
-	scrim(width,height,660,430,.72)
+	scrim(width,height,460,330,.4)
 	label("%03d" % race.controls.speed(race.speed),x-4,y-106,86,ICE if race.boosting else WHITE,RIGHT,true)
 	label(race.controls.speed_unit(),x-185,y-109,17,SOFT,RIGHT)
 	# Boost availability badge
@@ -377,7 +381,7 @@ func power():
 
 	# Active Aero & Hull Integrity rows neatly aligned below Boost bar
 	var aero_col: Color = ICE if race.aero_mode in ["DRS LOW-DRAG","WALL CLAMP"] else (RED if race.aero_mode == "AIRBRAKE" else (VOLT if race.aero_mode == "SLIPSTREAM" else (MINT if race.aero_mode == "HIGH DOWNFORCE" else SOFT)))
-	var aero_short: String = {"HIGH DOWNFORCE":"DOWNFORCE","DRS LOW-DRAG":"DRS","WALL CLAMP":"WALL LOCK","SLIPSTREAM":"DRAFT"}.get(race.aero_mode, race.aero_mode)
+	var aero_short: String = {"HIGH DOWNFORCE":"DOWNFORCE","DRS LOW-DRAG":"DRS","WALL CLAMP":"WALL LOCK","SLIPSTREAM":"DRAFT","VACUUM  /  NO AERO":"VACUUM"}.get(race.aero_mode, race.aero_mode)
 	label("AERO  " + aero_short, x-237, y-12, 15, aero_col)
 	var df_frac := clampf(race.aero_downforce / 1.4, 0.0, 1.0)
 	slash(x-58, y-20, 58, 6, LINE)

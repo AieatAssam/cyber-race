@@ -941,3 +941,10 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Landmarks.** `tools/landmarks.py` builds `landmarks.glb` (radio dish, spinning station, flower tower) and `landmark.gdshader` draws them in the model's own space. `living_world.gd` places them. They replaced ribbon meshes with no thickness.
 - **Caustic overlay.** `ocean.gd` puts it on car bodywork only. On jets, spin discs and arcs it overflowed and tone-mapped to black holes.
 - **Drowned city and kelp.** The water itself is lit there (`sea_col`), so ruins read as silhouettes.
+
+**22 Dec · Critic pass, shared pieces and the moon**
+- **Particles off the cars** use `streak.gdshader` through `car.gd` `_streak()`: each one is drawn along its path past the lens in one exposure. Dots at 150 m/s read as floating grains.
+- **Damage** in `paint.gdshader` is `pan()` (broad dents, normals from its gradient) plus fore-and-aft scratches. Do not go back to sine ripples: they read as foil.
+- **HUD** backing is a soft pad behind each small label (`hud.gd` `label()`); the corner shades stay faint so sky and sun keep their colour.
+- **Boost fringe** in `velocity.gdshader` adds red and blue as differences, so it keeps the motion blur.
+- **Moon.** Tube glass has black albedo: lit albedo made it a grey wall with rib shadows. Stars are left out of the reflection cubemap. A lit survey camp stands in the Copernicus shadow (11 900 to 12 100 m).

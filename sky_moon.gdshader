@@ -6,7 +6,8 @@ uniform vec3 earth_dir=vec3(.5,.38,-.78);
 uniform float earth_size=.052;
 void sky(){
  vec3 d=EYEDIR;
- vec3 col=starfield(d);
+ // Kept out of reflections: blurred on a canopy, stars read as snow.
+ vec3 col=AT_CUBEMAP_PASS?vec3(0.):starfield(d);
  // Stars wash out near the sun's glare but are not hidden by air.
  vec3 sd=LIGHT0_DIRECTION;
  float cs=dot(d,sd);

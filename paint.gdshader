@@ -19,6 +19,18 @@ float hash13(vec3 p){
  p+=dot(p,p.zyx+31.32);
  return fract((p.x+p.y)*p.z);
 }
+float vn(vec3 p){
+ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ vec4 a=vec4(hash13(i),hash13(i+vec3(1.,0.,0.)),hash13(i+vec3(0.,1.,0.)),hash13(i+vec3(1.,1.,0.)));
+ vec4 b=vec4(hash13(i+vec3(0.,0.,1.)),hash13(i+vec3(1.,0.,1.)),hash13(i+vec3(0.,1.,1.)),hash13(i+vec3(1.)));
+ vec4 c=mix(a,b,f.z);
+ return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
+}
+// Sheet metal takes a blow as a few broad pans with a creased rim, never as ripples.
+float pan(vec3 p){
+ float n=vn(p*vec3(2.6,3.1,1.9)+vec3(5.3,1.7,9.1));
+ return smoothstep(.46,.68,n)+.35*smoothstep(.55,.66,vn(p*5.3+vec3(2.1)));
+}
 float zone_weight(vec3 p){
  float left_w=smoothstep(.40,1.05,p.x)*zone_damage.x;
  float right_w=smoothstep(.40,1.05,-p.x)*zone_damage.y;
@@ -36,11 +48,13 @@ void vertex(){
  }
  local_scar=zw;
  if(zw>.005){
-  float crease=abs(sin(VERTEX.z*9.5+VERTEX.x*7.2)*cos(VERTEX.y*12.0));
-  float dent=(.046+.105*crease)*zw;
+  float bend=.085*smoothstep(.22,.85,zw);
   vec3 inward=normalize(vec3(-local.x*.85,-.22,-local.z*.35));
-  VERTEX+=inward*dent;
-  NORMAL=normalize(NORMAL+vec3(sin(VERTEX.z*19.)*zw*.32,cos(VERTEX.x*17.)*zw*.22,0.));
+  float d=pan(local);
+  vec3 grad=(vec3(pan(local+vec3(.02,0.,0.)),pan(local+vec3(0.,.02,0.)),pan(local+vec3(0.,0.,.02)))-d)*50.*bend;
+  VERTEX+=inward*d*bend;
+  grad-=NORMAL*dot(grad,NORMAL);
+  NORMAL=normalize(NORMAL-grad*dot(inward,NORMAL));
  }
 }
 void fragment(){
@@ -55,18 +69,24 @@ void fragment(){
  flake=mix(flake,.43,smoothstep(.15,.85,length(fwidth(grid))));
  }
  float rim=pow(1.-clamp(dot(NORMAL,VIEW),0.,1.),2.);
- float streak=sin(local.z*26.+local.y*19.)*cos(local.x*11.+local.z*7.);
  float wear=clamp(local_scar*1.4+hull_damage*.48,0.,1.);
- float grooves=sin(local.z*9.+local.y*85.+abs(local.x)*29.+streak*1.7);
- float scrape=smoothstep(.42,.82,streak*.5+.5+local_scar*.62)*smoothstep(.08,.45,local_scar+hull_damage*.28);
- scrape=max(scrape,smoothstep(.28,.81,grooves)*smoothstep(.07,.52,wear));
- float chip=smoothstep(.58,.88,hash13(floor(local*24.)))*smoothstep(.15,.65,local_scar);
- float scorch=smoothstep(.12,.84,wear)*(.75+.25*sin(local.z*14.));
+ float scrape=0.,chip=0.,scorch=0.;
+ if(wear>.02){
+  // Scratches run fore and aft, the way a wall or another car drags past, in broken patches.
+  float lat=local.y*1.1+abs(local.x);
+  float patchy=smoothstep(.62-.3*wear,.86-.3*wear,vn(vec3(lat*4.5,local.z*1.7,3.)));
+  float fine=1.-smoothstep(.2,.7,fwidth(lat*95.));
+  float hair=vn(vec3(lat*95.,local.z*1.3,11.));
+  float gouge=vn(vec3(lat*26.+.4*sin(local.z*3.),local.z*.9,17.));
+  scrape=patchy*max(mix(.3,smoothstep(.56,.72,hair),fine),smoothstep(.68,.78,gouge))*smoothstep(.03,.4,wear);
+  chip=smoothstep(.70,.80,vn(local*31.))*patchy*smoothstep(.2,.7,local_scar);
+  scorch=smoothstep(.3,1.,wear)*smoothstep(.35,.75,vn(local*vec3(2.3,2.8,1.4)+vec3(8.)));
+ }
  vec3 pearl=mix(vec3(.32,.53,.86),accent.rgb,.58);
  vec3 base_col=mix(tint.rgb,pearl,rim*.36)*(1.-.12*flake);
  vec3 bare_metal=mix(vec3(.07,.08,.10),vec3(.44,.48,.52),chip);
  base_col=mix(base_col,bare_metal,clamp(scrape*.78+chip*.55,0.,1.));
- base_col*=1.-.84*scorch;
+ base_col*=1.-.62*scorch;
  // A pair of fine coachlines follows the shell, worn through by scrapes.
  float rail=abs(local.x);
  float aa=max(fwidth(local.x),.0005);
