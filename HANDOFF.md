@@ -956,3 +956,8 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Meadow grass** takes the terrain's own colour fields (`macro` in `flora.gdshader`).
 - **Tunnel.** `SeedVault`'s back face is the bulkhead seen from inside, so it is cut open at the road. The lining, lamps and ribs stop at the vaults' back walls (32 m in).
 - **Mag-rail climb.** Scale road-aligned pieces with `scaled_local`; `basis.scaled` works in world axes and sheared the rungs into shards on the slope. Gantries are steel with inset strips.
+
+**22 Dec · Drive-through check**
+- `godot --audio-driver Dummy -s tools/drive_through.gd -- --demo --stage=<stage>` flies the driving line and the chase camera through the built stage's real triangles and lists what crosses them. It needs a window: headless Godot keeps no MultiMesh transforms, so batched scenery goes untested. `clearance.gd` skips hollow frames such as portals; this does not.
+- Expected crossings: clouds, steam, light shafts, the sea surface, the moon's force fields and dome openings, Hekla's membrane, Orbit's gate markers, and the preserve's hill terrain round the tunnel (clipped in its shader).
+- `district.gd`: the far tower clusters move outward until no road is near (`road_near()`); the quay basins are 160 m long.

@@ -568,7 +568,7 @@ func quays():
 	for at in [9390,10960,12210]:
 		var t=track.frame(at)
 		for d in [-1,1]:
-			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,244))
+			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,160)) # longer, and the bend before 10960 runs into it
 			for j in 4:
 				var ship=t.translated_local(Vector3(d*(27+14*j),-3,j*49-75))
 				c.box("dark",ship,Vector3.ZERO,Vector3(9,4,36))
@@ -607,12 +607,21 @@ func _jet(st:SurfaceTool,arc:Array,seed_value:float):
 			st.set_uv2(Vector2(seed_value,0))
 			st.add_vertex(arc[at])
 
+func road_near(p:Vector3,reach:float)->bool:
+	for s in range(0,13200,20):
+		var q=track.frame(s).origin
+		if Vector2(q.x-p.x,q.z-p.z).length()<reach: return true
+	return false
+
 func horizon():
 	for at in [1190,3960,5580,8340,9710,11900]:
 		var t=track.frame(at)
 		var sky=Transform3D(Basis.IDENTITY,t.origin)
 		for d in [-1,1]:
-			var tower=sky.translated_local(Vector3(d*386,36,-425))
+			# Stand the cluster off until no stretch of road comes near its crossbar.
+			var off=386
+			while off<1200 and road_near(sky*Vector3(d*off,36,-425),165.): off+=40
+			var tower=sky.translated_local(Vector3(d*off,36,-425))
 			for k in range(-2,3):
 				var f=tower.translated_local(Vector3(37*k,19*sin(k*2.),0))
 				c.box("dark",f,Vector3(0,-118,0),Vector3(25,310,55))
