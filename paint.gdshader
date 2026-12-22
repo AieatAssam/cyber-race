@@ -83,10 +83,10 @@ void fragment(){
   scorch=smoothstep(.3,1.,wear)*smoothstep(.35,.75,vn(local*vec3(2.3,2.8,1.4)+vec3(8.)));
  }
  vec3 pearl=mix(vec3(.32,.53,.86),accent.rgb,.58);
- vec3 base_col=mix(tint.rgb,pearl,rim*.36)*(1.-.12*flake);
- // Silver paint is a dark mirror: its flakes turn away at a glance, and only reflections are bright.
+ vec3 base_col=mix(tint.rgb,pearl,rim*.12)*(1.-.12*flake);
+ // Flakes turn away at a glance. The metal stays rough: a sharp mirror under the lacquer reads as clear glass.
  float pale=min(tint.r,min(tint.g,tint.b));
- base_col*=mix(1.,.74,pale)*(1.-.4*rim);
+ base_col*=mix(1.,.74,pale)*(1.-.5*rim);
  vec3 bare_metal=mix(vec3(.07,.08,.10),vec3(.44,.48,.52),chip);
  base_col=mix(base_col,bare_metal,clamp(scrape*.78+chip*.55,0.,1.));
  base_col*=1.-.62*scorch;
@@ -127,8 +127,8 @@ void fragment(){
  vec3 nx=dFdx(NORMAL),ny=dFdy(NORMAL);
  float variance=min(.032,.16*(dot(nx,nx)+dot(ny,ny)));
  CLEARCOAT_ROUGHNESS=sqrt(.0016+variance)+scrape*.24;
- METALLIC=mix(.94,.45,scrape)*(1.-cut);
- ROUGHNESS=clamp(.115+flake*.056+scrape*.48+scorch*.20,0.08,0.88);
+ METALLIC=mix(.78,.45,scrape)*(1.-cut);
+ ROUGHNESS=clamp(.40+flake*.08+scrape*.48+scorch*.20,0.08,0.88);
  ROUGHNESS=sqrt(ROUGHNESS*ROUGHNESS+variance);
  float flash=max(damage,impact_flash)*(0.45+0.95*local_scar);
  vec3 scar_ember=vec3(1.15,.18,.02)*flash+vec3(.75,.14,.02)*impact_flash*scorch;
@@ -152,5 +152,5 @@ void fragment(){
   float gate=step(.68,hash13(vec3(floor(path*1.8+hash13(vec3(tick))),floor(local.z*1.25),tick)));
   repair_light+=vec3(.32,2.3,5.)*(1.-smoothstep(.005,.065,arc))*gate*smoothstep(.32,.68,wear);
  }
- EMISSION=accent.rgb*trim*(.45+.55*velocity)+repair_light+vec3(.14,.39,.66)*rim*(.07+.07*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.012+.01*rim)*(1.-scrape)*(1.-cut);
+ EMISSION=accent.rgb*trim*(.45+.55*velocity)+repair_light+vec3(.14,.39,.66)*rim*(.01+.02*velocity)*(1.-scrape*.6)+scar_ember+tint.rgb*(.012+.01*rim)*(1.-scrape)*(1.-cut);
 }
