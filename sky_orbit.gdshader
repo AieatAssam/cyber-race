@@ -31,13 +31,23 @@ vec3 settlements(vec2 uv,float density,float ripple,vec2 warp,vec2 px){
 	return mix(vec3(3.6,1.75,.55),vec3(2.4,2.6,2.7),step(.86,h21(floor(g*.12))))*lit;
 }
 
+vec2 noise_at(vec3 p,vec3 side,float scale){
+	p*=scale;
+	return texture(weather_map,p.zy).rg*side.x+texture(weather_map,p.xz).rg*side.y+texture(weather_map,p.xy).rg*side.z-.5;
+}
+
 vec3 surface(vec3 d,vec3 axis,float cosine,float z,vec3 sun){
 	vec3 n=normalize(d*(cosine-z)-axis);
 	vec3 globe=vec3(n.x,.63*n.y-.7766*n.z,.7766*n.y+.63*n.z);
 	vec2 uv=globe_uv(globe)+vec2(longitude,0.);
 	// Break the map's soft coastlines and fields into finer inlets, hills and farmland.
-	vec2 fine=texture(weather_map,uv*vec2(96.,48.)).rg-.5;
-	vec2 grain=texture(weather_map,uv*vec2(410.,205.)).rg-.5;
+	// Read off three planes turned with the globe: by latitude and longitude it combs into streaks.
+	float turn=longitude*tau;
+	vec3 ground_at=vec3(globe.x*cos(turn)+globe.z*sin(turn),globe.y,globe.z*cos(turn)-globe.x*sin(turn));
+	vec3 side=pow(abs(ground_at),vec3(6.));
+	side/=side.x+side.y+side.z;
+	vec2 fine=noise_at(ground_at,side,15.3);
+	vec2 grain=noise_at(ground_at,side,65.);
 	vec2 warp=fine*.0013+grain*.00035;
 	// Packed channels hold storm density, sea coverage and settlement lights.
 	vec3 terrain=texture(earth,uv+warp).rgb;
@@ -103,11 +113,12 @@ vec3 moon(vec3 background,vec3 ray,vec3 sun){
 // The aurora as crews see it: thin folded sheets standing 100 to 300 km over the poles, green at the
 // foot and red at the crown, lying across the night side and rising over the limb. Marched as shells;
 // the pattern is fixed to the direction from the Earth's centre, so the rays stand upright.
-vec3 aurora(vec3 d,vec3 axis,float cosine,float limb){
+// jit moves the shells by up to one step per pixel and frame: fixed shells print as a grid of dots.
+vec3 aurora(vec3 d,vec3 axis,float cosine,float limb,float jit){
 	const int STEPS=14;
 	vec3 sum=vec3(0.);
 	for(int i=0;i<STEPS;i++){
-		float f=(float(i)+.5)/float(STEPS);
+		float f=(float(i)+jit)/float(STEPS);
 		float r=.8853*(1.+mix(.014,.05,f));
 		float inside=r*r-1.+cosine*cosine;
 		if(inside<=0.) continue;
@@ -120,16 +131,18 @@ vec3 aurora(vec3 d,vec3 axis,float cosine,float limb){
 			float broad=texture(weather_map,uv*.55+vec2(.13,.4)).r;
 			float bend=broad+.22*(texture(weather_map,uv*2.1).g-.5);
 			// Two level lines of a slow field make the long folded ribbons.
-			float w=mix(34.,20.,f);
+			float w=mix(62.,36.,f);
 			float a=(bend-.47)*w;
 			float b=(bend-.60)*w*1.5;
 			float ribbon=exp(-a*a)+.55*exp(-b*b);
 			float rays=.35+1.3*smoothstep(.35,.75,texture(weather_map,uv*17.).r);
 			float slant=min(1./max(.18,abs(dot(d,n))),4.);
-			sum+=tint*ribbon*rays*slant;
+			// Daylight drowns it: only the side turned from the sun shows any.
+			float night=smoothstep(-.12,-.42,dot(n,normalize(vec3(-.66,.59,.46)))-eclipse*1.27);
+			sum+=tint*ribbon*rays*slant*night;
 		}
 	}
-	return sum*(2.6/float(STEPS));
+	return sum*(2.3/float(STEPS));
 }
 
 void sky(){
@@ -157,7 +170,7 @@ void sky(){
 	space+=vec3(.025,.145,.58)*exp(-altitude*19.);
 	space+=rim*exp(-altitude*68.)+vec3(.63,1.14,1.68)*exp(-altitude*260.);
 	space+=vec3(1.,.26,.05)*exp(-abs(limb+.014)*330.)*(sunset+.2*eclipse);
-	if(eclipse>.001 && ascent>.5 && !AT_CUBEMAP_PASS) space+=aurora(d,axis,cosine,limb)*eclipse;
+	if(eclipse>.001 && ascent>.5 && !AT_CUBEMAP_PASS) space+=aurora(d,axis,cosine,limb,fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715)))))*smoothstep(.35,.9,eclipse);
 	// The zenith turns indigo first. The warm horizon lingers below the car.
  float high=smoothstep(.1,.96,d.y);
  float vacuum=smoothstep(.12,.98,ascent+.17*high*(1.-ascent));
