@@ -787,7 +787,9 @@ def SeedVault():
     poly([(-15.5, yr, zr), (15.5, yr, zr), (15.5, 15, ZB), (-15.5, 15, ZB)], CV, Y)
     poly([(-15.5, yr, zr), (15.5, yr, zr), (15.5, HT, zf(HT) - TH), (-15.5, HT, zf(HT) - TH)], CV, -Z)
     for s in (-1, 1): poly([(s * 15.5, SH, zf(SH) - TH), (s * 15.5, yr, zr), (s * 15.5, 15, ZB), (s * 15.5, SH, ZB)], CV, (s, 0, 0))
-    poly([(-xo(Y0), Y0, ZB), (xo(Y0), Y0, ZB), (xo(SH), SH, ZB), (-xo(SH), SH, ZB)], CV, -Z)
+    # The back is the bulkhead you see from inside the tunnel, so it stays open where the road runs out.
+    for s in (-1, 1): poly([(s * 12.3, Y0, ZB), (s * xo(Y0), Y0, ZB), (s * xo(SH), SH, ZB), (s * 12.3, SH, ZB)], CV, -Z)
+    poly([(-12.3, 9.6, ZB), (12.3, 9.6, ZB), (12.3, SH, ZB), (-12.3, SH, ZB)], CV, -Z)
     poly([(-15.5, SH, ZB), (15.5, SH, ZB), (15.5, 15, ZB), (-15.5, 15, ZB)], CV, -Z)
     # Portal: lintel splay, bore walls and ceiling, weathering-steel throat frame, light slots in the reveal.
     zt = lambda y: zf(y) - FD

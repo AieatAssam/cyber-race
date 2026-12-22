@@ -1200,7 +1200,8 @@ func tunnel():
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var lamps=SurfaceTool.new()
 	lamps.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for s in range(int(TUNNEL[0]),int(TUNNEL[1]),4):
+	# The portal vaults reach 34 m in: lining, lamps and ribs stop at their back walls, or the bend pushes them through.
+	for s in range(int(TUNNEL[0])+32,int(TUNNEL[1])-32,4):
 		var a=track.frame(s)
 		var b=track.frame(s+4)
 		for i in 12:
@@ -1241,7 +1242,7 @@ func tunnel():
 	tube.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 	add_child(tube)
 	for s in range(int(TUNNEL[0])+6,int(TUNNEL[1]),12):
-		place("TunnelRib",track.frame(s))
+		if s>TUNNEL[0]+36. and s<TUNNEL[1]-36.: place("TunnelRib",track.frame(s))
 		if s%48==6:
 			var lamp=OmniLight3D.new()
 			lamp.position=track.frame(s)*Vector3(0,9.5,0)
