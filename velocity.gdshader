@@ -64,7 +64,7 @@ void fragment(){
    // checkerboard residuals before following coherent edges.
    float residual=length(mean-col);
    col=mix(col,mean,.46*smoothstep(.013,.074,residual)*(1.-smoothstep(.04,.19,contrast)));
-   col=mix(col,mix(along,mean,.49),.77*smoothstep(.025,.19,contrast));
+   col=mix(col,mix(along,mean,.12),.62*smoothstep(.025,.19,contrast));
   }
   vec3 delta=(col-mean)*(1.-blur);
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));

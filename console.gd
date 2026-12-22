@@ -766,19 +766,23 @@ static func device_preset(gpu:String,ram_gb:float)->int:
 	for g in [[2,740],[3,940]]:
 		if m.get_string(g[0]): return 1 if int(m.get_string(g[0]))>=g[1] else 5
 	return 1
+# iOS has no MetalFX here and falls back to FSR with a warning.
+func _metalfx():
+	return RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS"
 func preset(p):
 	opt.Preset=p
 	var n=0 if p==5 else p
 	# Keep cost increases cumulative. Medium used to turn on contact shadows,
 	# SSAO, a longer view and more shadow taps than High.
 	opt.Resolution=[1,4,5,5,5,1][p]
-	opt.Upscaler=0
+	# At native scale MetalFX is the sharpest temporal resolve on a Mac: thin beams and leaves hold together.
+	opt.Upscaler=2 if forward and n>=2 and _metalfx() else 0
 	# With temporal resolve and MSAA, a third full-screen AA pass blurs
 	# fine detail. The separate AA selector remains available as an override.
-	opt.AA=0 if forward and n>=3 else 2
+	opt.AA=0 if forward and n>=3 and opt.Upscaler!=2 else 2
 	opt.MSAA=[0,0,0,1,2,1][p] if forward else int(compatibility or p==5)
 	opt.Temporal=int(forward and n>=1)
-	opt.Sharpening=0
+	opt.Sharpening=2 if forward and n>=1 else 0
 	opt.Anisotropy=[2,3,4,4,4,2][p]
 	opt.Shadows=mini(2,n)
 	opt["Shadow range"]=[0,0,1,3,4,0][p]
@@ -801,8 +805,7 @@ func apply():
 	var city=game.get_node("City")
 	if not game.auto_quality:
 		game.tier=[0,1,1,2,2,0][opt.Preset]
-		var metal=RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS" # iOS has no MetalFX here and falls back to FSR with a warning
-		var next_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
+		var next_mode=([0,3,4] if _metalfx() else [0,1,2])[opt.Upscaler]
 		if opt.Upscaler==2:
 			vp.msaa_3d=0
 			vp.use_taa=false
@@ -888,7 +891,7 @@ func apply():
 	cam.far=choices["View range"][opt["View range"]]
 	cam.attributes.auto_exposure_enabled=forward and opt["Auto exposure"]>0
 	env.adjustment_saturation=[1.,.91,1.12,.08][opt.Grade]
-	env.adjustment_color_correction.gradient.colors=PackedColorArray([Color(["000712","05132d","1b060a","020307"][opt.Grade]),Color(["ffefdf","dafaff","ffdaab","ffffff"][opt.Grade])])
+	env.adjustment_color_correction.gradient.colors=PackedColorArray([Color(["000712","05132d","1b060a","020307"][opt.Grade]),Color(["fffaf2","dafaff","ffdaab","ffffff"][opt.Grade])])
 	for a in ["Master","Engine","SFX","Music"]:
 		var bus=AudioServer.get_bus_index(a)
 		if bus>=0 and a!="Music": AudioServer.set_bus_volume_db(bus,{"Master":0,"SFX":-3,"Engine":-7}[a]+linear_to_db(maxf(.00001,opt[a]*.1)))

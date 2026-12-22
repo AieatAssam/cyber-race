@@ -146,7 +146,7 @@ func _ready():
 	env.sky.sky_material=sky_mat
 	env.tonemap_mode=Environment.TONE_MAPPER_AGX
 	env.tonemap_exposure=.83
-	env.tonemap_agx_white=10.
+	env.tonemap_agx_white=5.
 	env.tonemap_agx_contrast=1.36
 	env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
 	env.glow_hdr_threshold=1.19
@@ -158,7 +158,7 @@ func _ready():
 	env.glow_map_strength=.16
 	var lut=GradientTexture1D.new()
 	lut.gradient=Gradient.new()
-	lut.gradient.colors=PackedColorArray([Color("000712"),Color("ffefdf")])
+	lut.gradient.colors=PackedColorArray([Color("000712"),Color("fffaf2")])
 	env.adjustment_enabled=true
 	env.adjustment_color_correction=lut
 	env.fog_aerial_perspective=.29
@@ -217,6 +217,13 @@ func _ready():
 		shots=[]
 		for p in track.PADS: shots.append_array([int(p[0])-28,int(p[0])+8])
 		shots.sort()
+	# Any distances: --at=300,1650. A burst of frames in a row: --at=300x4.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--at="):
+			shots=[]
+			quit_after_shots=true
+			for part in arg.get_slice("=",1).split(","):
+				for i in maxi(1,part.get_slice("x",1).to_int() if "x" in part else 1): shots.append(part.get_slice("x",0).to_int()+i)
 	if ResourceLoader.exists("res://race.gd") and ResourceLoader.exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
 		race=load("res://race.gd").new()
 		race.track=track
@@ -330,6 +337,7 @@ func record_courier():
 	var pixel=vp.get_camera_3d().unproject_position(district.fleet[0].global_position)
 	courier_pixel=vp.get_final_transform()*pixel
 
+var quit_after_shots=false
 var writes=[]
 func snapshot(path):
 	var img=get_viewport().get_texture().get_image()
@@ -405,6 +413,7 @@ func _process(delta):
 	if race and capture and shots and race.distance>=shots[0]:
 		var point=shots.pop_front()
 		if not race.bonnet or point==1070 or "--bonnet-shots" in OS.get_cmdline_user_args(): snapshot(shot_path%point)
+		if quit_after_shots and shots.is_empty(): get_tree().quit()
 		if point==1070 and race.bonnet and race._demo and "--cabin-shot" in OS.get_cmdline_user_args():
 			set_process(false)
 			await race.sound.shutdown()
