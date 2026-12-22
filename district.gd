@@ -344,6 +344,7 @@ func infrastructure():
 		for side in [-1,1]:
 			var t=track.frame(s).translated_local(Vector3(side*26,-10 if side==1 else -4,0))
 			if s in [9100,11180,8520,4070,7190,12520]: t=track.frame(s).translated_local(Vector3(0,-42 if s in [9100,11180] else 19,0)).rotated_local(Vector3.UP,side*1.27)
+			if on_road(t,Vector3(12,4,196)): continue
 			c.box("dark",t,Vector3.ZERO,Vector3(12,1.5,196))
 			for lane in [-1,1]:
 				c.box("ice",t,Vector3(5.8*lane,1,0),Vector3(.1,.1,196))
@@ -570,6 +571,7 @@ func quays():
 			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,160)) # longer, and the bend before 10960 runs into it
 			for j in 4:
 				var ship=t.translated_local(Vector3(d*(27+14*j),-3,j*49-75))
+				if on_road(ship.translated_local(Vector3(0,3,0)),Vector3(9,10,36)): continue
 				c.box("dark",ship,Vector3.ZERO,Vector3(9,4,36))
 				c.box("alloy",ship,Vector3(0,4,9),Vector3(7,6,7))
 				c.box("amber",ship,Vector3(0,5,9),Vector3(7.2,.74,7.3))
@@ -606,6 +608,19 @@ func _jet(st:SurfaceTool,arc:Array,seed_value:float):
 			st.set_uv(Vector2(k[1],float(at)/last))
 			st.set_uv2(Vector2(seed_value,0))
 			st.add_vertex(arc[at])
+
+# Does the racing road pass through a box of this size? Placed off one stretch, a long piece can meet the
+# next bend, and which bends do depends on the course seed.
+func on_road(t:Transform3D,size:Vector3)->bool:
+	var inv:=t.affine_inverse()
+	for s in range(0,13200,4):
+		var f:Transform3D=track.frame(s)
+		if f.origin.distance_squared_to(t.origin)>size.length_squared()+900.: continue
+		for x in [-11.5,0.,11.5]:
+			for y in [0.,2.5,5.]:
+				var q:Vector3=(inv*(f*Vector3(x,y,0))).abs()
+				if q.x<size.x*.5+1. and q.y<size.y*.5+1. and q.z<size.z*.5+2.: return true
+	return false
 
 func road_near(p:Vector3,reach:float)->bool:
 	for s in range(0,13200,20):

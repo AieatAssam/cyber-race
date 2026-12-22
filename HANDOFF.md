@@ -978,3 +978,4 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - `tools/city_kit.py` builds `city/city_kit.glb`: eight skyline towers, two paper lanterns, nine spectators, light trusses and louvre blades. Their shaders are in `city/`.
 - `city/skyline.gdshader` and `distant.gdshaderinc` work in metres: floors, tenants and recessed panes hold at any tower size.
 - The mirror wall renders at 800×450. Cut that first if the canyon at 3200 m needs GPU time back.
+- **Other seeds:** long pieces placed off one stretch can meet the next bend. `on_road()` in `district.gd` leaves those out; run `tools/drive_through.gd` with a few `--seed=` values after adding any.
