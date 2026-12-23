@@ -1026,7 +1026,7 @@ func landmarks():
 		fill.visible=get_parent().tier==2
 		fill.light_color=Color("ff386b") if odd else Color("20ccff")
 		fill.light_energy=43.2
-		fill.light_volumetric_fog_energy=3.
+		fill.light_volumetric_fog_energy=.5
 		fill.omni_range=28.
 		fill.distance_fade_enabled=true
 		fill.distance_fade_begin=95.

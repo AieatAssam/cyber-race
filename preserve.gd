@@ -2453,7 +2453,7 @@ func build(route_node):
 	game.env.fog_sky_affect=.25
 	game.env.glow_hdr_threshold=1.6
 	game.env.volumetric_fog_albedo=Color(.92,.95,1.)
-	game.sun.light_volumetric_fog_energy=2.4
+	game.sun.light_volumetric_fog_energy=1.2
 	game.env.volumetric_fog_length=150.
 	game.env.volumetric_fog_anisotropy=.55
 	_plan_falls()

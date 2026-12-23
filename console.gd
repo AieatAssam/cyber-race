@@ -843,6 +843,12 @@ func apply():
 		env.volumetric_fog_density=.0095 if opt.Fog==2 else .0048
 		env.volumetric_fog_anisotropy=.55
 		env.volumetric_fog_ambient_inject=.45 if opt.Fog==2 else .22
+		if game.track.stage=="city":
+			# Night haze: thin and blue. Any denser, the bounced window light paints far towers flat tan.
+			env.volumetric_fog_density=.0026 if opt.Fog==2 else .0018
+			env.volumetric_fog_albedo=Color(.5,.6,.78)
+			env.volumetric_fog_ambient_inject=.12
+			env.volumetric_fog_gi_inject=.15
 		env.volumetric_fog_enabled=forward and opt.Fog>0
 		if forward: RenderingServer.environment_set_volumetric_fog_volume_size(64 if opt.Fog==2 else 36,64 if opt.Fog==2 else 36)
 		env.ssr_enabled=forward and opt.SSR>0

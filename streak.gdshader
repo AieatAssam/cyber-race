@@ -22,6 +22,8 @@ void vertex(){
  w*=1.+soft*(2.+5.*puff)*INSTANCE_CUSTOM.y;
  // Vapour trails back from where it leaves the car, never forward through the bodywork.
  vec3 p=at+dir*len*(VERTEX.y+.5*soft)+side*w*VERTEX.x;
+ // An idle emitter keeps its particles at zero size: leave them there, or each draws a full bar over the car.
+ if(dot(MODEL_MATRIX[1].xyz,MODEL_MATRIX[1].xyz)<1e-6) p=at;
  VERTEX=(VIEW_MATRIX*vec4(p,1.)).xyz;
  NORMAL=vec3(0.,0.,1.);
  // Streaked puffs overlap many deep: each is thin and uneven, so the trail stays a haze.
