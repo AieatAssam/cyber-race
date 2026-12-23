@@ -10,7 +10,9 @@ Must match the build you choose, e.g. build 2026.12.23 (26122303) needs:
 
 ## Screenshots
 Upload in filename order; they're already the right size.
-- **iPhone 6.9-inch:** [screenshots/iphone-6.9](screenshots/iphone-6.9), 2868 × 1320. App Store Connect scales these down for smaller iPhones.
+- **iPhone with Dynamic Island (medium display):** [screenshots/iphone-6.3](screenshots/iphone-6.3), 2622 × 1206. This is the slot the page shows first.
+- **iPhone with Dynamic Island (large display):** [screenshots/iphone-6.9](screenshots/iphone-6.9), 2868 × 1320. Optional, if you add that size in Media Manager.
+- **iPhone Duo and Apple Watch:** leave empty. The game has no Watch app.
 - **iPad 13-inch:** [screenshots/ipad-13](screenshots/ipad-13), 2752 × 2064. Required, because the game runs on iPad.
 
 ## Promotional text (170 characters; can change any time without review)
