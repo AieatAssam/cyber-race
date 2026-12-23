@@ -57,9 +57,11 @@ Then press **Publish**. This was checked against the code: the game has no netwo
 | Field | Value |
 |---|---|
 | Price | Free (0.00) |
-| Availability | All countries. Untick **China mainland** unless you have the ICP filing number Apple asks for there |
+| Availability | All countries. See the China mainland note below |
 | Apple Vision Pro | Untick. The game hasn't been tested on it |
 | iPhone and iPad app on Mac | Untick if it's offered. The Mac has its own version |
+
+**China mainland:** answer **No** to the generative AI and encrypted messaging declarations. The game has neither. Games are also asked for a Chinese game approval number (ISBN), and some apps for an ICP filing number. Apple's help pages don't say whether a free offline game is exempt. Leave China mainland ticked and see what App Store Connect asks for. If it insists on a number you don't have, untick China mainland and release everywhere else.
 
 ## 6. Business and compliance
 - **Agreements:** accept the free apps agreement under **Business**. Tax and bank details are only for paid apps.
