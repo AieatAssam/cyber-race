@@ -1003,3 +1003,4 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - **Spray and vapour** trail back from the car and fade before they reach the lens.
 - **City crowd** (`city/crowd.gdshader`): dark clothes with about one bright top in six; arms differ per person.
 - **Moon trenches** are lit by two floor lamps per jump (`_rille_dressing()`), each on a `LightMast`. Without them the floor is a flat navy void. Rocks may lie under the road only where the ground is over 14 m below it.
+- City GPU cost, fastest still frame at 1080p High on a Mac (Dec 2026): MetalFX's native-scale resolve is about 1.5 to 2.5 ms on every stage and never runs on iOS; the rebuilt city scenery is about 1 to 1.5 ms, 3 ms on the start grid. Keep the road in 400 m lengths: as one mesh, every shadowed lamp redrew all 13 km.

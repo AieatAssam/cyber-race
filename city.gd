@@ -442,7 +442,13 @@ func road():
 	deck.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# One mesh to every 400 m: every shadowed lamp redraws the road it can reach, and that must not be all 13 km.
+	var lengths=[st]
 	for s in range(-200,13520,4):
+		if s%400==0:
+			st=SurfaceTool.new()
+			st.begin(Mesh.PRIMITIVE_TRIANGLES)
+			lengths.append(st)
 		if in_gap(s): continue
 		var a=track.frame(s)
 		var b=track.frame(s+4)
@@ -480,10 +486,6 @@ func road():
 		elif s%288==72 and s>200 and not protected_span(s) and not (s>8950 and s<9450) and (s<7400 or s>8550):
 			batch("HoloArch",mid)
 		if s%400==0: flush_batches()
-	st.generate_tangents()
-	var n=MeshInstance3D.new()
-	n.mesh=st.commit()
-	n.layers=4
 	var panel=MeshInstance3D.new()
 	panel.mesh=deck.commit()
 	panel.material_override=ShaderMaterial.new()
@@ -491,9 +493,6 @@ func road():
 	glass_deck=panel.material_override
 	add_child(panel)
 	var body=StaticBody3D.new()
-	var shape=CollisionShape3D.new()
-	shape.shape=n.mesh.create_trimesh_shape()
-	body.add_child(shape)
 	var floor_shape=CollisionShape3D.new()
 	floor_shape.shape=panel.mesh.create_trimesh_shape()
 	body.add_child(floor_shape)
@@ -501,6 +500,18 @@ func road():
 	var m=ShaderMaterial.new()
 	road_material=m
 	m.shader=load("res://road.gdshader")
+	for length in lengths:
+		var mesh=length.commit_to_arrays()
+		if not mesh[Mesh.ARRAY_VERTEX]: continue
+		length.generate_tangents()
+		var n=MeshInstance3D.new()
+		n.mesh=length.commit()
+		n.layers=4
+		n.material_override=m
+		add_child(n)
+		var shape=CollisionShape3D.new()
+		shape.shape=n.mesh.create_trimesh_shape()
+		body.add_child(shape)
 	var noise=FastNoiseLite.new()
 	noise.frequency=.085
 	var tex=NoiseTexture2D.new()
@@ -521,8 +532,6 @@ func road():
 	clouds.material_override.set_shader_parameter("origin",track.frame(8700).origin)
 	clouds.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(clouds)
-	n.material_override=m
-	add_child(n)
 	flush_batches()
 
 func gate(s,title):
