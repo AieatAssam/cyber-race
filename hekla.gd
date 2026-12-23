@@ -118,16 +118,20 @@ func _panel(hex,surface):
 
 # Glass and clear ice go into "<id>_glass", which casts no shadow.
 func _split(id:String,m:Mesh):
-	var solid=ArrayMesh.new()
-	var glass=ArrayMesh.new()
-	for i in m.get_surface_count():
+	var panes=range(m.get_surface_count()).filter(func(i):
 		var mat=m.surface_get_material(i)
-		var is_glass:bool=mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear")
-		var into=glass if is_glass else solid
-		into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m.surface_get_arrays(i))
-		into.surface_set_material(into.get_surface_count()-1,mat)
-	models[id]=solid if solid.get_surface_count() else m
-	if glass.get_surface_count() and solid.get_surface_count(): models[id+"_glass"]=glass
+		return mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear"))
+	models[id]=m
+	if panes.is_empty() or panes.size()==m.get_surface_count(): return
+	# Drop surfaces from copies: building a mesh from raw arrays loses its distance levels,
+	# and a shadow mesh that still counts the dropped surfaces crashes the renderer.
+	var solid:ArrayMesh=m.duplicate()
+	var glass:ArrayMesh=m.duplicate()
+	solid.shadow_mesh=null
+	glass.shadow_mesh=null
+	for i in range(m.get_surface_count()-1,-1,-1): (solid if i in panes else glass).surface_remove(i)
+	models[id]=solid
+	models[id+"_glass"]=glass
 
 var _swap={}
 func _adopt(m:Mesh):

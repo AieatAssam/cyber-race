@@ -104,8 +104,8 @@ func build(city,driver):
 			485:
 				for i in 3:
 					var ship=mesh(node,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE*1.17)
-					beacons.append(block(ship,"red",Vector3(0,1.7,0),Vector3(3,.95,1.65)))
-					block(ship,"ice",Vector3(0,-1.45,0),Vector3(3,.4,1.3))
+					beacons.append(block(ship,"red",Vector3(0,1.88,.3),Vector3(2.1,.24,.46)))
+					block(ship,"ice",Vector3(0,-1.53,-.2),Vector3(.9,.1,2.4))
 			2050:
 				for row in 3:
 					for j in 17:
@@ -260,7 +260,7 @@ func _process(dt):
 		craft.visible=absf(stop[2]-s)<184.
 		if craft.visible:
 			var lift=smoothstep(-.64,.92,cos(clock*.47+stop[2]))
-			craft.transform=stop[1].translated_local(Vector3(0,.73+lift*12.,lift*7.)).scaled_local(Vector3.ONE*.58)
+			craft.transform=stop[1].translated_local(Vector3(0,1.1+lift*12.,lift*7.)).scaled_local(Vector3.ONE*.58)
 	var count=[12,42,76][opt.get("Traffic",2)]
 	for i in fleet.size():
 		var n=fleet[i]
@@ -275,7 +275,11 @@ func _process(dt):
 		else:
 			var at=fposmod(i*91.+clock*(31.+i%4*7.)*d-s,510.)-64.
 			var t=track.frame(clampf(s+at,0.,13000.))
-			n.transform=t.translated_local(Vector3(d*(18+i%6*5)+sin(clock+i)*3,6+i%7*3+(1.-smoothstep(24.,92.,absf(fposmod(s+at+105,210)-105)))*22,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
+			# Climb over the landing pads on the right, where shuttles rise and settle.
+			var pad=0.
+			if d>0:
+				for stop in [4600.,6920.,7320.]: pad=maxf(pad,30.*(1.-smoothstep(25.,95.,absf(s+at-stop))))
+			n.transform=t.translated_local(Vector3(d*(18+i%6*5)+sin(clock+i)*3,6+i%7*3+(1.-smoothstep(24.,92.,absf(fposmod(s+at+105,210)-105)))*22+pad,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
 	for pair in lights:
 		var a=pair[1]
 		pair[0].visible=a.origin.distance_squared_to(race.player.position)<210000
@@ -354,7 +358,7 @@ func infrastructure():
 		add_child(bot)
 		mesh(bot,c.models.Drone,"",Vector3.ZERO,Vector3.ONE)
 		block(bot,"ice",Vector3(0,0,-.7),Vector3(.064,.064,.78))
-		block(bot,"amber",Vector3(0,0,-1.08),Vector3(.66,.12,.1))
+		block(bot,"amber",Vector3(0,0,-1.1),Vector3(.2,.05,.06))
 		service.append([bot,wall.translated_local(Vector3(0,0,1.46)),at])
 		var walk=track.frame(at+52).translated_local(Vector3(0,11,0))
 		c.span(walk,-.7,66,4,1.3)
@@ -494,15 +498,6 @@ func vistas():
 	add_child(carrier)
 	mesh(carrier,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE*4)
 	for d in [-1,1]:
-		block(carrier,"dark",Vector3(d*16,0,0),Vector3(6,4,30))
-		for k in 5:
-			block(carrier,"amber",Vector3(d*16,k*.58-1.3,15.1),Vector3(4.8,.22,.18))
-		block(carrier,"red",Vector3(d*16,2.2,13),Vector3(1,.6,2))
-		block(carrier,"ice",Vector3(d*16,-2.1,0),Vector3(2,.28,12))
-		for z in [-10,10]:
-			var engine=Vector3(d*16,-2,z)
-			mesh(carrier,CylinderMesh.new(),"alloy",engine,Vector3(3.7,1.4,3.7))
-			mesh(carrier,CylinderMesh.new(),"ice",engine-Vector3.UP*1.5,Vector3(3,.23,3))
 		for j in 16:
 			var t=track.frame(6340+j*7)
 			c.box("amber",t,Vector3(d*13,1.8,0),Vector3(2,.25,3))
