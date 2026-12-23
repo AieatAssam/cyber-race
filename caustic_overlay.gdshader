@@ -19,4 +19,5 @@ void fragment(){
  vec2 at=w.xz-root.xz*ride;
  vec3 c=texture(tex,(at-off*(1.-ride))/tile).rgb;
  ALBEDO=pow(c,vec3(2.2))*2.2*tint*strength*smoothstep(-.1,.7,n.y);
+ ALBEDO=clamp(ALBEDO,vec3(0.),vec3(6.));
 }

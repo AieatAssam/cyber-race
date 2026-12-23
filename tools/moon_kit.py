@@ -369,28 +369,6 @@ def low_rect(a, px):
     k = np.exp(-(np.fft.fftfreq(a.shape[1])[None, :] ** 2 + np.fft.fftfreq(a.shape[0])[:, None] ** 2 * 4) * 2 * (pi * px) ** 2)
     return np.real(np.fft.ifft2(np.fft.fft2(a) * k))
 
-def star_map():
-    n = 2048; r = np.random.default_rng(11); img = np.zeros((n, n, 3))
-    u = (np.arange(n) + .5) / n; UU, VV = np.meshgrid(u, u)
-    c = .5 + .07 * np.sin(UU * tau) + .03 * np.sin(UU * 2 * tau + 1)
-    band = np.exp(-((VV - c) / .09) ** 2)
-    neb = pfbm(n, 6, 6) ; dust = np.clip((pfbm(n, 12, 5) - .48) * 4, 0, 1)
-    mw = band * (.4 + .9 * neb) * (1 - .8 * dust * np.exp(-((VV - c) / .03) ** 2))
-    img += mw[:, :, None] * rgb((.050, .047, .044))
-    # Stars: density follows the band; power-law brightness, black-body tints.
-    cnt = 26000; xs = r.random(cnt * 2) * n; ys = r.random(cnt * 2) * n
-    keep = r.random(cnt * 2) < .35 + .65 * band[ys.astype(int), xs.astype(int)]; xs, ys = xs[keep][:cnt], ys[keep][:cnt]
-    mag = r.random(len(xs)) ** 7 * 1.0 + .03
-    tint = np.array([(1, .78, .58), (1, .9, .78), (1, 1, 1), (.82, .88, 1), (.7, .8, 1)])[r.integers(0, 5, len(xs))]
-    for x, y, m, t in zip(xs, ys, mag, tint):
-        ix, iy = int(x), int(y)
-        if m > .25:
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    img[(iy + dy) % n, (ix + dx) % n] += t * m * (.35 if dx or dy else 1) * (.5 if dx and dy else 1)
-        else: img[iy, ix] += t * m
-    save_png(f'{SURF}/stars.png', np.clip(img, 0, 1))
-
 def make_maps():
     os.makedirs(SURF, exist_ok=True)
     terrain('regolith_fine', 'moon_01', 1, .38, (9, 5, 40, 1))
@@ -398,7 +376,7 @@ def make_maps():
     terrain('regolith_rocky', 'moon_meteor_02', 1, .36, (30, 6, 60, 2), contrast=1.2)
     terrain('mare_basalt', 'moon_04', 1, .32, (40, 5, 90, 3), macro=.08)
     terrain('highland', 'moon_dusted_03', 4, .42, (160, 4, 200, 4), macro=.15, contrast=1.1)
-    crater_stamp(); earth_map(); star_map()
+    crater_stamp(); earth_map()
 
 # ---------------------------------------------------------------- materials
 DUSTY = {'ceramic_white', 'metal_white', 'foil_gold', 'foil_silver', 'ceramic_radiator'}
@@ -544,17 +522,28 @@ def rect(w, h, c=0):
     w /= 2; h /= 2
     if not c: return [(-w, -h), (w, -h), (w, h), (-w, h)]
     return [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
+def rounds(r): return 28 if r > 1.2 else 20 if r > .5 else 14 if r > .2 else 0    # fewest segments that still look round
 def tube(a, b, r, m, n=8, r2=None, up=Y, caps=(1, 1), **kw):
+    n = max(n, rounds(max(r, r2 or 0)))
     sweep([a, b], circ(1, n), m, up, scale=[r, r if r2 is None else r2], caps=caps, **kw)
-def beam(a, b, w, h, m, up=Y, c=0, caps=(1, 1), **kw): sweep([a, b], rect(w, h, c), m, up, caps=caps, **kw)
+def beam(a, b, w, h, m, up=Y, c=0, caps=(1, 1), **kw):
+    if not c and min(w, h) > .45: c = min(.3, min(w, h) * .16)
+    sweep([a, b], rect(w, h, c), m, up, caps=caps, **kw)
 def box(cx, cy, cz, w, h, d, m, ry=0.0):
+    b = min(w, h, d) * .16
+    if b > .075:                                                              # chamfered, so edges catch light
+        b = min(b, .3); c, s = cos(ry), sin(ry)
+        ring = lambda y, k: [(cx + x * c + z * s, y, cz - x * s + z * c) for x, z in rect(w - 2 * k, d - 2 * k, b - k * .5)]
+        return grid([ring(cy - h / 2, b), ring(cy - h / 2 + b, 0), ring(cy + h / 2 - b, 0), ring(cy + h / 2, b)], m)
     c, s = cos(ry), sin(ry); pid = newpid()
     P = [Vector((cx + a * w / 2 * c + b * d / 2 * s, cy + e * h / 2, cz - a * w / 2 * s + b * d / 2 * c))
          for e in (-1, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
         face([P[i] for i in q], m, None, pid)
 def lathe(prof, m, n=24, cx=0.0, cz=0.0, caps=(1, 1), a0=0.0, a1=tau, **kw):
-    full = abs(a1 - a0 - tau) < 1e-6; k = n if full else n + 1
+    full = abs(a1 - a0 - tau) < 1e-6
+    if full: n = max(n, rounds(max(q[0] for q in prof)))
+    k = n if full else n + 1
     grid([[(cx + r * cos(a0 + (a1 - a0) * i / n), y, cz + r * sin(a0 + (a1 - a0) * i / n)) for i in range(k)] for r, y in prof], m, full, caps, **kw)
 def cr(pts, k=4):
     """Catmull-Rom resample of tuples of any dimension."""
@@ -730,6 +719,7 @@ def disc(c, r, m, n=16, axis='Y', h=.1, caps=(1, 1)):
     tube(c - d, c + d, r, m, n, up=Z if axis == 'Y' else Y, caps=caps)
 
 def sphere(c, r, m, n=16, k=8):
+    k = max(k, rounds(r) // 2)
     lathe([(r * sin(pi * i / k) + 1e-4 * (i in (0, k)), c[1] - r * cos(pi * i / k)) for i in range(k + 1)], m, n, cx=c[0], cz=c[2])
 
 def wheel(c, r, w, m=MD, n=16, tread=True):
@@ -910,9 +900,17 @@ def LightMast():
 @obj
 def JumpRamp():
     # Spans the 22.8 m deck; runs 30 m from z=+15 (y=0) to the lip at z=-15 (y=4). Sintered traction top, hazard lip.
+    # Fine steps along the curve: the low sun grazes it, and coarse ones shadow themselves in bands.
+    rise = lambda z: 4 * max(0, (15 - z) / 30) ** 1.7
     n = 16; prof = [(15 - 30 * t, 4 * t ** 1.7) for t in lin(n)]
-    top = [[(x, y, z) for x in (-11.4, 11.4)] for z, y in prof]
-    grid(top, CS, close=False, orient=False)
+    grid([[(x, rise(z), z) for x in (-11.4, 11.4)] for z in lin(72, 15, -15)], CS, close=False, orient=False)
+    def mark_on(xs, z0, w, m, k=0):
+        # Paint that follows the curve; k sweeps it back from the centre line into a chevron.
+        grid([[(x, rise(z0 + abs(x) * k - w * j / 6) + .08, z0 + abs(x) * k - w * j / 6) for x in xs] for j in range(7)], m, close=False, orient=False)
+    mark_on([-11.4, 11.4], 15, 1.5, HZ)
+    for z in (8.5, 2.5, -3.5):
+        for s in (1, -1): mark_on(sorted([s * .5, s * 7.5]), z, .55, EA, .45)
+    for s in (1, -1): mark_on(sorted([s * 10.3, s * 10.6]), 13.2, 27, MW)
     box(0, 3.96, -14.6, 22.8, .1, .8, HZ)
     for s in (1, -1):
         poly([(s * 11.4, 0, 15)] + [(s * 11.4, y, z) for z, y in prof] + [(s * 11.4, 0, -15)], MW, (s, 0, 0))

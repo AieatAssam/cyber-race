@@ -58,6 +58,9 @@ class Scan extends "res://city.gd":
 						encroaches=false
 						break
 				if encroaches: hits[str(key," ",floori(item[0]/20.)*20)]=half
+	# A ring is hollow: test it as a chain of blocks, not as the box around it.
+	func hoop(t,r,key,width,depth=0.):
+		for j in 48: box(key,t.rotated_local(Vector3.BACK,TAU*j/48),Vector3(0,r,0),Vector3(r*TAU/48,width,depth if depth else width))
 	func flush_batches(): pass
 	func group_batch(): return Node3D.new()
 
@@ -204,7 +207,7 @@ class Deep extends "res://ocean.gd":
 			var a:AABB=mesh(id).get_aabb()
 			if models.has(id+"_glass"): a=a.merge(models[id+"_glass"].get_aabb())
 			for t in _placed[key]:
-				if id in ["Tube","LiftRing","CurtainGate","FinishArch","TubeRing","TubeCollar"]:
+				if id in ["Tube","LiftRing","DivePortal","DiveTunnel","DiveWindow","FinishArch","TubeRing","TubeCollar"]:
 					for d in [-1,1]: test(id,t,Vector3(d*(a.size.x*.5-.6),a.get_center().y,a.get_center().z),Vector3(1.2,a.size.y,a.size.z))
 					test(id,t,Vector3(0,a.end.y-.6,a.get_center().z),Vector3(a.size.x,1.2,a.size.z))
 				else: test(id,t,a.get_center(),a.size)

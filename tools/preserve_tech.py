@@ -113,6 +113,14 @@ def tex_concrete():
     col = rgb((.60, .60, .58)) * (.85 + .25 * m - .3 * joint)[:, :, None]
     pbr('concrete', col, m - joint, .85, 0.0, 1 - .3 * joint)
 
+def tex_pier():
+    # Slip-formed pier concrete, U up the shaft: a crisp lift joint every 3 m, each pour a shade different, rain staining.
+    lift = np.floor(U * 4).astype(int) % 4; joint = lines(U, 4, 3.5)
+    tone = np.array([.0, .05, -.03, .02])[lift]; m = fbm(8, 8, 5) - .5; pores = np.clip(fbm(160, 160, 2) - .72, 0, 1)
+    stain = np.clip(fbm(2, 40, 4) - .5, 0, 1)
+    col = rgb((.70, .69, .66)) * (1 + tone + .10 * m - .16 * joint - .28 * stain - .5 * pores)[:, :, None]
+    pbr('pier', col, .5 - .12 * joint - .3 * pores + .05 * m, .84, 0.0, 1 - .25 * joint)
+
 def tex_tiles():
     # Black hexagon-ish heat tiles (staggered squares at this range).
     off = .5 * (np.floor(Vv * 24) % 2)
@@ -221,7 +229,9 @@ def sweep(path, sec, m, up=Y, scale=None, caps=(1, 1), closed=False, **kw):
     if closed: rows.append(rows[0])
     grid(rows, m, True, (0, 0) if closed else caps, **kw)
 
-def circ(r=1, n=8, r2=None): return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
+def circ(r=1, n=8, r2=None):
+    n = n if n < 8 else max(n, 18)                             # thin rods stay cheap, everything else reads as round
+    return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
 def rect(w, h, c=0):
     w /= 2; h /= 2
     if not c: return [(-w, -h), (w, -h), (w, h), (-w, h)]
@@ -236,6 +246,7 @@ def box(cx, cy, cz, w, h, d, m, ry=0.0):
     for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
         face([P[i] for i in q], m, None, pid)
 def lathe(prof, m, n=24, cx=0.0, cz=0.0, caps=(1, 1), a0=0.0, a1=tau, **kw):
+    n = n if n < 8 else max(n, 28 if max(r for r, _ in prof) > 6 else 16)
     full = abs(a1 - a0 - tau) < 1e-6; k = n if full else n + 1
     grid([[(cx + r * cos(a0 + (a1 - a0) * i / n), y, cz + r * sin(a0 + (a1 - a0) * i / n)) for i in range(k)] for r, y in prof], m, full, caps, **kw)
 def cr(pts, k=4):
@@ -280,6 +291,27 @@ def RZ(a): return Matrix.Rotation(a, 4, 'Z')
 
 def clear(): V.clear(); F.clear(); FM.clear(); FU.clear(); FP.clear()
 
+TILED = {"Subdeck": 2, "Baffle": 2, "StoneWall": 2, "ViaductDeck": 50}         # half length of the pieces that repeat along Z
+def bevel(me, cap):
+    """Round every hard edge of the solid parts: the bevel follows the local size, so small parts keep their shape.
+    The ends of repeating pieces stay square, or every joint would show a notch."""
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); lay = bm.edges.layers.float.new('bevel_weight_edge')
+    solid = [not m.name.startswith(('glass_', 'frit', 'fabric', 'emit_', 'garden', 'fur', 'feather')) for m in me.materials]
+    end = TILED.get(me.name.split('.')[0], 1e9)
+    for e in bm.edges:
+        if all(abs(abs(v.co.y) - end) < .06 for v in e.verts): continue
+        if len(e.link_faces) != 2 or e.calc_face_angle(0) < radians(40): continue
+        if not all(solid[f.material_index] for f in e.link_faces): continue
+        near = [o.calc_length() for f in e.link_faces for v in e.verts for o in v.link_edges if o in f.edges and o is not e]
+        e[lay] = min(1, .14 * min(near, default=0) / cap)
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+    b = ob.modifiers.new('b', 'BEVEL'); b.limit_method = 'WEIGHT'; b.width = cap; b.segments = 1; b.use_clamp_overlap = True
+    bpy.ops.object.modifier_apply(modifier='b')
+    a = me.attributes.get('bevel_weight_edge')
+    if a: me.attributes.remove(a)
+    bpy.data.objects.remove(ob)
+
 def emit(name, angle=38, shade=None):
     """shade(position, normal, material name) -> rgb bakes a 'Col' corner attribute that multiplies the albedo."""
     # Orient each part outward from its centroid.
@@ -309,8 +341,12 @@ def emit(name, angle=38, shade=None):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
     bm.to_mesh(me); bm.free()
+    if angle < 90: bevel(me, .9); angle = max(angle, 50)
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     me.set_sharp_from_angle(angle=radians(angle)); me.update()
+    if angle < 90:                                              # flat faces stay flat and the bevels carry the highlight
+        ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+        w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='w'); bpy.data.objects.remove(ob)
     shade = shade or dust
     if shade:
         ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data
@@ -331,12 +367,13 @@ dust = None
 
 # ---------------------------------------------------------------- materials
 def make_materials():
-    for f in (tex_ceramic, tex_mirror, tex_garden, tex_steel, tex_concrete, tex_tiles): f()
+    for f in (tex_ceramic, tex_mirror, tex_garden, tex_steel, tex_concrete, tex_pier, tex_tiles): f()
     material('metal_white', 'ceramic', ts=12.0)
     material('metal_mirror', 'mirror', ts=8.0)
     material('garden_wall', 'garden', ts=8.0)
     material('metal_steel', 'steel', ts=6.0)
     material('concrete_pad', 'concrete', ts=20.0)
+    material('concrete_pier', 'pier', ts=12.0)
     material('tile_black', 'tiles', ts=6.0)
     material('metal_dark', color=(.08, .085, .09), rough=.45, metal=.8)
     material('metal_frame', color=(.55, .57, .58), rough=.5, metal=.7)
@@ -349,6 +386,7 @@ def make_materials():
 
 # ---------------------------------------------------------------- shapes
 MW, MM, GW, MS, CP, TB = 'metal_white', 'metal_mirror', 'garden_wall', 'metal_steel', 'concrete_pad', 'tile_black'
+CC = 'concrete_pier'
 MD, FR, GB = 'metal_dark', 'metal_frame', 'glass_band'
 ES, ET, EW, EB, EP = 'emit_strip', 'emit_tether', 'emit_window', 'emit_blink', 'emit_plume'
 
@@ -575,7 +613,8 @@ def WeatherMast():
 @obj
 def ViaductDeck():
     # 100 m box-girder span along Z, origin at the deck top centre; guideway and lit edges on top.
-    sec = [(-3.5, -7), (3.5, -7), (6.5, -1), (6.5, 0), (-6.5, 0), (-6.5, -1)]
+    side = cr([(0, -7), (2.6, -6.9), (3.6, -6), (4.3, -3), (5.2, -1.7), (6.5, -1.1)], 3) + [(6.5, 0)]
+    sec = [(x, y) for x, y in side[1:]] + [(-x, y) for x, y in side[:0:-1]]
     sweep([(0, 0, 50), (0, 0, -50)], [(x, y) for x, y in sec], MW, caps=(1, 1))
     for x in (-2.2, 2.2): beam((x, .6, 50), (x, .6, -50), 1.4, 1.2, MD, caps=(0, 0))
     for x in (-6.45, 6.45): beam((x, -.5, 50), (x, -.5, -50), .2, .5, ES, caps=(0, 0))
@@ -583,21 +622,34 @@ def ViaductDeck():
 
 @obj
 def ViaductPier():
-    # Y pier, origin at the deck soffit; the shaft runs 220 m down so it always reaches the valley floor.
-    tube((0, -220, 0), (0, -26, 0), 5.5, MW, 12, r2=3.6)
-    for s in (1, -1): beam((0, -28, 0), (s * 4.5, -7, 0), 3.2, 4, MW)
-    box(0, -7.6, 0, 13, 1.2, 6, MD)
-    beacon((0, -24, 4.2), 1.2)
+    # Y pier hung from the deck origin: one straight tapered shaft, two arms, a crosshead and the deck's bearings.
+    # The shaft runs 220 m down so it always reaches the valley floor.
+    lathe([(5.2, -220), (3.4, -29)], CC, 40)
+    for s in (1, -1):
+        arm = cr([(0, -31, 3.3), (s * 1.3, -23, 2.6), (s * 3.2, -15, 2.0), (s * 4.7, -8, 1.8)], 5)
+        sweep([(x, y, 0) for x, y, _ in arm], circ(1, 28), CC, up=Z, scale=[(w * .8, w) for _, _, w in arm])
+    box(0, -7.9, 0, 13, 1.3, 5, CC)
+    for x in (-2, 2):
+        for z in (-1.4, 1.4): box(x, -7.1, z, 1.1, .4, 1.1, MD)
+    beacon((0, -24, 3.6), .5)
     return emit('ViaductPier', 30)
+
+@obj
+def ViaductFoot():
+    # Round pile cap at ground level, deep enough to close on a slope.
+    lathe([(6.2, -48), (6.2, .5), (5.9, .8), (3, 1.0)], CC, 40)
+    return emit('ViaductFoot', 30)
 
 @obj
 def PodTrain():
     # Four-car freight pod train, 84 m along -Z, origin at the bottom centre of the lead nose.
     for k in range(4):
         z0 = -k * 21.0
-        prof = [(z0, .4), (z0 - 3, .9), (z0 - 17, .9), (z0 - 20, .5)] if k else [(z0, .15), (z0 - 5, .9), (z0 - 17, .9), (z0 - 20, .5)]
-        path = [(0, 2, z) for z, _ in prof]
-        sweep(path, rect(4.2, 3.8, 1.2), MW, scale=[s for _, s in prof], caps=(1, 1))
+        prof = cr([(z0, .55), (z0 - 1, .82), (z0 - 3, .94), (z0 - 17, .94), (z0 - 19, .84), (z0 - 20, .6)] if k else [(z0, .1), (z0 - .8, .42), (z0 - 2.6, .7), (z0 - 6, .92), (z0 - 17, .94), (z0 - 19, .84), (z0 - 20, .6)], 3)
+        path = [(0, 2 - .5 * (1 - s), z) for z, s in prof]
+        sec = [(2.1 * copysign(abs(cos(a)) ** .55, cos(a)), 1.9 * copysign(abs(sin(a)) ** .55, sin(a))) for a in (tau * i / 28 for i in range(28))]
+        sweep(path, sec, MW, scale=[s for _, s in prof], caps=(1, 1))
+        if k: beam((0, 2, z0 + 1.4), (0, 2, z0 - .4), 2.2, 2.4, MD, c=.4)            # gangway bellows
         beam((0, 2.4, z0 - 4), (0, 2.4, z0 - 16), 4.3, .5, EW, caps=(0, 0))
         beam((0, .1, z0 - 2), (0, .1, z0 - 18), 3.2, .3, ES, caps=(0, 0))
     return emit('PodTrain', 30)
@@ -606,11 +658,17 @@ def PodTrain():
 @obj
 def Outpost():
     # Ranger / research outpost cantilevered over a cliff edge toward -Z; origin at the rock anchor.
-    box(0, -6, 6, 10, 12, 10, CP)
-    path = [(0, 4, 4), (0, 4, -2), (0, 4, -14), (0, 4, -20)]
-    sweep(path, circ(1, 12), MW, scale=[(.5, .5), (3.4, 2.8), (3.4, 2.8), (1.2, 1.0)], caps=(1, 1))
-    sweep([(0, 4.4, -1), (0, 4.4, -16)], circ(1, 12), GB, scale=[(3.45, 1.0), (3.45, 1.0)], caps=(0, 0))
+    beam((0, -12, 7), (0, .8, 5), 7, 6, CP, up=X, c=1.2)                               # raked rock anchor under the root of the cabin
+    box(0, 1.0, 4.5, 8.4, .5, 8, 'metal_dark')
+    for x in (-3, 3): tube((x, -9, 9), (x * .8, 2, 2), .45, FR, 8)
+    hull = cr([(4, .5, .5), (2.6, 2.1, 1.8), (0, 3.2, 2.65), (-3, 3.4, 2.8), (-14, 3.4, 2.8), (-17.5, 2.7, 2.2), (-20, 1.2, 1.0)], 3)
+    sweep([(0, 4, z) for z, _, _ in hull], circ(1, 28), MW, scale=[(a, b) for _, a, b in hull], caps=(1, 1))
+    sweep([(0, 4.4, -1), (0, 4.4, -16)], circ(1, 28), GB, scale=[(3.45, 1.0), (3.45, 1.0)], caps=(0, 0))
     beam((0, -6, 2), (0, 1.5, -12), 1.2, 1.2, FR)
+    for z in (-3, -8.5, -14): sweep([(0, 4, z + .12), (0, 4, z - .12)], circ(1, 28), 'metal_dark', scale=[(3.5, 2.9)] * 2, caps=(1, 1))
+    for x in (-3.4, 3.4):
+        beam((x, 8.6, -2.6), (x, 8.6, -11.4), .1, .1, FR)
+        for z in range(-11, -2, 2): beam((x, 7.5, z), (x, 8.6, z), .08, .08, FR)
     box(0, 7.4, -7, 7, .25, 9, 'metal_dark')
     beam((0, 1.1, -19.6), (0, 1.1, -2), .15, .3, ES, caps=(0, 0))
     tube((0, 7, 2), (0, 13, 2), .2, FR, 4); beacon((0, 13.4, 2), .7)

@@ -21,6 +21,11 @@ var music := true
 var toast := 0.0
 var assist_toast := 0.0
 var daily := false
+# Vignettes anchored on the screen edges behind the telemetry, so small text survives bright skies and snow.
+var shade := GradientTexture2D.new()
+var last_place := 0
+var place_shift := 0
+var place_flash := 0.
 
 const SECTOR_NAMES = {
 	"city":["01   /   UNDERCITY","02   /   AEROPORT","03   /   SKYLINE"],
@@ -39,6 +44,27 @@ func _ready():
 		f.font_weight = 800 if f == display else 600
 		f.font_italic = f == display
 	daily = race.track.course_seed == Time.get_date_string_from_system().hash()
+	shade.gradient = Gradient.new()
+	shade.gradient.offsets = PackedFloat32Array([0.,.25,.5,.75,1.])
+	shade.gradient.colors = PackedColorArray([Color(BLACK,1.),Color(BLACK,.85),Color(BLACK,.5),Color(BLACK,.15),Color(BLACK,0.)])
+	shade.fill = GradientTexture2D.FILL_RADIAL
+	shade.fill_from = Vector2(.5,.5)
+	shade.fill_to = Vector2(1.,.5)
+
+func scrim(x:float, y:float, rx:float, ry:float, a:=.55):
+	draw_texture_rect(shade,Rect2(x-rx,y-ry,rx*2,ry*2),false,Color(1,1,1,a))
+
+# Announce a change of position: a punch on the number, the places gained or lost and a low tone on a loss.
+func _track_place(dt):
+	place_flash = maxf(0.,place_flash-dt)
+	if race.countdown > 0 or race.finished or race.elapsed < 1.:
+		last_place = race.place
+		place_flash = 0.
+	elif race.place != last_place and place_flash < 1.2 and not race.paused:
+		place_shift = last_place-race.place
+		last_place = race.place
+		place_flash = 1.6
+		if place_shift < 0 and race.sound: race.sound.ui("tick",.6,.35)
 
 func _process(dt):
 	if race == null: return
@@ -47,6 +73,9 @@ func _process(dt):
 	if race.sound and music != race.sound.music_enabled:
 		music = race.sound.music_enabled
 		toast = 1.7
+	_track_place(dt)
+	var ui = race.get_parent().console
+	self_modulate.a = smoothstep(0.,.3,ui.reveal) if ui and race.finished and ui.revealed() else 1.
 	queue_redraw()
 
 func label(text:String, x:float, y:float, px:int, color:=WHITE, align:=HORIZONTAL_ALIGNMENT_LEFT, heavy:=false):
@@ -54,6 +83,9 @@ func label(text:String, x:float, y:float, px:int, color:=WHITE, align:=HORIZONTA
 	var pos := Vector2(x,y)
 	if align != HORIZONTAL_ALIGNMENT_LEFT:
 		pos.x -= f.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x * (.5 if align == CENTER else 1.)
+	if px <= 30:
+		# A shadow that hugs the letters: a pad behind the words shows as a smudge on a bright sky.
+		for edge in [14,9,6]: draw_string_outline(f,pos+Vector2(0,1),text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,edge,Color(BLACK,.13*color.a))
 	draw_string_outline(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,3,Color(BLACK,.65*color.a))
 	draw_string(f,pos,text,HORIZONTAL_ALIGNMENT_LEFT,-1,px,color)
 
@@ -82,9 +114,9 @@ func _draw():
 	if race.paused:
 		return
 	elif race.finished:
-		if race.result_time < .6:
-			label("FINISH",width*.5,height*.3,64,VOLT,CENTER,true)
-		else: results()
+		var ui=race.get_parent().console
+		if ui and ui.revealed(): results(ui.reveal)
+		else: honour()
 	else:
 		telemetry()
 		progress()
@@ -99,11 +131,11 @@ func _draw():
 			slash(cx-192,cy+14,384,5,LINE)
 			if race.repair_progress>0.: slash(cx-192,cy+14,384*race.repair_progress,5,ICE)
 		if not race.controls.touch:
-			draw_keycap_pill(self, Vector2(48, height - 214), "V / C", "COCKPIT" if not race.bonnet else "CHASE")
+			draw_keycap_pill(self, Vector2(48, height - 44), "Y" if race.controls.gamepad else "V / C", "COCKPIT" if not race.bonnet else "CHASE")
 		if race.sound != null and race.sound.copilot_timer > 0.0:
 			var cp_text: String = "COPILOT  //  " + race.sound.copilot_line
 			var cp_w := body.get_string_size(cp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0
-			var cp_rect := Rect2(width * 0.5 - cp_w * 0.5, 112.0, cp_w, 30.0)
+			var cp_rect := Rect2(width * 0.5 - cp_w * 0.5, 134.0 if race.track.stage == "orbit" and race.distance >= 3200. else 112.0, cp_w, 30.0) # below the relay count
 			var cp_box := StyleBoxFlat.new()
 			cp_box.bg_color = Color("06182cd9")
 			cp_box.set_corner_radius_all(15)
@@ -132,25 +164,31 @@ func telemetry():
 	if race.controls.touch:
 		var ui=race.get_parent().console
 		for x0 in [144,width-378]:
-			ui.card(self,Rect2(x0,29,234,120),Color("03112493"),31,Color.TRANSPARENT)
-		label("%02d" % race.place,158,96,65,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
-		label("TRIAL" if race.trial else "/ 06",253,94,22)
+			ui.card(self,Rect2(x0,29,234,140),Color("03112493"),31,Color.TRANSPARENT)
+		label("%02d" % race.place,158,96,_place_size(65),_place_tint(),HORIZONTAL_ALIGNMENT_LEFT,true)
+		label("TRIAL" if race.trial else "/ 06",266 if place_flash>1.3 else 253,94,22)
 		label(clock(race.elapsed),161,133,24)
-		label("%03d" % roundi(race.speed*3.6),width-155,96,69,ICE if race.boosting else WHITE,RIGHT,true)
-		label("KM/H",width-298,94,17,SOFT,RIGHT)
-		label("%.2f KM   /   %03d%% %s" % [(race.track.length_m-race.distance)/1000.,race.boost*100,"RDY" if race.boost_ready else ""],width-156,133,20,VOLT if race.boost_ready else SOFT,RIGHT)
+		label("%03d" % race.controls.speed(race.speed),width-155,96,69,ICE if race.boosting else WHITE,RIGHT,true)
+		label(race.controls.speed_unit(),width-298,94,17,SOFT,RIGHT)
+		label("%s  /  %03d%%%s" % [race.controls.far(race.track.length_m-race.distance),race.boost*100," RDY" if race.boost_ready else ""],width-156,133,18,VOLT if race.boost_ready else SOFT,RIGHT)
 		if race.health < 0.99:
 			label("HULL %03d%%" % roundi(race.health*100.),width-156,157,16,MINT if race.health>=0.7 else (Color("ffa143") if race.health>=0.35 else RED),RIGHT)
-		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,184,23,VOLT,RIGHT,true)
+		if race.skill_timer>0: label("%s   ×%d"%[race.skill_name.to_upper(),race.multiplier],width-155,194,23,VOLT,RIGHT,true)
+		_place_cue(290,66)
 		return
+	scrim(0,0,640,430,.46)
+	scrim(width,0,700,430,.46)
+	scrim(width*.5,0,460,110,.3)
 	logo(48,57)
-	label("%02d" % race.place,44,135,72,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
+	label("%02d" % race.place,44,135,_place_size(72),_place_tint(),HORIZONTAL_ALIGNMENT_LEFT,true)
+	_place_cue(154,100)
 	label("TIME TRIAL" if race.trial else "/ 06",150,134,23,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
 	label(clock(race.elapsed),48,179,27)
 	if race.pb > 0:
 		label("PB    "+clock(race.pb),48,207,17,ICE)
 	if race.nemesis != "":
-		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],48,245,18,RED)
+		label("NEMESIS   /   %s   %+.0f M" % [race.nemesis,race.gap],72,245,18,WHITE)
+		slash(50,230,9,17,RED)
 	var x := width-48
 	var tier := 2 if race.distance >= race.track.HIGH else (1 if race.distance >= race.track.MID else 0)
 	label(SECTOR_NAMES[race.track.stage][tier],x,57,20,VOLT,RIGHT,true)
@@ -159,13 +197,13 @@ func telemetry():
 		if race.distance>=3200.:
 			var hint := "RELAY LINKS   %d / %d" % [race.relay_hits,race.track.RELAYS.size()]
 			if race.distance<4470.:
-				var key := "HOP" if race.controls.touch else ("X" if Input.get_connected_joypads().size() else OS.get_keycode_string(race.controls.keys.Hop))
+				var key := "HOP" if race.controls.touch else ("X" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop))
 				hint = "HOLD %s TO CLIMB   /   RELEASE TO DIVE" % key
 			label(hint,width*.5,120,17,VOLT,CENTER,true)
-		label("%.2f KM   /   %03d KM ALT" % [(race.track.length_m-race.distance)/1000.,altitude],x,85,16,WHITE,RIGHT)
+		label("%s TO GO   /   %d %s ALT" % [race.controls.far(race.track.length_m-race.distance),roundi(altitude/1.609344) if race.controls.miles else roundi(altitude),"MI" if race.controls.miles else "KM"],x,85,16,WHITE,RIGHT)
 		label(race.get_parent().get_node("City").zone(race.distance),x,108,16,ICE,RIGHT,true)
 	else:
-		label("%.2f KM   /   %04d M ALT" % [(race.track.length_m-race.distance)/1000.,race.player.global_position.y],x,85,16,WHITE,RIGHT)
+		label("%s TO GO   /   %s ALT" % [race.controls.far(race.track.length_m-race.distance),race.controls.height(race.player.global_position.y)],x,85,16,WHITE,RIGHT)
 	if race.track.stage == "moon":
 		var city = race.get_parent().get_node_or_null("City")
 		var zone: String = city.zone(race.distance) if city and city.has_method("zone") else ""
@@ -202,6 +240,17 @@ func telemetry():
 		slash(x-2.-155.*race.skill_timer/3.,201,155.*race.skill_timer/3.,4,VOLT)
 	if race.score > 0: label("%d PTS" % race.score,x,235,16,SOFT,RIGHT)
 
+func _place_size(px:int) -> int:
+	var still: bool = race.controls.options.get("Reduced motion",0)
+	return px if still else px+roundi(22.*smoothstep(1.3,1.6,place_flash))
+
+func _place_tint() -> Color:
+	return VOLT if place_flash <= 0. else (MINT if place_shift > 0 else RED)
+
+func _place_cue(x:float, y:float):
+	if place_flash <= 0.: return
+	label("%s %d" % ["▲" if place_shift > 0 else "▼",absi(place_shift)],x,y,26,Color(_place_tint(),minf(1.,place_flash*2.)),HORIZONTAL_ALIGNMENT_LEFT,true)
+
 func progress():
 	var cx := width*.5
 	var p := clampf(race.distance/race.track.length_m,0.,1.)
@@ -211,6 +260,8 @@ func progress():
 	if hints:
 		race.get_parent().console.card(self,Rect2(cx-234,25,468,84),Color("031124b8"),26,Color.TRANSPARENT)
 	var stride := 420./n
+	# A dark bed keeps the bar readable when it crosses a lit sign or the sun.
+	draw_rect(Rect2(cx-216,41,432,13),Color(.01,.03,.05,.78))
 	for i in n:
 		var x := cx-210+i*stride
 		slash(x,45,stride-2.,5,LINE)
@@ -225,14 +276,14 @@ func progress():
 			var gap: float = pad[0]-race.distance
 			if gap < 0.: continue
 			if gap < 300.:
-				next_lane = "    %s  %d M" % [("◀" if pad[1]<0 else "▶" if pad[1]>0 else "▲"),ceili(gap/10.)*10]
+				next_lane = "    %s  %s" % [("◀" if pad[1]<0 else "▶" if pad[1]>0 else "▲"),race.controls.near(gap)]
 			break
 	if flux:
 		for span in race.track.flux_spans:
 			if race.distance>=span[0]-125. and race.distance<span[1]:
 				var title: String=preload("res://flux_span.gd").THEMES[race.track.stage][0]
 				var gap: float=span[0]-race.distance
-				var cue: String="  /  %d M"%(ceili(gap/10.)*10) if gap>0. else "  /  AIR"
+				var cue: String="  /  "+race.controls.near(gap) if gap>0. else "  /  AIR"
 				label(title+cue,cx,90,23,VOLT,CENTER,true)
 				return
 	if race.split_timer > 0 and next_lane.is_empty() and race.pad_flash<=0.:
@@ -240,8 +291,8 @@ func progress():
 		var tint := (MINT if race.split<=0 else RED) if race.pb > 0 else WHITE
 		label("CP %02d    /    %s" % [race.checkpoint,delta_text],cx,99,26,tint,CENTER,true)
 	elif race.countdown>0:
-		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY" if daily else "SPRINT")
-		label(mode+"    /    "+("4 PADS = 50 CR" if flux else race.objective.to_upper()),cx,88,19,WHITE,CENTER)
+		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY RACE" if daily else "TIME TRIAL" if race.trial else "RACE")
+		label(mode+"    /    "+("EVERY 4 BOOST PADS PAYS 50 CR" if flux else "BONUS STAR:  "+race.objective.to_upper()),cx,88,17,WHITE,CENTER)
 	elif hints or race.pad_flash>0.:
 		var tint := VOLT if race.pad_flash>0. else ICE
 		label("PADS  %02d    /    BEST  %02d%s" % [hits,maxi(hits,race.pad_best),next_lane],cx,89,24,tint,CENTER,true)
@@ -295,27 +346,29 @@ func power():
 	var y := height-47
 	var ready_pulse := 0.55 + 0.45 * sin(race.elapsed * 9.0)
 	var tint := ICE if race.boosting else (VOLT if race.boost_ready else Color(SOFT, 0.45))
-	label("%03d" % roundi(race.speed*3.6),x-4,y-106,86,ICE if race.boosting else WHITE,RIGHT,true)
-	label("KM/H",x-185,y-109,17,SOFT,RIGHT)
+	scrim(width,height,460,330,.4)
+	label("%03d" % race.controls.speed(race.speed),x-4,y-106,86,ICE if race.boosting else WHITE,RIGHT,true)
+	label(race.controls.speed_unit(),x-185,y-109,17,SOFT,RIGHT)
 	# Boost availability badge
-	var boost_key := OS.get_keycode_string(race.controls.keys.get("Boost", KEY_SHIFT)).to_upper()
+	var boost_key := "RB" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.get("Boost", KEY_SHIFT)).to_upper()
 	if race.boost_just_ready > 0.0 and not race.boosting:
 		var flash_a := clampf(race.boost_just_ready, 0.0, 1.0) * 0.32
 		slash(x-242, y-94, 242, 26, Color(ICE, flash_a))
 	if race.wreck_timer>0.:
-		label("TURBO OFFLINE",x-237,y-74,15,ICE)
+		label("BOOST OFFLINE",x-237,y-74,15,ICE)
 	elif race.boosting:
 		label("OVERBOOST  //  4.5 MW", x-237, y-74, 15, ICE, HORIZONTAL_ALIGNMENT_LEFT, true)
 	elif race.boost_ready:
 		var b_lbl: String = ("FULL BOOST  [%s]" if race.boost >= 0.99 else "BOOST READY  [%s]") % boost_key
 		label(b_lbl, x-237, y-74, 15, VOLT.lerp(ICE, ready_pulse if race.boost >= 0.99 else 0.35), HORIZONTAL_ALIGNMENT_LEFT, true)
 	else:
-		label("CHARGING  //  MIN 25%", x-237, y-74, 14, SOFT)
+		label("BOOST CHARGING", x-237, y-74, 15, SOFT)
 
-	var mode := "OVERBOOST" if race.boosting else ("BOOST" if race.boost_ready else "CHARGING")
+	# The line above already names the boost state; this one only adds what is stacked on it.
+	var mode := ""
 	if race.drafting: mode = "DRAFT   %d%%" % roundi(100.*minf(1.,race.draft_time))
 	if race.sling > 0.: mode = "SLINGSHOT"
-	if race.boost_chain>1: mode += "   ×%d" % race.boost_chain
+	if race.boost_chain>1: mode += ("   " if mode else "CHAIN   ")+"×%d" % race.boost_chain
 	label(mode,x-237,y-50,16,tint)
 	label("%03d%%" % roundi(race.boost*100),x,y-50,16,WHITE if race.boost_ready else SOFT,RIGHT)
 	var bw:float = 240./race.segments
@@ -329,16 +382,16 @@ func power():
 
 	# Active Aero & Hull Integrity rows neatly aligned below Boost bar
 	var aero_col: Color = ICE if race.aero_mode in ["DRS LOW-DRAG","WALL CLAMP"] else (RED if race.aero_mode == "AIRBRAKE" else (VOLT if race.aero_mode == "SLIPSTREAM" else (MINT if race.aero_mode == "HIGH DOWNFORCE" else SOFT)))
-	var aero_short: String = {"HIGH DOWNFORCE":"DOWNFORCE","DRS LOW-DRAG":"DRS","WALL CLAMP":"WALL LOCK","SLIPSTREAM":"DRAFT"}.get(race.aero_mode, race.aero_mode)
-	label("AERO // " + aero_short, x-237, y-12, 13, aero_col)
+	var aero_short: String = {"HIGH DOWNFORCE":"DOWNFORCE","DRS LOW-DRAG":"DRS","WALL CLAMP":"WALL LOCK","SLIPSTREAM":"DRAFT","VACUUM  /  NO AERO":"VACUUM"}.get(race.aero_mode, race.aero_mode)
+	label("AERO  " + aero_short, x-237, y-12, 15, aero_col)
 	var df_frac := clampf(race.aero_downforce / 1.4, 0.0, 1.0)
-	slash(x-84, y-20, 84, 6, LINE)
-	if df_frac > 0.0: slash(x-84, y-20, 84.0 * df_frac, 6, aero_col)
+	slash(x-58, y-20, 58, 6, LINE)
+	if df_frac > 0.0: slash(x-58, y-20, 58.0 * df_frac, 6, aero_col)
 
 	var hull_col: Color = MINT if race.health >= 0.70 else (Color("ffa143") if race.health >= 0.35 else (RED if sin(race.elapsed * 18.0) > 0.0 else Color(RED, 0.45)))
 	if race.damage_flash > 0.0: hull_col = RED
 	if race.wreck_timer > 0.: hull_col = ICE
-	label("HULL  %03d%%" % roundi(race.health * 100.0), x-237, y+8, 13, hull_col)
+	label("HULL  %03d%%" % roundi(race.health * 100.0), x-237, y+8, 15, hull_col)
 	for i in 5:
 		var sx := x - 130.0 + i * 26.0
 		slash(sx, y, 22.0, 6.0, LINE)
@@ -378,7 +431,10 @@ func _key_name(k_code: int, fallback: String) -> String:
 	var s := OS.get_keycode_string(k_code).to_upper()
 	return fallback if s.is_empty() else s
 
+const PAD_PAIRS := [["LS","Steer"],["RT","Throttle"],["LT","Brake"],["RB","Boost"],["A","Drift"],["X","Hop"],["Y","Cockpit"],["LB","Assist"],["START","Menu"]]
+
 func _control_pairs() -> Array:
+	if race.controls.gamepad: return PAD_PAIRS
 	var keys: Dictionary = race.controls.keys
 	var drive_keys := "%s%s%s%s" % [
 		_key_name(keys.get("Gas", KEY_W), "W"),
@@ -437,7 +493,7 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 	panel.set_border_width_all(1)
 	panel.border_color = Color("b6f7ff30")
 	canvas.draw_style_box(panel, rect)
-	canvas.draw_string(display, Vector2(rect.position.x + 30.0, rect.position.y + 44.0), "CONTROLS  //  HOTKEYS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ICE)
+	canvas.draw_string(display, Vector2(rect.position.x + 30.0, rect.position.y + 44.0), "CONTROLS  //  GAMEPAD" if race.controls.gamepad else "CONTROLS  //  HOTKEYS", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, ICE)
 	canvas.draw_line(Vector2(rect.position.x + 30.0, rect.position.y + 58.0), Vector2(rect.end.x - 30.0, rect.position.y + 58.0), Color("4ff5fc44"), 1.5)
 	var keys: Dictionary = race.controls.keys
 	var drive_keys := "%s / %s / %s / %s" % [
@@ -457,6 +513,7 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 		["F11", "Toggle Fullscreen"],
 		["ESC", "Pause / Resume"],
 	]
+	if race.controls.gamepad: rows = PAD_PAIRS
 	var badge_box := StyleBoxFlat.new()
 	badge_box.bg_color = Color("092238ee")
 	badge_box.set_corner_radius_all(8)
@@ -518,62 +575,133 @@ func intro_caption(cx:float):
 	draw_multiline_string_outline(body,Vector2(cx-measure*.5,first),caption,CENTER,measure,px,-1,4,Color(BLACK,.8))
 	draw_multiline_string(body,Vector2(cx-measure*.5,first),caption,CENTER,measure,px,-1,WHITE)
 
-func results():
-	draw_rect(Rect2(0,0,width,height),Color(BLACK,.60))
+# Lap of honour: the camera circles the car under a short banner before the card arrives.
+func honour():
+	var t: float = race.result_time
+	var cx := width*.5
+	var y := height*.22
+	var punch: float = 0. if race.controls.options.get("Reduced motion",0) else 1.-smoothstep(0.,.3,t)
+	var a := smoothstep(.45,.75,t)
+	# A full-width band, clear at its edges, rather than a pool in the middle of the sky.
+	var ys := [y-150.,y-40.,y+120.,y+220.]
+	for i in 3:
+		draw_polygon(PackedVector2Array([Vector2(-width,ys[i]),Vector2(width*2,ys[i]),Vector2(width*2,ys[i+1]),Vector2(-width,ys[i+1])]),
+			PackedColorArray([Color(BLACK,0. if i==0 else .5),Color(BLACK,0. if i==0 else .5),Color(BLACK,0. if i==2 else .5),Color(BLACK,0. if i==2 else .5)]))
+	var rank := "FINISH" if race.trial else ("VICTORY" if race.place == 1 else ordinal(race.place)+" PLACE")
+	label(rank,cx,y+20,roundi(84+36*punch),WHITE if race.trial else podium(race.place),CENTER,true)
+	label(clock(race.elapsed),cx,y+70,34,Color(WHITE,a),CENTER,true)
+	if race.new_pb: label("NEW PERSONAL BEST",cx,y+106,21,Color(MINT,a),CENTER,true)
+
+func ordinal(n:int) -> String:
+	return "%d%s" % [n,["TH","ST","ND","RD","TH","TH","TH"][n]]
+
+func podium(n:int) -> Color:
+	return [WHITE,Color("ffce52"),Color("dfe9f2"),Color("ff9c59")][n if n<4 else 0]
+
+# A row of the strip under the standings: a plain name, the figure and what it means.
+func figure(x:float,y:float,title:String,value:String,note:String,color:=WHITE,note_color:=SOFT):
+	label(title,x,y,17,SOFT)
+	label(value,x,y+37,30,color,HORIZONTAL_ALIGNMENT_LEFT,true)
+	label(note,x,y+66,17,note_color)
+
+func results(since:float):
+	draw_rect(Rect2(-width,-height,width*3,height*3),Color(BLACK,.60)) # past the safe area, to the screen edges
 	var x := width*.5-500
 	var y := height*.5-280
-	race.get_parent().console.card(self,Rect2(x-40,y-44,1080,747),Color(BLACK,.86),34)
-	logo(x,y)
-	var course := "DAILY" if daily else "SPRINT"
 	var game=race.get_parent()
+	game.console.card(self,Rect2(x-40,y-44,1080,747),Color(BLACK,.86),34)
+	logo(x,y)
+	var event := "TIME TRIAL" if race.trial else ("DAILY RACE" if daily else "RACE")
+	var notice := ""
+	if race.offer: notice="Two easy wins in a row. Take on harder rivals for 10% more prize money?"
 	if game.tour_index>=0:
 		var last:bool=game.tour_index==game.TOUR.size()-1
-		var tour := "FLUX" if race.track.course_seed==race.track.FLUX_SEED else "CAMPAIGN"
-		course=tour+(" COMPLETE" if last else "   %02d / %02d"%[game.tour_index+1,game.TOUR.size()])
-		var summary: String="%s    /    %d PTS"%[clock(game.tour_time+race.elapsed),game.tour_points+race.score]
-		if last:
-			summary+="      BEST   /   "+clock(race.tour_best(race.track.course_seed))
+		event="%s   %d OF %d"%["FLUX TOUR" if race.track.course_seed==race.track.FLUX_SEED else "CAMPAIGN",game.tour_index+1,game.TOUR.size()]
+		var total: String=clock(game.tour_time+race.elapsed)
+		if last: notice="Tour complete in %s.   Best %s"%[total,clock(race.tour_best(race.track.course_seed))]
 		else:
-			summary+="      NEXT   /   "+game.LOCATIONS[game.TOUR[game.tour_index+1]]
-			if game.console.advance_in>0.: summary+="   %ds"%ceili(game.console.advance_in)
-		label(summary,width*.5,y-68,21,ICE,CENTER,true)
-	label("%s    /    %d      ·      RIVALS   %02d" % [course,race.track.course_seed,race.level],x+1000,y,18,SOFT,RIGHT)
+			notice="Next: "+game.LOCATIONS[game.TOUR[game.tour_index+1]].capitalize()
+			if game.console.advance_in>0.: notice+=" in %d s"%ceili(game.console.advance_in)
+			notice+="   ·   Tour time "+total
+	if notice: label(notice,width*.5,y-68,21,ICE,CENTER)
+	label(game.LOCATIONS[race.track.stage]+"    ·    "+event,x+1000,y,19,SOFT,RIGHT)
 	draw_line(Vector2(x,y+26),Vector2(x+1000,y+26),LINE,2)
-	label("P%02d    /    FINISH" % race.place,x,y+84,24,VOLT,HORIZONTAL_ALIGNMENT_LEFT,true)
-	var tick := 1.-pow(1.-smoothstep(.6,1.4,race.result_time),3.)
-	label(clock(race.elapsed*tick),x-4,y+168,61,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
-	if race.result_time >= 1.4:
-		var stamp := 1.-smoothstep(1.4,1.62,race.result_time)
-		var color:Color = {"AUTHOR":ICE,"GOLD":Color("ffce52"),"SILVER":WHITE,"BRONZE":Color("ff9c59")}.get(race.medal.to_upper(),SOFT)
-		label(race.medal.to_upper(),x+456,y+153,roundi((23+6*stamp) if race.medal.length()>6 else (27+8*stamp)),color,RIGHT,true)
-		label(race.goal,x,y+212,21,SOFT)
-	if race.new_pb: label("PERSONAL BEST",x+456,y+84,17,MINT,RIGHT)
-	draw_line(Vector2(x+500,y+61),Vector2(x+500,y+407),LINE,1)
-	for i in 4:
-		var star := PackedVector2Array()
-		for j in 10:
-			star.append(Vector2(x+16+i*44,y+288)+Vector2.UP.rotated(j*PI*.2)*(18 if j%2==0 else 8))
-		draw_colored_polygon(star,VOLT if i<race.stars else LINE)
-	label("%d PTS" % race.score,x+456,y+296,24,ICE,RIGHT,true)
-	var hits: int = race._pads_hit.size()
-	var record := "NEW BEST" if hits>race.pad_best else "BEST %02d"%race.pad_best
-	var bonus := "" if race.trial else "    /    +%d CR"%race.pad_bonus
-	label("PADS  %02d    /    %s%s"%[hits,record,bonus],x,y+332,18,ICE)
-	label("BONUS    /    "+race.objective.to_upper(),x,y+363,17,SOFT)
-	if race.offer: label("Raise rival level?   +10% credits",x,y+401,20,VOLT)
-	var rx := x+544
-	label("HEAT   ×%.1f" % race.heat,rx,y+84,21,ICE,HORIZONTAL_ALIGNMENT_LEFT,true)
-	label("%d CR" % (race.earned if race.earned > 0 else race.credits),rx,y+146,46,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
-	label("UNBANKED" if race.earned>0 else "BANKED",x+1000,y+141,19,VOLT,RIGHT)
-	label("BALANCE    /    %d CR" % race.credits if race.earned>0 else "AVAILABLE BALANCE",rx,y+195,18,SOFT)
-	slash(rx,y+262,26,22,Color(race.LIVERY[race.selection]))
-	slash(rx+34,y+262,9,22,Color(race.TRAIL[race.selection]))
-	label("‹    "+race.cosmetic.to_upper()+"    ›",rx+62,y+283,24,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
-	var action := "EQUIPPED" if race.equipped else "X    EQUIP"
-	if race.price > 0: action = "X    BUY   /   %d CR" % race.price
-	label(action,rx,y+325,18,VOLT if race.credits>=race.price else SOFT)
-	slash(rx,y+349,452,7,LINE)
-	var fill := clampf(float(race.credits)/maxf(1.,race.price),0.,1.) if race.price>0 else 1.
-	if fill>0: slash(rx,y+349,452*fill,7,ICE)
-	label("GARAGE    /    BROWSE LIVERIES",rx,y+397,16,SOFT)
+	var still: bool = race.controls.options.get("Reduced motion",0)
+	var tick := 1. if still else 1.-pow(1.-smoothstep(0.,.9,since),3.)
+	var time_y := y+128
+	if race.trial:
+		label("YOUR TIME",x,y+66,18,SOFT)
+	else:
+		var punch := 0. if still else 1.-smoothstep(0.,.35,since)
+		label("YOU FINISHED",x,y+66,18,SOFT)
+		label(ordinal(race.place),x-5,y+172,roundi(124+40*punch),podium(race.place),HORIZONTAL_ALIGNMENT_LEFT,true)
+		label("of %d"%(race.AI_COUNT+1),x+16+display.get_string_size(ordinal(race.place),HORIZONTAL_ALIGNMENT_LEFT,-1,124).x,y+172,28,SOFT)
+		time_y=y+232
+	label(clock(race.elapsed*tick),x-2,time_y,46 if not race.trial else 64,WHITE,HORIZONTAL_ALIGNMENT_LEFT,true)
+	var ahead: float=race.pb-race.elapsed
+	label("New personal best" if race.new_pb else "Your best: "+clock(race.pb),x,time_y+34,20,MINT if race.new_pb else SOFT)
+	if race.new_pb and race.pb>0.: label("%.2f s faster"%ahead,x+372,time_y+34,20,MINT,RIGHT)
+	draw_line(Vector2(x+410,y+52),Vector2(x+410,y+300),LINE,1)
+	if race.trial: medal_table(x+440,y+66)
+	else: standings_table(x+440,y+66,since,still)
+	draw_line(Vector2(x,y+322),Vector2(x+1000,y+322),LINE,1)
+	var sy := y+354
+	var pads: int=race._pads_hit.size()
+	var pads_note := "Personal best" if pads>race.pad_best else "Best: %d"%race.pad_best
+	if race.trial:
+		figure(x,sy,"TOP SPEED","%d %s"%[race.controls.speed(race.fastest),race.controls.speed_unit()],"")
+		figure(x+440,sy,"BOOST PADS","%d"%pads,pads_note)
+		figure(x+740,sy,"SKILL POINTS",str(race.score),"")
+	else:
+		var note: String="Balance: %d CR"%race.credits
+		if race.earned>0:
+			note="Collect it now, or race on: top 3 pays ×%.1f"%minf(3.,race.heat+.5) if race.heat<3. else "Maximum bonus reached. Collect it now"
+		figure(x,sy,"PRIZE MONEY","%d CR"%roundi(race.won*tick),note,VOLT)
+		if race.earned>0 and race.heat>1.: label("×%.1f podium bonus"%race.heat,x+372,sy+37,20,ICE,RIGHT)
+		figure(x+440,sy,"CAREER STARS","",race.objective+("  ✓" if race.goal_met else "  –  missed"),WHITE,MINT if race.goal_met else SOFT)
+		for i in 4:
+			var star := PackedVector2Array()
+			for j in 10:
+				star.append(Vector2(x+454+i*36,sy+27)+Vector2.UP.rotated(j*PI*.2)*(15 if j%2==0 else 6.5))
+			draw_colored_polygon(star,VOLT if i<race.stars else LINE)
+		figure(x+660,sy,"BOOST PADS",str(pads),pads_note)
+		figure(x+840,sy,"SKILL POINTS",str(roundi(race.score*tick)),"")
 	draw_line(Vector2(x,y+446),Vector2(x+1000,y+446),LINE,2)
+
+func standings_table(x:float,y:float,since:float,still:bool):
+	label("POS",x+8,y,16,SOFT)
+	label("DRIVER",x+104,y,16,SOFT)
+	label("CAR",x+300,y,16,SOFT)
+	label("TIME",x+548,y,16,SOFT,RIGHT)
+	var rows: Array=race.standings()
+	for i in rows.size():
+		var row: Dictionary=rows[i]
+		var a := 1. if still else smoothstep(.1+i*.07,.3+i*.07,since)
+		var ry: float=y+14+i*39
+		if row.you: draw_rect(Rect2(x-6,ry,566,36),Color(VOLT,.9*a))
+		elif i%2==0: draw_rect(Rect2(x-6,ry,566,36),Color(1,1,1,.05*a))
+		var ink := Color(Color("06121d") if row.you else WHITE,a)
+		if row.you: # dark on the bright row, so without the outline that label() adds
+			for cell in [[str(i+1),8],["YOU",104],[row.car,300]]: draw_string(display,Vector2(x+cell[1],ry+26),cell[0],HORIZONTAL_ALIGNMENT_LEFT,-1,22,ink)
+			draw_string(display,Vector2(x+348,ry+26),clock(row.time),RIGHT,200,22,ink)
+		else:
+			label(str(i+1),x+8,ry+26,22,Color(podium(i+1),a),HORIZONTAL_ALIGNMENT_LEFT,true)
+			label(row.name.to_upper(),x+104,ry+26,21,ink,HORIZONTAL_ALIGNMENT_LEFT,true)
+			label(row.car,x+300,ry+26,20,Color(SOFT,a))
+			var gap: float=row.time-rows[0].time
+			label("–" if is_inf(row.time) else (clock(row.time) if i==0 else "+%.2f"%maxf(0.,gap)),x+548,ry+26,21,ink,RIGHT)
+		slash(x+58,ry+8,24,20,Color(row.paint,a))
+
+# Time Trial has no rivals: the target times take the standings' place.
+func medal_table(x:float,y:float):
+	label("TARGET TIMES",x+8,y,16,SOFT)
+	var tints := [ICE,podium(1),podium(2),podium(3)]
+	for i in race.medal_times.size():
+		var ry: float=y+18+i*52
+		var beaten: bool=race.elapsed<=race.medal_times[i]
+		var hit: bool=race.medal==race.MEDALS[i]
+		if hit: draw_rect(Rect2(x-6,ry,566,46),Color(tints[i],.22))
+		draw_circle(Vector2(x+26,ry+23),11,Color(tints[i],1. if beaten else .3),true,-1,true)
+		label(race.MEDALS[i].to_upper(),x+58,ry+32,23,WHITE if beaten else SOFT,HORIZONTAL_ALIGNMENT_LEFT,true)
+		label(clock(race.medal_times[i]),x+330,ry+32,22,WHITE if beaten else SOFT,RIGHT)
+		label("Your medal" if hit else ("" if beaten else "%.2f s to find"%(race.elapsed-race.medal_times[i])),x+548,ry+32,19,WHITE if hit else SOFT,RIGHT)

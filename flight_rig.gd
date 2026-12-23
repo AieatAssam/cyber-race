@@ -18,6 +18,7 @@ var halves: Array[MeshInstance3D]=[]
 var finish := ShaderMaterial.new()
 var lock := Vector2.ZERO
 var deployment := 0.
+var tuck := Vector2.ZERO # cant that keeps each wing clear of a neighbour
 var last_color := Color.TRANSPARENT
 var last_light := Color.TRANSPARENT
 
@@ -61,7 +62,7 @@ func dock(s: float,reduced: bool,quiet: bool):
 		var wing:=halves[i]
 		wing.position=Vector3(side*(profile[5]+approach*8.5+gap*.42-recoil*.048),
 			profile[6]+approach*3.6,.04-approach*15.)
-		wing.rotation.z=side*(lerpf(profile[3],.02,deployment)+.21*gap-.075*recoil)
+		wing.rotation.z=side*(maxf(lerpf(profile[3],.02,deployment),tuck[i])+.21*gap-.075*recoil)
 		# Swept wings toe out during approach. Forward-swept wings turn in.
 		# Both align with the rail before the last 42 cm of translation.
 		wing.rotation.y=0. if reduced else side*profile[1]*smoothstep(0.,.55,approach)

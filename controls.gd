@@ -5,17 +5,35 @@ var keys={"Left":KEY_A,"Right":KEY_D,"Gas":KEY_W,"Brake":KEY_S,"Boost":KEY_SHIFT
 const EXTRA={"Left":KEY_LEFT,"Right":KEY_RIGHT,"Gas":KEY_UP,"Brake":KEY_DOWN}
 const BUTTONS={"Boost":JOY_BUTTON_RIGHT_SHOULDER,"Drift":JOY_BUTTON_A,"Hop":JOY_BUTTON_X}
 var options={}
+# Every speed and distance on screen goes through these: metric inside, the player's units outside.
+var miles: bool:
+	get: return options.get("Units",0)==1
+func speed(ms:float)->int: return roundi(ms*(2.236936 if miles else 3.6))
+func speed_unit()->String: return "MPH" if miles else "KM/H"
+func far(m:float)->String: return "%.2f %s"%([m/1609.344,"MI"] if miles else [m/1000.,"KM"])
+func near(m:float)->String: return "%d %s"%([ceili(m*1.093613/10.)*10,"YD"] if miles else [ceili(m/10.)*10,"M"])
+func height(m:float)->String: return "%04d %s"%([roundi(m*3.28084),"FT"] if miles else [roundi(m),"M"])
+var gamepad=false # last input came from a pad: prompts name pad buttons
+# Any connected pad drives, so a second or reconnected controller works.
+static func axis(a:int)->float:
+	var best:=0.
+	for id in Input.get_connected_joypads():
+		var v:=Input.get_joy_axis(id,a)
+		if absf(v)>absf(best): best=v
+	return best
+static func button(b:int)->bool:
+	return Input.get_connected_joypads().any(func(id): return Input.is_joy_button_pressed(id,b))
 func held(action):
-	return fingers.values().has(action) or Input.is_key_pressed(keys[action]) or (action in EXTRA and Input.is_key_pressed(EXTRA[action])) or (action in BUTTONS and Input.is_joy_button_pressed(0,BUTTONS[action]))
+	return fingers.values().has(action) or Input.is_key_pressed(keys[action]) or (action in EXTRA and Input.is_key_pressed(EXTRA[action])) or (action in BUTTONS and button(BUTTONS[action]))
 func gas():
 	if held("Gas") or (touch and options.get("Auto accelerate",0) and not brake()): return 1.
-	return Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)
+	return axis(JOY_AXIS_TRIGGER_RIGHT)
 func brake():
-	return held("Brake") or Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)>.3
+	return held("Brake") or axis(JOY_AXIS_TRIGGER_LEFT)>.3
 func steer():
-	var axis=Input.get_joy_axis(0,JOY_AXIS_LEFT_X)
-	if touch and options.get("Steering",0)==2: axis=Input.get_accelerometer().x*(.10+.024*options.Sensitivity)
-	return clampf(float(held("Right"))-float(held("Left"))+turn+(axis if absf(axis)>.12 else 0.),-1.,1.)
+	var x=axis(JOY_AXIS_LEFT_X)
+	if touch and options.get("Steering",0)==2: x=Input.get_accelerometer().x*(.10+.024*options.Sensitivity)
+	return clampf(float(held("Right"))-float(held("Left"))+turn+(x if absf(x)>.12 else 0.),-1.,1.)
 
 var sliding={}
 var wheel_id=-1

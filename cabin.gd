@@ -140,9 +140,8 @@ class HoloCanvas extends Control:
 		]), VOLT)
 
 		# Distance & split delta footer
-		var rem_km := maxf(0.0, (race.track.length_m - race.distance) / 1000.0)
-		_txt("REM", Vector2(26, 282), 13, SOFT)
-		_txt("%.2f KM" % rem_km, Vector2(230, 284), 17, WHITE, HORIZONTAL_ALIGNMENT_RIGHT, true)
+		_txt("TO GO", Vector2(26, 282), 13, SOFT)
+		_txt(race.controls.far(maxf(0.0, race.track.length_m - race.distance)), Vector2(230, 284), 17, WHITE, HORIZONTAL_ALIGNMENT_RIGHT, true)
 
 		var prog := clampf(race.distance / race.track.length_m, 0.0, 1.0)
 		_slash(26, 294, 202, 6, Color(ICE, 0.2))
@@ -156,7 +155,7 @@ class HoloCanvas extends Control:
 			_txt("SECTOR %02d / %02d" % [mini(race.track.SECTORS, race.checkpoint + 1), race.track.SECTORS], Vector2(128, 326), 14, ICE, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 		if race.nemesis != "":
-			_txt("NEM  %s  %+.0f M" % [race.nemesis.to_upper(), race.gap], Vector2(128, 350), 13, RED, HORIZONTAL_ALIGNMENT_CENTER, true)
+			_txt("RIVAL  %s  %+.0f %s" % [race.nemesis.to_upper(), race.gap * (1.0936 if race.controls.miles else 1.0), "YD" if race.controls.miles else "M"], Vector2(128, 350), 13, RED, HORIZONTAL_ALIGNMENT_CENTER, true)
 		else:
 			_txt("SEED %d" % race.track.course_seed, Vector2(128, 350), 13, SOFT, HORIZONTAL_ALIGNMENT_CENTER)
 
@@ -168,7 +167,7 @@ class HoloCanvas extends Control:
 		var stratum: String = (["01 // UNDERCITY", "02 // AEROPORT", "03 // SKYLINE"] if race.track.stage == "city" else (["01 // TRANQUILITY", "02 // DUNE SEA", "03 // HIGHLANDS"] if race.track.stage == "moon" else (["01 // STORM WALL", "02 // THE DEEP", "03 // ABYSS"] if race.track.stage == "ocean" else (["01 // ICE", "02 // FOUNDRY", "03 // SUMMIT"] if race.track.stage == "hekla" else ["01 // OLD GROWTH", "02 // REWILD", "03 // ALPINE"]))))[tier]
 		var alt_m := roundi(race.player.global_position.y) if race.player else 0
 		_txt(stratum, Vector2(r.position.x + 26, 38), 14, VOLT, HORIZONTAL_ALIGNMENT_LEFT, true)
-		_txt("%04d M ALT" % alt_m, Vector2(r.end.x - 26, 38), 14, SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
+		_txt(race.controls.height(alt_m) + " ALT", Vector2(r.end.x - 26, 38), 14, SOFT, HORIZONTAL_ALIGNMENT_RIGHT)
 
 		# Sweeping 3.2 MW / 4.5 MW arched power & speed plasma gauge (positioned high above yoke brow)
 		var arc_c := Vector2(cx, 152)
@@ -197,14 +196,14 @@ class HoloCanvas extends Control:
 
 		var mw := 4.5 if race.boosting else (0.4 + 2.8 * clampf(race.speed / 155.0, 0.0, 1.0))
 		_txt("%.1f MW" % mw, Vector2(cx, 94), 15, ICE if race.boosting else MINT, HORIZONTAL_ALIGNMENT_CENTER, true)
-		_txt("%03d" % roundi(speed_kmh), Vector2(cx, 166), 78, active_col, HORIZONTAL_ALIGNMENT_CENTER, true)
-		_txt("KM/H", Vector2(cx, 190), 14, SOFT, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_txt("%03d" % race.controls.speed(race.speed), Vector2(cx, 166), 78, active_col, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_txt(race.controls.speed_unit(), Vector2(cx, 190), 14, SOFT, HORIZONTAL_ALIGNMENT_CENTER, true)
 
 		# 3-Segment Boost Charge Bar
 		var b_ratio := clampf(race.boost / maxf(1.0, float(race.segments)), 0.0, 1.0)
 		var b_col := ICE if race.boosting else (VOLT if race.boost_ready else SOFT)
 		var b_mode := "OVERBOOST" if race.boosting else ("SLINGSHOT" if race.sling > 0.0 else ("BOOST READY" if race.boost_ready else "CHARGING"))
-		if race.wreck_timer > 0.: b_mode = "TURBO LOCKED"
+		if race.wreck_timer > 0.: b_mode = "BOOST OFFLINE"
 		elif race.boost_chain > 1:
 			b_mode += "  ×%d" % race.boost_chain
 		_txt(b_mode, Vector2(r.position.x + 32, 236), 15, b_col, HORIZONTAL_ALIGNMENT_LEFT, true)
@@ -425,7 +424,7 @@ class HoloCanvas extends Control:
 		var mode := "OVERBST" if race.boosting else ("AIRBRK" if race.braking else ("DRIFT" if race._drifting else "DRIVE"))
 		var mc := ICE if race.boosting else (RED if race.braking else (VOLT if race._drifting else MINT))
 		_txt(mode, Vector2(cx, 32), 12, mc, HORIZONTAL_ALIGNMENT_CENTER, true)
-		_txt("%03d" % roundi(race.speed * 3.6), Vector2(cx, 72), 34, WHITE, HORIZONTAL_ALIGNMENT_CENTER, true)
+		_txt("%03d" % race.controls.speed(race.speed), Vector2(cx, 72), 34, WHITE, HORIZONTAL_ALIGNMENT_CENTER, true)
 		var b_ratio := clampf(race.boost / maxf(1.0, float(race.segments)), 0.0, 1.0)
 		_slash(20, 88, 88, 8, Color(ICE, 0.18))
 		_slash(20, 88, 88 * b_ratio, 8, ICE if race.boosting else VOLT)

@@ -25,6 +25,27 @@ func mesh(parent,shape,mat,pos,dimensions):
 	n.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(n)
 	return n
+# A lightning channel: each halving kinks it less, and it sheds thinner, dimmer forks on the way down.
+func strike(st,rng,a,b,width,depth):
+	var pts=[a,b]
+	var sway:float=a.distance_to(b)*.11
+	for i in 7-depth:
+		var next=[pts[0]]
+		for k in pts.size()-1:
+			next.append((pts[k]+pts[k+1])*.5+Vector3(rng.randf_range(-1,1),rng.randf_range(-.35,.35),rng.randf_range(-1,1))*sway)
+			next.append(pts[k+1])
+		pts=next
+		sway*=.55
+	for k in pts.size()-1:
+		var fade:float=1. if depth==0 else 1.-.8*k/pts.size()
+		st.set_color(Color(1,1,1)*fade*[1.,.45,.2][depth])
+		for side in [Vector3.RIGHT,Vector3.BACK]:
+			var w:Vector3=side*width*fade*.5
+			for v in [pts[k]-w,pts[k]+w,pts[k+1]+w,pts[k]-w,pts[k+1]+w,pts[k+1]-w]: st.add_vertex(v)
+		if depth<2 and rng.randf()<[.13,.16][depth]:
+			var reach:float=(b-a).length()*rng.randf_range(.16,.38)
+			strike(st,rng,pts[k],pts[k]+Vector3(rng.randf_range(-.8,.8),-1,rng.randf_range(-.5,.5)).normalized()*reach,width*.42,depth+1)
+
 func block(parent,mat,pos,dimensions):
 	var part=mesh(parent,c.cube,mat,pos,dimensions)
 	if c.filaments.has(mat): part.material_override=c.filaments[mat]
@@ -64,10 +85,13 @@ func build(city,driver):
 				block(n,"amber",Vector3(0,-.25,0),Vector3(.57,.19,.43))
 				for side in [-1,1]:
 					block(n,"dark",Vector3(.29*side,-.29,0),Vector3(.045,.34,.47))
-			mesh(n,halo,"",Vector3(0,0,.4),Vector3.ONE)
+			mesh(n,halo,"",Vector3(0,0,.44),Vector3.ONE*.42) # just off the tail, or the card cuts the hull
 		else:
-			mesh(n,c.models.Shuttle if kind==0 else c.models.Train,"",Vector3.ZERO,Vector3.ONE*[.41,.29,.48,.21][kind])
-			for d in [-1,1]:
+			mesh(n,c.models[["Shuttle","Taxi","Train","Hauler"][kind]],"",Vector3.ZERO,Vector3.ONE*[.41,1.,.48,.9][kind])
+			for d in [-1,1] if kind==0 else []:
+				block(n,"white",Vector3(d*.25,-.15,-1.7),Vector3(.2,.08,.16))
+				block(n,"red",Vector3(d*.17,.21,2.24),Vector3(.12,.07,.12))
+			for d in [-1,1] if kind==2 else []:
 				block(n,"white",Vector3(d*.39,0,-2.5),Vector3(.32,.18,.63))
 				block(n,"red",Vector3(d*.39,0,2.5),Vector3(.22,.14,1.1))
 			if kind==2: block(n,"amber",Vector3(0,.8,0),Vector3(1.5,.32,5))
@@ -80,8 +104,8 @@ func build(city,driver):
 			485:
 				for i in 3:
 					var ship=mesh(node,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE*1.17)
-					beacons.append(block(ship,"red",Vector3(0,1.7,0),Vector3(3,.95,1.65)))
-					block(ship,"ice",Vector3(0,-1.45,0),Vector3(3,.4,1.3))
+					beacons.append(block(ship,"red",Vector3(0,1.88,.3),Vector3(2.1,.24,.46)))
+					block(ship,"ice",Vector3(0,-1.53,-.2),Vector3(.9,.1,2.4))
 			2050:
 				for row in 3:
 					for j in 17:
@@ -90,13 +114,18 @@ func build(city,driver):
 						dot.set_meta("home",p)
 						block(dot,"pink" if row==1 else "ice",Vector3(0,0,.3),Vector3(1.25,.94,.85))
 			3970:
-				for d in [-1,1]:
-					var p=Vector3(d*12,1,0)
-					for j in 16:
-						var v=Vector3(sin(j*7.1+d)*6,5,0)
-						var bolt=block(node,"white",p+v*.5,Vector3(.71,v.length(),.68))
-						bolt.rotation.z=-atan2(v.x,v.y)
-						p+=v
+				var rng=RandomNumberGenerator.new()
+				rng.seed=3970
+				var st=SurfaceTool.new()
+				st.begin(Mesh.PRIMITIVE_TRIANGLES)
+				for d in [-1,1]: strike(st,rng,Vector3(d*58,150,-46-d*30),Vector3(d*24,-14,-30-d*30),.42,0)
+				var arc=StandardMaterial3D.new()
+				arc.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+				arc.cull_mode=BaseMaterial3D.CULL_DISABLED
+				arc.vertex_color_use_as_albedo=true
+				arc.albedo_color=Color(5.2,6.4,9.)
+				c.mats.lightning=arc
+				mesh(node,st.commit(),"lightning",Vector3.ZERO,Vector3.ONE)
 				c.mist(node.transform.translated_local(Vector3(0,12,0)),Vector3(140,56,70),.021)
 			6070:
 				for d in [-1,1]:
@@ -112,19 +141,22 @@ func build(city,driver):
 					block(cargo,"amber",Vector3(0,d*2.5,2.51),Vector3(13,.21,.19))
 				label(cargo,"K  /  062",Vector3(0,0,2.6),.024)
 			7210:
+				var crane=preload("res://flyer.gd").new().crane()
+				c.mats.crane=ShaderMaterial.new()
+				c.mats.crane.shader=preload("res://flyer.gdshader")
 				for j in 36:
-					var bird=Node3D.new()
-					node.add_child(bird)
-					for d in [-1,1]:
-						var wing=block(bird,"pink" if j%4==0 else "ice",Vector3(d*.69,0,0),Vector3(1.55,.13,.38))
-						wing.rotation.y=d*.38
+					var bird=mesh(node,crane,"crane",Vector3.ZERO,Vector3.ONE*(1.25+.15*sin(j*5.)))
+					bird.rotation=Vector3(.12,-PI*.5+.14*sin(j*3.),0)
+					bird.set_instance_shader_parameter("phase",j*1.7)
+					bird.set_instance_shader_parameter("drift",.35)
+					bird.set_instance_shader_parameter("flap",11.)
 			8860:
 				for j in 6:
 					var t=track.frame(s+j*18)
 					c.hoop(t,23+j*.9,"alloy",1.6)
 					c.hoop(t,22+j*.9,"ice" if j%2 else "pink",.34)
 				c.flush_batches()
-				tickers.append(label(node,"LIVE",Vector3(0,10,0),.035))
+				tickers.append(label(node,"LIVE",Vector3(0,10,0),.025))
 				block(node,"dark",Vector3(0,10,-.4),Vector3(36,4.8,.6))
 			10185:
 				mesh(node,SphereMesh.new(),"alloy",Vector3.ZERO,Vector3(68,14,15))
@@ -136,14 +168,18 @@ func build(city,driver):
 			11230:
 				for j in 6: mesh(node,c.models.Train,"",Vector3((j-2)*16,0,0),Vector3.ONE).rotation.y=PI*.5
 			12890:
-				for i in 5:
-					var burst=Node3D.new()
+				# Shells over the line and the run-off, so they still fill the sky behind the results.
+				var shell=_shell()
+				for i in 11:
+					var burst=MeshInstance3D.new()
+					burst.mesh=shell
+					burst.position=Vector3([-34,30,-12,48,-52,14,-28,40,-6,-46,26][i],[24,34,44,20,31,27,46,38,33,22,42][i],-i*21)
+					burst.rotation=Vector3(i,i*2.3,0)
+					burst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					burst.extra_cull_margin=60.
 					node.add_child(burst)
-					burst.position=Vector3((i-2)*13,12+i%2*6,6-i*5)
-					for j in 32:
-						var ray=block(burst,["amber","ice","pink"][i%3],Vector3.ZERO,Vector3(.14,2.3,.14))
-						ray.rotation.z=j*TAU/32.
-						ray.position=ray.basis.y.normalized()*(7+sin(j*23)*1.8)
+					burst.set_instance_shader_parameter("tint",[Color("ffb03a"),Color("4fe3ff"),Color("ff4fa0"),Color("fff0c8"),Color("7dff9a")][i%5])
+					burst.set_instance_shader_parameter("reach",22.+i%3*6.)
 	for s in [310,1880,3660,4900,6440,7050,8830,8990,9950,12100,12810]:
 		stands(s)
 	for s in range(400,13000,600):
@@ -164,6 +200,8 @@ func build(city,driver):
 		sounds.append(sound)
 		sound.play()
 func stands(s):
+	# No roof where one would cut the lanterns, the mirror wall, the hoops or the hinged fins.
+	var roofed=not s in [310,3260,3660,8830,9950]
 	for d in [-1,1]:
 		for j in 8:
 			var t=track.frame(s+j*8)
@@ -171,21 +209,36 @@ func stands(s):
 				var aisle=t.translated_local(Vector3(d*14.22,1,0))
 				var walker="Fan9" if (j+(1 if d>0 else 0))%2==0 and c.models.has("Fan9") else "Fan6"
 				c.batch(walker,aisle,Color(.76,.29,.055,-1.32-j*.022))
+			for y in [1.45,1.95]: c.cable(t*Vector3(d*13.86,y,4),t*Vector3(d*13.86,y,-4),.06)
+			for z in [-3,-1,1,3]: c.box("alloy",t,Vector3(d*13.86,1.45,z),Vector3(.06,1.1,.06))
+			# transit() stands a sign every 210 m; the ones on the left lean through the roof line.
+			var free=d>0 or absf(fposmod(s+j*8+105.,210.)-105.)>=11.
+			if free and s!=3260: c.box("dark",t,Vector3(d*22.4,6.6,0),Vector3(.3,4.2,7.9)) # the mirror wall would show its bare back
+			if roofed and free:
+				# Cantilever roof on raking frames, lit from under its front edge.
+				c.beam("alloy",t*Vector3(d*22.8,2,3.9),t*Vector3(d*22.6,12.2,3.9),.5,.6)
+				c.beam("alloy",t*Vector3(d*24.8,2,3.9),t*Vector3(d*22.6,9.4,3.9),.3,.3)
+				c.beam("alloy",t*Vector3(d*22.6,12.1,3.9),t*Vector3(d*15.2,13.1,3.9),.24,.42)
+				c.beam("alloy",t*Vector3(d*22.6,9.6,3.9),t*Vector3(d*17.6,12.5,3.9),.2,.26)
+				var roof=t.translated_local(Vector3(d*19,12.85,0)).rotated_local(Vector3.BACK,-d*.134)
+				c.box("dark",roof,Vector3.ZERO,Vector3(8.2,.16,8))
+				for z in 5: c.box("alloy",roof,Vector3(0,.12,z*1.6-3.2),Vector3(8.2,.1,.09))
+				c.box("alloy",roof,Vector3(-d*4.1,.02,0),Vector3(.2,.44,8))
+				c.box("white",roof,Vector3(-d*3.4,-.14,0),Vector3(.16,.09,6.6))
 			for h in 4:
 				c.box("dark",t,Vector3(d*(15+h*2),h*1.4,0),Vector3(2.1,2,8))
-				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.12,.18,8))
-				for i in 9:
+				c.box("pink" if d==1 else "ice",t,Vector3(d*(13.91+h*2),h*1.4+.8,0),Vector3(.07,.09,7.9))
+				c.batch("Seats",t.translated_local(Vector3(d*(15.32+h*2),h*1.4+1.,0)).rotated_local(Vector3.UP,0. if d>0 else PI))
+				# A seat every .88 m, nearly all taken, and people squeezed in between and along the front of the row.
+				for i in 17:
 					var phase=i*1.94+j*11.32+h*2.57+d
-					if cos(phase*13.)>.91: continue
-					if i%4==3 and sin(j+h)>.0: continue
-					var p=t.translated_local(Vector3(d*(15+h*2)+.39*cos(phase),h*1.4+1.,i*.88-3.6+.12*sin(phase))).rotated_local(Vector3.UP,-d*PI*.5+.4*sin(phase))
-					var pose=2 if s<4300 and (i+j*3+h)%7==1 else [0,1,3,4,5][(i*2+j*3+h)%5]
-					if (i+j+h)%4==0:
-						pose=8 if (i+j*2+h+(1 if d>0 else 0))%2==0 and c.models.has("Fan8") else 7
-						p.origin-=p.basis.y*.44
-						c.box("dark",p,Vector3(0,.61,0),Vector3(.55,.37,.42))
-						phase+=pose*1.37
-					c.batch("Fan"+str(pose),p.scaled_local(Vector3.ONE*(.96+.086*sin(phase))),Color(.29+.26*sin(phase),.17+.14*cos(phase*1.3),.36+.32*sin(phase*3.),phase))
+					var extra=i>8
+					if cos(phase*13.)>(.70 if extra else .95): continue
+					var seated=not extra and fposmod(phase*.618,1.)<.22
+					var away=0. if seated else (-.74 if extra else -.42)+.16*cos(phase)
+					var z=(i-9)*1.06-3.3 if extra else i*.88-3.52
+					var p=t.translated_local(Vector3(d*(15.3+h*2+away),h*1.4+1.-(.44 if seated else 0.),z+(0. if seated else .16*sin(phase)))).rotated_local(Vector3.UP,-d*PI*.5+(.12 if seated else .45)*sin(phase))
+					c.spectator(p,phase,s<4300,d==1,seated)
 	c.flush_batches()
 func _process(dt):
 	var opt=race.controls.options
@@ -207,7 +260,7 @@ func _process(dt):
 		craft.visible=absf(stop[2]-s)<184.
 		if craft.visible:
 			var lift=smoothstep(-.64,.92,cos(clock*.47+stop[2]))
-			craft.transform=stop[1].translated_local(Vector3(0,.73+lift*12.,lift*7.)).scaled_local(Vector3.ONE*.58)
+			craft.transform=stop[1].translated_local(Vector3(0,1.1+lift*12.,lift*7.)).scaled_local(Vector3.ONE*.58)
 	var count=[12,42,76][opt.get("Traffic",2)]
 	for i in fleet.size():
 		var n=fleet[i]
@@ -222,7 +275,11 @@ func _process(dt):
 		else:
 			var at=fposmod(i*91.+clock*(31.+i%4*7.)*d-s,510.)-64.
 			var t=track.frame(clampf(s+at,0.,13000.))
-			n.transform=t.translated_local(Vector3(d*(18+i%6*5)+sin(clock+i)*3,6+i%7*3+(1.-smoothstep(24.,92.,absf(fposmod(s+at+105,210)-105)))*22,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
+			# Climb over the landing pads on the right, where shuttles rise and settle.
+			var pad=0.
+			if d>0:
+				for stop in [4600.,6920.,7320.]: pad=maxf(pad,30.*(1.-smoothstep(25.,95.,absf(s+at-stop))))
+			n.transform=t.translated_local(Vector3(d*(18+i%6*5)+sin(clock+i)*3,6+i%7*3+(1.-smoothstep(24.,92.,absf(fposmod(s+at+105,210)-105)))*22+pad,0)).rotated_local(Vector3.UP,PI if d<0 else 0.).rotated_local(Vector3.BACK,.25*sin(clock+i))
 	for pair in lights:
 		var a=pair[1]
 		pair[0].visible=a.origin.distance_squared_to(race.player.position)<210000
@@ -234,7 +291,7 @@ func _process(dt):
 	for anchor in shows:
 		var performance=shows[anchor]
 		var phase=(s-anchor)/95.
-		performance.visible=phase> -4 and phase<1.3
+		performance.visible=phase> -4 and (phase<1.3 or anchor==12890)
 		if not performance.visible: continue
 		if absf(phase)<1.: active=SHOWS[anchor]
 		var base=track.frame(anchor+47)
@@ -252,10 +309,10 @@ func _process(dt):
 				if performance.visible and not reduced: c.get_parent().sun.light_energy+=.86
 			6070: performance.get_child(-1).position=Vector3(17*sin(phase*1.6),13+3*cos(phase),0)
 			7210:
+				c.mats.crane.set_shader_parameter("motion",.26+.74*opt.get("Animation",1))
 				for bird in performance.get_children():
 					var j=bird.get_index()
 					bird.position=Vector3(phase*42+sin(j*8.)*17,10+sin(j)*6+phase*9,-j*.64)
-					for wing in bird.get_children(): wing.rotation.z=signf(wing.position.x)*sin(clock*11+j)*.84
 			8860:
 				var order=[]
 				for j in 5: order.append([race._ai_s[j],race.NAMES[j]])
@@ -268,9 +325,9 @@ func _process(dt):
 			11230: performance.transform=base.translated_local(Vector3(phase*69,16+phase*4,13)).rotated_local(Vector3.BACK,-phase*.24)
 			12890:
 				for burst in performance.get_children():
-					var p=fposmod(phase*.87+burst.get_index()*.23+.5,1.)
-					burst.scale=Vector3.ONE*maxf(.01,p*1.74)
-					burst.visible=p<.98 and not reduced
+					var p=fposmod(clock*.42+burst.get_index()*.37,1.35)
+					burst.set_instance_shader_parameter("age",p)
+					burst.visible=p<.99 and not reduced
 	sounds[0].position=race.player.position+Vector3.UP*8
 	sounds[0].volume_db=-31+14*s/13000.
 	sounds[1].position=fleet[6].position
@@ -301,10 +358,10 @@ func infrastructure():
 		add_child(bot)
 		mesh(bot,c.models.Drone,"",Vector3.ZERO,Vector3.ONE)
 		block(bot,"ice",Vector3(0,0,-.7),Vector3(.064,.064,.78))
-		block(bot,"amber",Vector3(0,0,-1.08),Vector3(.66,.12,.1))
+		block(bot,"amber",Vector3(0,0,-1.1),Vector3(.2,.05,.06))
 		service.append([bot,wall.translated_local(Vector3(0,0,1.46)),at])
 		var walk=track.frame(at+52).translated_local(Vector3(0,11,0))
-		c.box("dark",walk,Vector3(0,-.42,0),Vector3(66,.84,4))
+		c.span(walk,-.7,66,4,1.3)
 		for side in [-1,1]:
 			c.box("ice",walk,Vector3(0,-.21,2*side),Vector3(66,.13,.14))
 			c.box("alloy",walk,Vector3(28*side,-12,0),Vector3(2,24,4))
@@ -320,6 +377,7 @@ func infrastructure():
 		for side in [-1,1]:
 			var t=track.frame(s).translated_local(Vector3(side*26,-10 if side==1 else -4,0))
 			if s in [9100,11180,8520,4070,7190,12520]: t=track.frame(s).translated_local(Vector3(0,-42 if s in [9100,11180] else 19,0)).rotated_local(Vector3.UP,side*1.27)
+			if on_road(t,Vector3(12,4,196)): continue
 			c.box("dark",t,Vector3.ZERO,Vector3(12,1.5,196))
 			for lane in [-1,1]:
 				c.box("ice",t,Vector3(5.8*lane,1,0),Vector3(.1,.1,196))
@@ -398,13 +456,15 @@ func vistas():
 	stands(3260)
 	for j in 50:
 		var t=track.frame(3220+j*2)
-		c.box("dark",t,Vector3(23,8,0),Vector3(1,36,2.1))
-		for k in 11:
-			var p=t.translated_local(Vector3(22.2,4+k*1.6,0))
-			c.batch("wave",p.scaled_local(Vector3(.57,1.38,1.78)),Color(.1,.3,1.,j*.31+k*.47))
-		if j%5==0:
-			if j<15: c.beam("pink",t*Vector3(21,19,0),t*Vector3(-16,17+sin(j)*2,5),.17,.17)
-			if j%20==0: c.flood(t,Color("bf2683"))
+		c.box("dark",t,Vector3(23.4,-4.6,0),Vector3(1,10.6,2.1))
+		c.louvres(t.translated_local(Vector3(22.7,.8,0)),16,2.)
+		if j%8==4 and j<44: c.truss(t,-16.6,22.8,24.2,"pink" if j%16==4 else "ice")
+		if j%20==0: c.flood(t,Color("bf2683"))
+	# The rings hang on rods from their own pair of trusses.
+	var hung=track.frame(3280)
+	for z in [0.,6.8]:
+		c.truss(hung.translated_local(Vector3(0,0,z)),-16.6,22.8,25.6,"ice")
+		for x in [-1.6,7.6]: c.beam("Duct",hung*Vector3(x,25.6,z),hung*Vector3(x,(18.4 if z==0. else 21.6),z),.12,.12)
 	var stage=track.frame(3280).translated_local(Vector3(3,15,0))
 	for k in 5: c.hoop(stage.translated_local(Vector3.BACK*k*1.7),6+k*.7,"pink" if k%2 else "ice",.43)
 	label(self,"E C H O",Vector3.ZERO,.042).transform=stage.translated_local(Vector3.BACK*4)
@@ -423,8 +483,8 @@ func vistas():
 		mesh(self,pipe,"",Vector3.ZERO,Vector3.ONE).transform=t.rotated_local(Vector3.BACK,PI/2)
 		for i in range(-8,9):
 			var cuff=t.translated_local(Vector3(i*12,0,0)).rotated_local(Vector3.UP,PI/2)
-			c.hoop(cuff,3.8,"alloy",.54,20)
-			c.hoop(cuff.translated_local(Vector3.BACK*.45),3.8,"amber",.19,20)
+			c.hoop(cuff,3.8,"alloy",.54)
+			c.hoop(cuff.translated_local(Vector3.BACK*.45),3.8,"amber",.19)
 		for d in [-1,1]:
 			c.box("alloy",t,Vector3(d*66,-31,0),Vector3(5,58,7))
 			c.box("ice",t,Vector3(0,d*3.7,0),Vector3(196,.21,.4))
@@ -438,15 +498,6 @@ func vistas():
 	add_child(carrier)
 	mesh(carrier,c.models.Shuttle,"",Vector3.ZERO,Vector3.ONE*4)
 	for d in [-1,1]:
-		block(carrier,"dark",Vector3(d*16,0,0),Vector3(6,4,30))
-		for k in 5:
-			block(carrier,"amber",Vector3(d*16,k*.58-1.3,15.1),Vector3(4.8,.22,.18))
-		block(carrier,"red",Vector3(d*16,2.2,13),Vector3(1,.6,2))
-		block(carrier,"ice",Vector3(d*16,-2.1,0),Vector3(2,.28,12))
-		for z in [-10,10]:
-			var engine=Vector3(d*16,-2,z)
-			mesh(carrier,CylinderMesh.new(),"alloy",engine,Vector3(3.7,1.4,3.7))
-			mesh(carrier,CylinderMesh.new(),"ice",engine-Vector3.UP*1.5,Vector3(3,.23,3))
 		for j in 16:
 			var t=track.frame(6340+j*7)
 			c.box("amber",t,Vector3(d*13,1.8,0),Vector3(2,.25,3))
@@ -467,23 +518,33 @@ func vistas():
 			c.box("ice",t,Vector3(12.4*d,5,0),Vector3(.33,8,.53))
 	c.flush_batches()
 	# Reflecting plaza, orbital sculpture and fans of water.
+	var jets=SurfaceTool.new()
+	jets.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for j in 6:
 		var t=track.frame(11630+j*17)
 		for d in [-1,1]:
 			c.box("water",t,Vector3(d*21,.62,0),Vector3(17,1,17.2))
 			c.batch("Garden",t.translated_local(Vector3(d*29,1,0)))
 			for k in range(-3,4):
-				var a=t*Vector3(d*24,1,k*1.4)
-				for h in range(1,14):
-					var u=h/13.
-					var b=t*Vector3(d*(24-10*u),1+(33-k*k*2)*u*(1-u),k*1.4)
-					c.beam("spill",a,b,.39,.36)
-					a=b
+				var arc=[]
+				for h in 19:
+					var u=h/18.
+					arc.append(t*Vector3(d*(24-10*u),1+(33-k*k*2)*u*(1-u),k*1.4))
+				_jet(jets,arc,j*.37+k*.13+d*.5)
+			c.mist(t.translated_local(Vector3(d*14.5,1.5,0)),Vector3(6,5,15),.05)
 		var crown=t.translated_local(Vector3(0,18,0))
 		var ring=TorusMesh.new()
 		ring.inner_radius=8.2
 		ring.outer_radius=9
 		sculpture.append([mesh(self,ring,"amber" if j%2 else "ice",Vector3.ZERO,Vector3.ONE),crown,j])
+	var fans=MeshInstance3D.new()
+	fans.mesh=jets.commit()
+	fans.material_override=ShaderMaterial.new()
+	fans.material_override.shader=preload("res://fountain.gdshader")
+	fans.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fans.extra_cull_margin=2.
+	fans.visibility_range_end=420.
+	add_child(fans)
 	c.flush_batches()
 	for cue in [[632,"crowd",.82],[1540,"drive",.86],[2780,"crowd",1.24],[3920,"plasma",.39],[10960,"air",.75],[12210,"air",.69],[1410,"air",1.72],[3260,"crowd",1.02],[4870,"drive",1.5],[6390,"plasma",.52],[10000,"drive",.68],[11670,"air",2.1]]:
 		var sound=AudioStreamPlayer3D.new()
@@ -520,7 +581,7 @@ func quays():
 		for d in [-1,1]:
 			var t=track.frame(at).translated_local(Vector3(d*17,0,0))
 			c.box("dark",t,Vector3(0,-1,0),Vector3(10,3,38))
-			c.batch("Shuttle",t.translated_local(Vector3(0,2,9)).scaled_local(Vector3.ONE*.61))
+			c.batch("Shuttle",t.translated_local(Vector3(-.3*d,1.36,9)).scaled_local(Vector3.ONE*.45))
 			for j in 5:
 				var unit=t.translated_local(Vector3(0,2,j*-2))
 				c.box("alloy",unit,Vector3.ZERO,Vector3(2,3,1.9))
@@ -531,9 +592,10 @@ func quays():
 	for at in [9390,10960,12210]:
 		var t=track.frame(at)
 		for d in [-1,1]:
-			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,244))
+			c.box("water",t,Vector3(72*d,-5,0),Vector3(118,1,160)) # longer, and the bend before 10960 runs into it
 			for j in 4:
 				var ship=t.translated_local(Vector3(d*(27+14*j),-3,j*49-75))
+				if on_road(ship.translated_local(Vector3(0,3,0)),Vector3(9,10,36)): continue
 				c.box("dark",ship,Vector3.ZERO,Vector3(9,4,36))
 				c.box("alloy",ship,Vector3(0,4,9),Vector3(7,6,7))
 				c.box("amber",ship,Vector3(0,5,9),Vector3(7.2,.74,7.3))
@@ -542,12 +604,63 @@ func quays():
 
 # Approach strobes converge on the high docks. The front of each storm
 # lies hundreds of metres beyond the foreground crossing.
+# A firework shell: 120 stars spread evenly over a sphere, each a ribbon that firework.gdshader lays along its path.
+func _shell()->ArrayMesh:
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 120:
+		var y=1.-(i+.5)/60.
+		var a=i*2.39996
+		st.set_normal(Vector3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y)))
+		st.set_uv2(Vector2(fposmod(i*.618,1.),fposmod(i*.755,1.)))
+		for k in 12:
+			for uv in [Vector2(-1,0),Vector2(1,0),Vector2(-1,1),Vector2(-1,1),Vector2(1,0),Vector2(1,1)]:
+				st.set_uv(Vector2(uv.x,(k+uv.y)/12.))
+				st.add_vertex(Vector3.ZERO)
+	var mat=ShaderMaterial.new()
+	mat.shader=preload("res://firework.gdshader")
+	st.set_material(mat)
+	return st.commit()
+
+# One ribbon along a jet's arc; fountain.gdshader turns it to the camera.
+func _jet(st:SurfaceTool,arc:Array,seed_value:float):
+	var last=arc.size()-1
+	for i in last:
+		for k in [[0,-1],[0,1],[1,-1],[1,-1],[0,1],[1,1]]:
+			var at=i+k[0]
+			st.set_normal((arc[mini(at+1,last)]-arc[maxi(at-1,0)]).normalized())
+			st.set_uv(Vector2(k[1],float(at)/last))
+			st.set_uv2(Vector2(seed_value,0))
+			st.add_vertex(arc[at])
+
+# Does the racing road pass through a box of this size? Placed off one stretch, a long piece can meet the
+# next bend, and which bends do depends on the course seed.
+func on_road(t:Transform3D,size:Vector3)->bool:
+	var inv:=t.affine_inverse()
+	for s in range(0,13200,4):
+		var f:Transform3D=track.frame(s)
+		if f.origin.distance_squared_to(t.origin)>size.length_squared()+900.: continue
+		for x in [-11.5,0.,11.5]:
+			for y in [0.,2.5,5.]:
+				var q:Vector3=(inv*(f*Vector3(x,y,0))).abs()
+				if q.x<size.x*.5+1. and q.y<size.y*.5+1. and q.z<size.z*.5+2.: return true
+	return false
+
+func road_near(p:Vector3,reach:float)->bool:
+	for s in range(0,13200,20):
+		var q=track.frame(s).origin
+		if Vector2(q.x-p.x,q.z-p.z).length()<reach: return true
+	return false
+
 func horizon():
 	for at in [1190,3960,5580,8340,9710,11900]:
 		var t=track.frame(at)
 		var sky=Transform3D(Basis.IDENTITY,t.origin)
 		for d in [-1,1]:
-			var tower=sky.translated_local(Vector3(d*386,36,-425))
+			# Stand the cluster off until no stretch of road comes near its crossbar.
+			var off=386
+			while off<1200 and road_near(sky*Vector3(d*off,36,-425),165.): off+=40
+			var tower=sky.translated_local(Vector3(d*off,36,-425))
 			for k in range(-2,3):
 				var f=tower.translated_local(Vector3(37*k,19*sin(k*2.),0))
 				c.box("dark",f,Vector3(0,-118,0),Vector3(25,310,55))

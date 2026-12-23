@@ -15,10 +15,6 @@ void vertex(){
  }
  if(kind==0){
   VERTEX.x+=mod(TIME*2.2+seed.a,26.)-13.;
- }else if(kind==1){
-  float phase=MODEL_MATRIX[3].z*.11+seed.a*.64;
-  VERTEX.x+=sin(phase+d*.13)*(1.-smoothstep(0.,160.,d))*2.;
-  light=mix(vec3(.006,.019,.081),mix(vec3(.02,1.41,3.),vec3(2.2,.027,.57),.5+.5*sin(phase*.31)),pow(.5+.5*sin(phase+TIME*4.),6.));
  }else if(kind==2){
   float k=1.-smoothstep(12.,42.,d);
   VERTEX+=sin(vec3(11.,41.,57.)*seed.a+TIME*2.)*k*72.;

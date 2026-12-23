@@ -11,13 +11,14 @@ const SHOTS=[60,400,800,1040,1150,1600,2100,2330,2420,2500,2750,2880,3000,3300,3
 const ZONES=[[-400,"AURORA TUNDRA"],[2300,"CREVASSE DROP"],[2900,"GLACIER INTERIOR"],[4660,"MELTWATER INTAKE"],[4920,"THERMAL LOCK"],[5200,"THE FOUNDRY"],[6240,"BROKEN VIADUCT"],[6520,"THE FOUNDRY"],[8200,"MAGMA TUBE"],[9880,"LAUNCH RAIL"],[9990,"VENT CLIMB"],[10600,"ERUPTION"],[10950,"CALDERA RIM"]]
 const KIT_RANGE={
 	"BasaltShelf":[520.,false],"IceWell":[340.,true],"SteamTurbine":[600.,true],"FluxCapacitor":[400.,true],
-	"Exchanger":[470.,true],"Guard":[420.,false],"MarkerPole":[500.,false],"IceSpire_A":[520.,false],"IceSpire_B":[520.,false],"Icicles":[300.,false],"Crystal_A":[300.,false],"Crystal_B":[260.,false],"Viaduct":[700.,true],"ViaductPier":[900.,false],"Conduit":[600.,false],"Stalactite":[260.,false],"RailGuide":[400.,false],"Boulder_A":[700.,false],"Boulder_B":[700.,false],"SteamVent":[500.,false],"TubeRib":[500.,false],"IceRib":[500.,false],"RailRing":[700.,false]}
+	"Exchanger":[470.,true],"Guard":[420.,false],"MarkerPole":[500.,false],"IceSpire_A":[520.,false],"IceSpire_B":[520.,false],"Icicles":[300.,false],"Crystal_A":[300.,false],"Crystal_B":[260.,false],"Viaduct":[700.,true],"ViaductPier":[900.,false],"Dish":[1600.,true],"Conduit":[600.,false],"Stalactite":[260.,false],"RailGuide":[400.,false],"Boulder_A":[700.,false],"Boulder_B":[700.,false],"SteamVent":[500.,false],"TubeRib":[500.,false],"IceRib":[500.,false],"RailRing":[700.,false],"CraterRock":[1100.,false]}
 const CELL=192.
 const MOUTH=2900.      # the crevasse closes over the road
 const WELLS=[3130.,3350.,3510.,3740.,3900.,4070.,4340.,4510.]
 const TUBE=8200.       # foundry narrows into the magma tube
 const RAIL=9880.       # launch rail begins
 const LAKE_DROP=11.5
+const LAKE_PIT=86.     # crater melt below the road
 
 var track
 var mats={}
@@ -34,13 +35,17 @@ var _sky:ShaderMaterial
 var _lake_y=0.
 var _lamps_ice=[]      # [s, side] of light buried in the ice
 var _halls=[]          # s of the widest glacier halls
-var _falls=[]          # [Vector3 foot, height]
+var _falls=[]          # [s, side, lip on the cavern wall, width, buttress radius]
 var _lights=[]         # [OmniLight3D, s]
 var _up:DirectionalLight3D
 var _haze:ColorRect
 var _haze_mat:ShaderMaterial
 var _membrane:ShaderMaterial
-var _snow=[]
+var _snow=[]          # [flake box, its density]
+var _rim_spatter=[]
+var _cloudy=[]        # materials that draw the cloud sea
+var _billows=[]
+var _lens:=Vector3.INF
 var _embers:CPUParticles3D
 var _fall:CPUParticles3D
 var _impellers=[]
@@ -57,6 +62,12 @@ var _headlamps=[]
 var _steam_wall=[]
 var _rock:ShaderMaterial
 var _ice:ShaderMaterial
+var _cut_ice:ShaderMaterial
+var _crater_rock:ShaderMaterial
+var _spur_rock:ShaderMaterial
+var _bore:ShaderMaterial   # magma tube and vent
+var _crater:=Vector3.ZERO   # middle of the crater, at the melt surface
+var _spatter=[]             # [CPUParticles3D, foot]
 var _thunder_ok:=true
 
 func zone(s:float)->String:
@@ -75,6 +86,15 @@ func load_assets():
 			_adopt(item.mesh)
 			_split(str(item.name),item.mesh)
 		root.free()
+	# The modelled radio telescope of the coast and the Moon, with its own copy of the material.
+	var marks=load("res://landmarks.glb").instantiate()
+	var dish=marks.find_child("dish").mesh.duplicate()
+	var steel=ShaderMaterial.new()
+	steel.shader=load("res://landmark.gdshader")
+	steel.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
+	dish.surface_set_material(0,steel)
+	models["Dish"]=dish
+	marks.free()
 	var kit=load("res://kits.glb").instantiate()
 	var cabin={"carbon":_panel("262d39","carbon"),"alloy":_panel("8798a8","panel"),"dark":_panel("283344","cladding"),"ice":ShaderMaterial.new()}
 	cabin.carbon.set_shader_parameter("carbon",true)
@@ -98,16 +118,20 @@ func _panel(hex,surface):
 
 # Glass and clear ice go into "<id>_glass", which casts no shadow.
 func _split(id:String,m:Mesh):
-	var solid=ArrayMesh.new()
-	var glass=ArrayMesh.new()
-	for i in m.get_surface_count():
+	var panes=range(m.get_surface_count()).filter(func(i):
 		var mat=m.surface_get_material(i)
-		var is_glass:bool=mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear")
-		var into=glass if is_glass else solid
-		into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m.surface_get_arrays(i))
-		into.surface_set_material(into.get_surface_count()-1,mat)
-	models[id]=solid if solid.get_surface_count() else m
-	if glass.get_surface_count() and solid.get_surface_count(): models[id+"_glass"]=glass
+		return mat and (mat.resource_name.begins_with("glass_") or mat.resource_name=="ice_clear"))
+	models[id]=m
+	if panes.is_empty() or panes.size()==m.get_surface_count(): return
+	# Drop surfaces from copies: building a mesh from raw arrays loses its distance levels,
+	# and a shadow mesh that still counts the dropped surfaces crashes the renderer.
+	var solid:ArrayMesh=m.duplicate()
+	var glass:ArrayMesh=m.duplicate()
+	solid.shadow_mesh=null
+	glass.shadow_mesh=null
+	for i in range(m.get_surface_count()-1,-1,-1): (solid if i in panes else glass).surface_remove(i)
+	models[id]=solid
+	models[id+"_glass"]=glass
 
 var _swap={}
 func _adopt(m:Mesh):
@@ -120,18 +144,25 @@ func _adopt(m:Mesh):
 				var ice=ShaderMaterial.new()
 				ice.shader=load("res://hekla_ice.gdshader")
 				ice.set_shader_parameter("slab",true)
-				ice.set_shader_parameter("rock_a",load("res://surfaces/nature/rock_albedo.png"))
+				ice.set_shader_parameter("clear",.3)
+				_tex(ice)
 				_swap[id]=ice
+			m.surface_set_material(i,_swap[id])
+		elif id=="basalt":
+			if not _swap.has(id):
+				_swap[id]=ShaderMaterial.new()
+				_swap[id].shader=load("res://hekla_rock.gdshader")
+				_swap[id].set_shader_parameter("loose",true)
+				_tex(_swap[id])
 			m.surface_set_material(i,_swap[id])
 		elif id=="ice_clear" or id=="lava_flow":
 			if not _swap.has(id):
 				var g=ShaderMaterial.new()
 				g.resource_name=id
-				g.shader=load("res://hekla_clear.gdshader" if id=="ice_clear" else "res://hekla_lava.gdshader")
+				g.shader=load("res://hekla_clear.gdshader" if id=="ice_clear" else "res://hekla_fall.gdshader")
 				if id=="lava_flow":
-					g.set_shader_parameter("scale",.3)
-					g.set_shader_parameter("speed",16.)
-					g.set_shader_parameter("crusted",.2)
+					g.set_shader_parameter("sheet",false)
+					g.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
 				_swap[id]=g
 			m.surface_set_material(i,_swap[id])
 		elif id.begins_with("glass_"):
@@ -180,39 +211,69 @@ func n2(x:float,y:float)->float: return _noise.get_noise_2d(x,y)
 # ---- shapes of the seven realities ------------------------------------------------
 # Open ground. World-X offset d from the road centre at course distance s (rows are sheared
 # along world X, never perpendicular, so the ribbon cannot fold on the inside of a bend).
+func plateau_h(s:float,d:float)->float:
+	var a=absf(d)
+	var hills=maxf(0.,n2(s*.25+300.,d*.25))*smoothstep(170.,480.,a)
+	return 119.+4.*n2(s*.5,d*.5)*smoothstep(16.,110.,a)+1.2*n2(s*3.,d*3.)*smoothstep(13.,40.,a)+150.*hills
+# Past the lip the road is gone: the crevasse floor lies at the landing level, and under the flight
+# the chasm falls away another 70 m into the dark.
+func crevasse_floor(s:float)->float:
+	return track._altitude(2540. if s>2300. and s<2540. else s)-70.*(sqrt(sin(PI*(s-2300.)/240.)) if s>2300. and s<2540. else 0.)
 func tundra_h(s:float,d:float)->Array:
 	var a=absf(d)
-	# Past the lip the road is gone: the crevasse floor lies at the landing level.
-	var road_height:float=track._altitude(2540. if s>2300. and s<2540. else s)
-	# ...and under the flight the chasm falls away another 70 m into the dark.
-	var pit:float=sqrt(sin(PI*(s-2300.)/240.)) if s>2300. and s<2540. else 0.
-	road_height-=70.*pit
+	var road_height:float=crevasse_floor(s)
 	var hills=maxf(0.,n2(s*.25+300.,d*.25))*smoothstep(170.,480.,a)
-	var plateau=119.+4.*n2(s*.5,d*.5)*smoothstep(16.,110.,a)+1.2*n2(s*3.,d*3.)*smoothstep(13.,40.,a)+150.*hills
+	var plateau=plateau_h(s,d)
 	var depth=maxf(0.,plateau-road_height)
 	var k=smoothstep(13.,13.+lerpf(12.,7.,smoothstep(2.,20.,depth)),a)
-	var ice=smoothstep(3.,14.,depth)*smoothstep(.02,.5,k)*(1.-smoothstep(.97,1.,k)*.6)
-	var h:float=lerpf(road_height-1.,plateau,k)
-	return [h,Color(smoothstep(.2,.45,hills),maxf(ice,pit),0.,1.-.93*minf(pit*2.,1.)*smoothstep(plateau-18.,plateau-75.,h))]
+	# The ice walls of the crevasse are their own surface (crevasse()); the ground steps up behind them.
+	if s>=2300. and s<=MOUTH+8.: k=smoothstep(30.,36.,a)
+	return [lerpf(road_height-1.,plateau,k),Color(smoothstep(.2,.45,hills),0.,0.,1.)]
+
+# Course distance of world z near the crater.
+func _s_at(z:float)->float:
+	var s:float=track.GAP_START+176.
+	for i in 5: s+=track.frame(s).origin.z-z
+	return s
+# The crater under the eruption jump: an oval pit with broken terraces, its rim level with the road at both
+# ends. Returns height and how far out the point is, 1 at the rim.
+func crater_h(x:float,z:float)->Vector2:
+	var p=Vector2(x-_crater.x,z-_crater.z)
+	var a=p.angle()
+	var u=p.normalized()
+	var q:float=p.length()/((150.+62.*absf(u.x))*(1.+.10*n2(u.x*60.+200.,u.y*60.)+.05*n2(u.x*170.,u.y*170.+90.)))
+	var rim:float=_crater.y+LAKE_PIT-1.6-smoothstep(.12,.5,absf(u.x))*(16.+16.*n2(u.x*50.+7.,u.y*50.))
+	var t=clampf((q-.5)/.5,0.,1.)
+	# Benches: each lava bed breaks to a cliff with rubble banked at its foot.
+	var steps=t*4.+.55*n2(u.x*90.,u.y*90.+40.)
+	var bench=(floorf(steps)+pow(smoothstep(.25,.95,steps-floorf(steps)),.8))/4.
+	var h=lerpf(_crater.y-14.,rim,clampf(lerpf(t,bench,.72*smoothstep(0.,.15,t)*smoothstep(1.,.86,t)),0.,1.))
+	h+=(5.*absf(n2(x*2.6,z*2.6))+2.2*n2(x*9.,z*9.))*smoothstep(0.,.1,t)*smoothstep(1.02,.8,q)
+	if q>1.: h=rim-(q-1.)*165.*.8
+	return Vector2(h,q)
 
 func summit_h(s:float,d:float)->Array:
 	var a=absf(d)
 	var road_height:float=track._altitude(s)
 	var n=n2(s*.8,d*.8)
-	var bowl=smoothstep(10590.,10680.,s)*(1.-smoothstep(10880.,10952.,s))
 	var out=maxf(0.,a-15.)
 	var h:float
 	if d>0.: h=road_height-1.-out*(.5+.25*n)-8.*absf(n2(s*2.,d*2.))*smoothstep(0.,30.,out)
 	else: h=maxf(road_height-1.-out*(1.05+.3*n)-6.*absf(n2(s*2.,d*2.))*smoothstep(0.,20.,out),road_height-320.+4.*n)
-	# The observatory terrace by the finish.
-	var pad=smoothstep(12760.,12860.,s)*smoothstep(10.,24.,d)*(1.-smoothstep(120.,170.,d))
+	# The observatory terrace by the finish, its edge drifted and slumped.
+	var frayed=22.*n2(s*1.4+500.,d*1.4)
+	var pad=smoothstep(12690.,12860.,s+frayed)*smoothstep(10.,24.,d)*(1.-smoothstep(105.,185.,d+frayed))
 	h=lerpf(h,road_height-1.,pad)
-	h=lerpf(h,road_height-104.+6.*n,bowl*(1.-smoothstep(90.,200.,a)*.6))
-	# Crater walls: broken terraces and crags instead of a smooth slope.
-	h+=bowl*smoothstep(20.,60.,a)*(16.*absf(n2(s*1.6+40.,d*1.6))+floorf(n2(s*.7,d*.7)*4.)*5.)
-	var floor_heat=bowl*smoothstep(road_height-70.,road_height-92.,h) if d<0. else 0.
-	var rock=clampf(.25+smoothstep(.1,.5,absf(n))+smoothstep(20.,90.,out)*.3+bowl-pad*.5,0.,1.)
-	return [h,Color(rock,0.,.15*maxf(floor_heat,bowl*smoothstep(road_height-40.,road_height-68.,h)))]
+	var rock=clampf(.25+smoothstep(.1,.5,absf(n))+smoothstep(20.,90.,out)*.3-pad*.5,0.,1.)
+	if s>10300. and s<11250.:
+		var o:Vector3=track.frame(s).origin
+		var c=crater_h(o.x+d,o.z)
+		# The rim stands proud of the falling flanks and closes the pit; inside it the crater has its own mesh.
+		if c.y<1.6 and c.x>h: h=c.x
+		if c.y<1.: h=c.x
+		rock=maxf(rock,1.-smoothstep(1.,1.7,c.y))
+		h=minf(h,lerpf(road_height-1.2,h,smoothstep(15.,34.,a)))
+	return [h,Color(rock,0.,0.)]
 
 # Glacier cave radius at angle a (0 right, PI/2 up).
 func ice_hall(s:float)->float:
@@ -254,6 +315,11 @@ func cavern(s:float)->Array:
 	c.y=lerpf(o.y+3.5,_lake_y+h*.25,e)
 	return [c,w,h,e]
 
+# Point of the cavern wall at angle a: arches in world X-Y about the smoothed axis.
+func cavern_point(s:float,a:float,cv:Array)->Vector3:
+	var bump=1.+lerpf(.02,.22,cv[3])*n2(s*1.3+cos(a)*90.,sin(a)*120.)+lerpf(0.,.07,cv[3])*n2(s*6.,a*60.)
+	return cv[0]+Vector3(cos(a)*cv[1]*bump,sin(a)*cv[2]*bump,0.)
+
 # ---- road ---------------------------------------------------------------------
 func road():
 	var st=SurfaceTool.new()
@@ -274,7 +340,7 @@ func road():
 	n.layers=4
 	road_material=ShaderMaterial.new()
 	var shader=Shader.new()
-	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.")
+	shader.code=load("res://road.gdshader").code.replace("edge_aa(7490.,s)*edge_aa(s,8460.)","0.").replace("vec3 tar=vec3(.053,.064,.092)","vec3 tar=mix(vec3(.053,.064,.092),vec3(.066,.063,.061),smoothstep(5120.,5260.,s)*(1.-smoothstep(10560.,10620.,s)))")
 	road_material.shader=shader
 	road_material.set_shader_parameter("guide_light", Vector3(1.,.24,.055))
 	var noise=FastNoiseLite.new()
@@ -307,6 +373,26 @@ func _plan():
 			_halls.append(float(s))
 	for i in 17:
 		_lamps_ice.append([MOUTH+90.+i*132.+40.*n1(i*77.),1 if i%2==0 else -1])
+
+	# Lava falls: each leaves a notch in a buttress standing against the cavern wall.
+	_falls.clear()
+	var rng=RandomNumberGenerator.new()
+	rng.seed=hash([track.course_seed,"lava"])
+	for i in 14:
+		var s:float=snappedf(track.HEKLA_BREACH+300.+i*190.+rng.randf_range(-40,40),12.)
+		var side=1 if i%2==0 else -1
+		var tall=rng.randf_range(50.,82.)
+		var w=rng.randf_range(9.,16.)
+		var cv=cavern(s)
+		for k in 9:
+			var a=(k+1)*TAU/40.
+			var p=cavern_point(s,a if side>0 else PI-a,cv)
+			if p.y-_lake_y<tall and k<8: continue
+			var r=w*1.15+6.
+			if absf(p.x-track.frame(s).origin.x)>r+34.: _falls.append([s,side,Vector3(p.x,_lake_y+minf(tall,p.y-_lake_y),p.z),w,r])
+			break
+	var mid:Vector3=track.frame(track.GAP_START+176.).origin
+	_crater=Vector3(mid.x,track._altitude(track.GAP_START+176.)-LAKE_PIT,mid.z)
 
 func structures():
 	_plan()
@@ -371,7 +457,7 @@ func structures():
 		var at:float=WELLS[i]
 		var side:=1 if i%2==0 else -1
 		var bore:Transform3D=track.frame(at).translated_local(Vector3(side*18.4,-1.3,0))
-		_glow(bore*Vector3(-side*4.,9.,6.),Color("a6ecff"),28.,8.,at)
+		_glow(bore*Vector3(-side*4.,9.,6.),Color("a6ecff"),32.,5.,at)
 		place("IceWell",bore.rotated_local(Vector3.UP,PI if side<0 else 0.))
 	# Paired condenser banks flank a clear 26 m bore. Cold feed, then hot return.
 	for i in 9:
@@ -383,7 +469,7 @@ func structures():
 			for dz in [-12.,0.,12.]:
 				var bank:Transform3D=track.frame(at+dz).translated_local(Vector3(side*15.7,0,0))
 				place("Exchanger",bank.rotated_local(Vector3.UP,PI if side<0 else 0.))
-		_glow(frame*Vector3(0,10,0),Color("70eaff").lerp(Color("ff8835"),heat),41.,5.,at)
+		_glow(frame*Vector3(0,6,0),Color("70eaff").lerp(Color("ff8835"),heat),41.,3.6,at)   # the lit rib's own light, clear of the roof
 	place("BreachGate",track.frame(breach-1.))
 	# The foundry: heat-shielded viaduct over the magma lake.
 	for s in range(int(breach)+4,int(TUBE)-6,12):
@@ -447,12 +533,16 @@ func structures():
 		var ct=upright(cs,Vector3([-6.,7.,-3.,8.,-7.][i],0,0))
 		ct.origin.y=tundra_h(cs,0.)[0]
 		place("Crystal_A",ct.scaled_local(Vector3.ONE*2.6))
+	# Sodium work lights over the deck between the real heat sources.
+	for s in range(int(breach)+300,int(TUBE)-150,150):
+		_glow(track.frame(s)*Vector3(17. if s%300<150 else -17.,16.,0),Color(1.,.83,.64),62.,4.5,s)
 	for pair in [[6350.,95.],[7450.,-100.]]:
 		var t=upright(pair[0],Vector3(pair[1],0,0))
 		t.origin.y=_lake_y-1.
 		place("FusionCore",t.scaled_local(Vector3.ONE*1.3))
 	# Magma tube ribs and stalactites; the launch rail up the vent.
 	for s in range(int(TUBE)+40,int(RAIL)-20,48): place("TubeRib",track.frame(s))
+	for s in range(int(TUBE)+40,int(RAIL)-20,96): _glow(track.frame(s)*Vector3(-3.,8.5,2.),Color(1.,.70,.40),48.,16.,s)   # every other rib lights its rock
 	for i in 110:
 		var s=rng.randf_range(TUBE+30.,RAIL+60.)
 		var a=rng.randf_range(.3,.7)*PI
@@ -477,23 +567,26 @@ func structures():
 		var bs:float=rng.randf_range(.8,1.6) if vent else rng.randf_range(.6,2.6)
 		if not clear(s,t.origin,3.6*bs): continue
 		place("SteamVent" if vent else ("Boulder_A" if i%2==0 else "Boulder_B"),t.scaled_local(Vector3.ONE*bs))
-	# Crags round the crater: boulders the size of houses, half buried in the walls.
-	for i in 70:
-		var s=rng.randf_range(track.GAP_START-20.,track.GAP_END+10.)
-		var d=rng.randf_range(30,260)*(1 if rng.randf()<.5 else -1)
-		var o:Vector3=track.frame(s).origin
-		var sc=rng.randf_range(4.,11.)
-		var ct=Transform3D(Basis.from_euler(Vector3(rng.randf_range(-.4,.4),rng.randf()*TAU,rng.randf_range(-.4,.4))),Vector3(o.x+d,summit_h(s,d)[0]-sc*.6,o.z))
-		if ct.origin.y<track._altitude(10770.)-90.: ct.origin.y=track._altitude(10770.)-88.
-		if not clear(s,ct.origin,4.*sc): continue
-		place("Boulder_A" if i%2==0 else "Boulder_B",ct.scaled_local(Vector3(sc,sc*rng.randf_range(1.,1.8),sc)))
+	# Crater: blocks fallen from the lava beds, half buried in the benches. Each sits on the lowest ground under
+	# its footprint, so nothing hangs off the slope.
+	var pit=RandomNumberGenerator.new()
+	pit.seed=hash([track.course_seed,"crater"])
+	for i in 360:
+		var a=pit.randf()*TAU
+		var p=_crater+Vector3(cos(a)*212.,0,sin(a)*150.)*pit.randf_range(.52,1.08)
+		var sc=.4+3.4*pow(pit.randf(),3.)
+		var foot=1e6
+		for c in 8: foot=minf(foot,crater_h(p.x+cos(c*TAU/8.)*2.2*sc,p.z+sin(c*TAU/8.)*2.2*sc).x)
+		p.y=foot+.1*sc
+		if foot<_crater.y-6. or not clear(_s_at(p.z),p,3.*sc): continue
+		place("CraterRock",Transform3D(Basis.from_euler(Vector3(pit.randf()*TAU,pit.randf()*TAU,0)),p).scaled_local(Vector3.ONE*sc))
 	var ot=upright(12930.,Vector3(78.,0,0))
 	ot.origin.y=track._altitude(12930.)-1.2
 	place("Observatory",ot.rotated_local(Vector3.UP,-.9))
 	for i in 3:
-		var dt=upright(12790.+i*50.,Vector3(38.+i*26.,0,0))
-		dt.origin.y=track._altitude(12790.+i*50.)-1.2
-		place("Dish",dt.rotated_local(Vector3.UP,2.2+i*.5).scaled_local(Vector3.ONE*(1.+i*.3)))
+		var dt=upright(12770.+i*62.,Vector3(46.+i*30.,0,0))
+		dt.origin.y=track._altitude(12770.+i*62.)-1.2+[11.,14.,12.][i]
+		place("Dish",dt.rotated_local(Vector3.UP,2.5+i*.12).scaled_local(Vector3.ONE*.62))
 	place("FinishArch",track.frame(13000.))
 
 func _node(id:String,items:Array,range_end:float,shadow:bool)->MultiMeshInstance3D:
@@ -526,7 +619,7 @@ func _assemble():
 
 # ---- surfaces -------------------------------------------------------------------
 # rows: Array of Array of [Vector3, Color]. Committed in 32-row chunks for culling.
-func _skin(rows:Array,mat:Material,closed:bool,inward:bool,shadow:=false):
+func _skin(rows:Array,mat:Material,closed:bool,inward:bool,shadow:=false,far:=0.):
 	var n:int=rows[0].size()
 	var j0:=0
 	while j0<rows.size()-1:
@@ -544,43 +637,129 @@ func _skin(rows:Array,mat:Material,closed:bool,inward:bool,shadow:=false):
 		node.material_override=mat
 		node.gi_mode=GeometryInstance3D.GI_MODE_STATIC
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visibility_range_end=far
 		add_child(node)
 		j0+=32
 
 const LAT=[-620.,-470.,-350.,-260.,-195.,-145.,-105.,-76.,-56.,-42.,-33.,-27.,-23.,-20.,-17.5,-15.5,-14.,-13.,0.,13.,14.,15.5,17.5,20.,23.,27.,33.,42.,56.,76.,105.,145.,195.,260.,350.,470.,620.]
-func _ground(s0:int,s1:int,fn:Callable,mat:Material):
+func _ground(s0:int,s1:int,fn:Callable,mat:Material,lo:=0,hi:=37):
 	var rows=[]
 	for s in range(s0,s1+1,8):
 		var o:Vector3=track.frame(s).origin
 		var row=[]
-		for d in LAT:
+		for d in LAT.slice(lo,hi):
 			var g=fn.call(float(s),d)
 			row.append([Vector3(o.x+d,g[0],o.z),g[1]])
 		rows.append(row)
 	_skin(rows,mat,false,false)
 
+# Under the crater's own mesh the coarse ground drops out of sight.
+func _summit_ground(s:float,d:float)->Array:
+	var g=summit_h(s,d)
+	var o:Vector3=track.frame(s).origin
+	var q:float=crater_h(o.x+d,o.z).y if s<11250. else 9.
+	if q<1.25: g[0]-=lerpf(150.,2.5,smoothstep(.9,1.1,q))
+	return g
+
 func _tex(m:ShaderMaterial):
 	for k in ["snow","rock"]:
 		m.set_shader_parameter(k+"_a",load("res://surfaces/nature/"+k+"_albedo.png"))
 		m.set_shader_parameter(k+"_n",load("res://surfaces/nature/"+k+"_normal.png"))
+	m.set_shader_parameter("ice_map",load("res://surfaces/hekla_ice.png"))
+
+# What every shader with hekla_cloud.gdshaderinc needs. The volcano's foot stands at the cloud tops ahead of the rim road.
+func _clouds(m:ShaderMaterial):
+	var ahead:Vector3=(track.frame(13000.).origin-track.frame(11800.).origin).slide(Vector3.UP).normalized().rotated(Vector3.UP,.2)
+	var top:float=track._altitude(12000.)-190.
+	var peak:Vector3=track.frame(12400.).origin+ahead*5200.
+	peak.y=top
+	m.set_shader_parameter("cloud_map",load("res://surfaces/hekla_cloud.png"))
+	m.set_shader_parameter("deck",top-70.)
+	m.set_shader_parameter("peak",peak)
+	m.set_shader_parameter("crater",_crater)
+	m.set_shader_parameter("face_dir",Vector2(-ahead.x,-ahead.z))
+	_cloudy.append(m)
+
+# The cloud sea near the summit road, as a grid lifted by its shader; it stays out of the crater.
+func billows():
+	var m=ShaderMaterial.new()
+	m.shader=load("res://hekla_billow.gdshader")
+	_clouds(m)
+	const C=22.
+	var road=[]
+	for s in range(int(track.GAP_START),13400,150): road.append(track.frame(s).origin)
+	var from:Transform3D=track.frame(track.GAP_START)
+	var tiles={}
+	var lo:=Vector2i(1<<20,1<<20)
+	var hi:=-lo
+	for p in road:
+		lo=lo.min(Vector2i(int(p.x/C)-46,int(p.z/C)-46))
+		hi=hi.max(Vector2i(int(p.x/C)+46,int(p.z/C)+46))
+	for i in range(lo.x,hi.x):
+		for j in range(lo.y,hi.y):
+			var p:=Vector3(i*C,0,j*C)
+			if (p-from.origin).slide(Vector3.UP).dot(from.basis.z)>-20.: continue
+			var near:=1e9
+			for q in road: near=minf(near,Vector2(p.x-q.x,p.z-q.z).length())
+			if near>1000. or near>30. and absf(p.x-_crater.x)<300. and absf(p.z-_crater.z)<300. and crater_h(p.x,p.z).y<1.3: continue
+			if absf(p.x-_crater.x)<150. and absf(p.z-_crater.z)<150.: continue
+			var key:=Vector2i(floori(i/24.),floori(j/24.))
+			if not tiles.has(key): tiles[key]=PackedVector3Array()
+			tiles[key].append_array([p,p+Vector3(C,0,0),p+Vector3(C,0,C),p,p+Vector3(C,0,C),p+Vector3(0,0,C)])
+	for key in tiles:
+		var a=[]
+		a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX]=tiles[key]
+		var node=MeshInstance3D.new()
+		node.mesh=ArrayMesh.new()
+		node.mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+		node.material_override=m
+		node.custom_aabb=node.mesh.get_aabb().merge(AABB(Vector3(tiles[key][0].x,track._altitude(12000.)-270.,tiles[key][0].z),Vector3(1,190,1)))
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		node.visible=false
+		add_child(node)
+		_billows.append(node)
 
 func terrain():
 	var snow=ShaderMaterial.new()
 	snow.shader=load("res://hekla_snow.gdshader")
 	_tex(snow)
-	mats.snow=snow
 	_ground(-240,int(MOUTH)+8,tundra_h,snow)
-	_ground(int(track.GAP_START)-40,13304,summit_h,snow)
+	_ground(int(track.GAP_START)-40,13304,_summit_ground,snow,8,31)
+	# The summit's skirts sink into the sky's cloud sea: they take its light where its billows lap them, then thin out.
+	var skirt=snow.duplicate()
+	skirt.shader=Shader.new()
+	skirt.shader.code=snow.shader.code.replace("void vertex(){","#include \"res://hekla_cloud.gdshaderinc\"\nvoid vertex(){").replace("void fragment(){","""void fragment(){
+ vec4 cl=cloud_at(wp.xz,TIME,0.);
+ float fog=smoothstep(-42.,16.,deck+cl.r*RELIEF-wp.y+(vn(wp.xz*.035+TIME*.08)-.5)*26.);
+ if(fog>.45+.55*fract(52.9829189*fract(dot(FRAGCOORD.xy+5.588238*mod(floor(TIME*60.),64.),vec2(.06711056,.00583715))))) discard;""").replace("+g*.25);","""+g*.25);
+ ALBEDO*=1.-fog;
+ SPECULAR*=1.-fog;
+ EMISSION=mix(EMISSION,cloud_light(cl,wp.xz,TIME,0.,length(VERTEX),1.),fog);""")
+	skirt.set_shader_parameter("sheen",1.5)
+	_clouds(skirt)
+	billows()
+	for side in [[0,9],[30,37]]: _ground(int(track.GAP_START)-40,13304,_summit_ground,skirt,side[0],side[1])
+	mats.snow=snow
 	_ice=ShaderMaterial.new()
 	_ice.shader=load("res://hekla_ice.gdshader")
-	_ice.set_shader_parameter("rock_a",load("res://surfaces/nature/rock_albedo.png"))
+	_tex(_ice)
 	_rock=ShaderMaterial.new()
 	_rock.shader=load("res://hekla_rock.gdshader")
 	var shelf=_rock.duplicate()
 	_tex(shelf)
+	var cold=shelf.duplicate()   # boulders in the open, snowed on
+	cold.set_shader_parameter("loose",true)
+	cold.set_shader_parameter("dust",.8)
+	for id in ["Boulder_A","Boulder_B"]: mesh(id).surface_set_material(0,cold)
 	shelf.set_shader_parameter("shelf",true)
 	mesh("BasaltShelf").surface_set_material(0,shelf)
 	_tex(_rock)
+	_rock.set_shader_parameter("lava_y",_lake_y)
+	_rock.set_shader_parameter("lava_h",34.)
+	shelf.set_shader_parameter("lava_y",_lake_y)
+	crevasse()
+	crater()
 	var breach:float=track.HEKLA_BREACH
 	# Glacier cave: rings square to the road. Buried lamps, aurora through the thin roof near
 	# the mouth and in the high halls, furnace light in the last 250 m.
@@ -604,32 +783,42 @@ func terrain():
 	_skin(rows,_ice,true,false)
 	# Headwall round the cave mouth, closing the trench.
 	var f0:Transform3D=track.frame(MOUTH-6.)
-	var wall=[[],[]]
-	for i in N+1:
-		var a=TAU*i/N
-		var p=ice_point(MOUTH-6.,a)
-		wall[0].append([f0*p,Color(0,0,.3,.15)])
-		# Stop at the plateau: left free it stood 100 m over the tundra as a dome.
-		var top:Vector3=f0*(p+Vector3(cos(a),maxf(sin(a),-.05),0)*130.)
-		top.y=minf(top.y,116.)
-		wall[1].append([top,Color(0,0,.6,.15)])
-	_skin(wall,_ice,false,true)
+	var wall=[]
+	for j in 23:
+		var row=[]
+		for i in 81:
+			var a=TAU*i/80.
+			var out:=130.*pow(j/22.,1.5)
+			# Blocks broken back from the arch, deeper with height.
+			var p:Vector3=ice_point(MOUTH-6.,a)+Vector3(cos(a),maxf(sin(a),-.05),0)*out
+			var u:=Vector2(p.x*.09+.5*n2(p.x*2.,p.y*2.),p.y*.11+.5*n2(p.x*2.+40.,p.y*2.)).floor()
+			p.z-=minf(out,9.)*(.15*p.y/20.+.6*absf(fmod(sin(u.x*12.99+u.y*78.2)*437.5,1.)))
+			var w:Vector3=f0*p
+			# Stop at the plateau: left free it stood 100 m over the tundra as a dome.
+			var top:=plateau_h(MOUTH-6.,w.x-f0.origin.x)+.3
+			var lit:=exp(-maxf(top-w.y,0.)/20.)
+			w.y=minf(w.y,top)
+			row.append([w,Color(0.,.30*lit,smoothstep(.93,1.,lit),.10+1.05*lit)])
+		wall.append(row)
+	_skin(wall,_cut_ice,false,true,false,1100.)
 	# Foundry cavern: arches in world X-Y about the smoothed axis.
 	rows=[]
 	const M=N
 	for s in range(int(breach),int(TUBE)+1,12):
 		var cv=cavern(s)
-		var c:Vector3=cv[0]
 		var row=[]
 		for i in M:
 			var a=TAU*i/M
-			var bump=1.+lerpf(.02,.22,cv[3])*n2(s*1.3+cos(a)*90.,sin(a)*120.)+lerpf(0.,.07,cv[3])*n2(s*6.,a*60.)
-			var p=c+Vector3(cos(a)*cv[1]*bump,sin(a)*cv[2]*bump,0.)
+			var p=cavern_point(s,a,cv)
 			if cv[3]<.2: p.y=maxf(p.y,track.frame(s).origin.y-1.6)
 			if s==breach: p=track.frame(s)*ice_point(s,a)
 			var low=1.-smoothstep(_lake_y,_lake_y+90.,p.y)
-			row.append([p,Color(.25+.75*low,.35+.65*low,0.)])
+			row.append([p,Color(.75*low*low,.12+.6*low*low,0.)])
 		rows.append(row)
+	# Close onto the tube's first ring; the two bores differ in size and heading, and sky showed between them.
+	var mouth=[]
+	for i in M: mouth.append([track.frame(TUBE)*tube_point(TUBE,TAU*i/M),Color(.4,.12,0.)])
+	rows.append(mouth)
 	_skin(rows,_rock,true,false)
 	# Magma tube and vent.
 	rows=[]
@@ -640,78 +829,118 @@ func terrain():
 			var a=TAU*i/N
 			var p=tube_point(s,a)
 			var rise=smoothstep(RAIL,track.GAP_START,s)
-			row.append([f*p,Color(lerpf(.75+.25*n2(s*2.,a*25.),.5,rise),.5+.5*smoothstep(4.,-6.,p.y),smoothstep(10540.,10600.,s)*.5)])
+			row.append([f*p,Color(lerpf(.75+.25*n2(s*2.,a*25.),.5,rise),lerpf(.05,.75,rise)+lerpf(.85,.25,rise)*smoothstep(6.,-6.,p.y)*lerpf(smoothstep(-6.,16.,p.x),1.,rise),smoothstep(10540.,10600.,s)*.5)])
 		rows.append(row)
-	_skin(rows,_rock,true,false)
+	_bore=_rock.duplicate()   # runs below the lake's level, so the lake must not light it: COLOR.g does
+	_bore.set_shader_parameter("glare",.35)
+	_bore.set_shader_parameter("lava_y",-1e4)
+	_skin(rows,_bore,true,false)
 
-func _lava(world:bool,uv_scale:float,speed:float,crusted:float)->ShaderMaterial:
+# Two ice walls from the lip to the cave mouth: fault blocks stepped back from the road, shell-shaped
+# breaks and ledges, daylight sinking into the top 25 m.
+func crevasse():
+	_cut_ice=_ice.duplicate()
+	_cut_ice.set_shader_parameter("ash",1.)
+	_cut_ice.set_shader_parameter("clear",.12)
+	_cut_ice.set_shader_parameter("glow_sky",Color(.62,.78,.86))
+	_cut_ice.set_shader_parameter("glow_cold",Color(.48,.78,.92))
+	const H=44
+	for side in [-1,1]:
+		var rows=[]
+		for s in range(2296,int(MOUTH)+9,3):
+			var f:Transform3D=track.frame(s)
+			var lean:float=1./maxf(absf(f.basis.x.x),.6)
+			var base:float=crevasse_floor(s)-2.
+			var top:=plateau_h(s,side*34.)
+			var row=[]
+			for j in H+3:
+				var t=minf(float(j)/H,1.)
+				var y=lerpf(base,top,t)
+				# Fault blocks: a coarse diagonal lattice of planes, each block set back by its own amount.
+				var u=s*.055+y*.022+.9*n2(s*.9,y*.9+side*70.)
+				var v=y*.075-s*.012+.8*n2(s*.8+50.,y*1.1+side*30.)
+				var cell=Vector2(floorf(u),floorf(v))
+				var block=absf(fmod(sin(cell.x*12.99+cell.y*78.2+side*3.)*437.5,1.))
+				var tilt=absf(fmod(sin(cell.x*39.3+cell.y*11.7+side*5.)*917.3,1.))-.5
+				var d=14.4+5.2*t+4.6*block+3.*tilt*(u-cell.x-.5)+2.6*absf(n2(s*2.2,y*2.2+side*90.))+1.1*n2(s*7.,y*7.+side*20.)
+				# Undercut lip with a drift on top.
+				d-=1.6*smoothstep(.9,.985,t)
+				d=maxf(d,14.4)
+				if j>H: d=[25.,39.][j-H-1]
+				var lit=exp(-(top-y)/20.)
+				var c=Color(0.,.30*lit,smoothstep(.93,1.,t),.10+1.05*lit)
+				row.append([Vector3(f.origin.x+side*d*lean,y+(.35 if j==H+1 else -.9 if j==H+2 else 0.),f.origin.z),c])
+			rows.append(row)
+		_skin(rows,_cut_ice,false,side<0,false,1100.)
+
+# The pit itself, finer than the ground grid: polar rows from under the melt out over the rim.
+func crater():
+	_crater_rock=_rock.duplicate()
+	_crater_rock.set_shader_parameter("lava_y",_crater.y)
+	_crater_rock.set_shader_parameter("lava_h",30.)
+	var block=_crater_rock.duplicate()
+	block.set_shader_parameter("loose",true)
+	block.set_shader_parameter("dust",.35)
+	mesh("CraterRock").surface_set_material(0,block)
+	const N=224
+	var rows=[]
+	for j in 60:
+		var q:float=lerpf(.46,1.30,j/59.)
+		var row=[]
+		for i in N:
+			var a=TAU*i/N
+			var u=Vector2(cos(a),sin(a))
+			var R:float=(150.+62.*absf(u.x))*(1.+.10*n2(u.x*60.+200.,u.y*60.)+.05*n2(u.x*170.,u.y*170.+90.))
+			# Rock spurs jut into the pit and gullies cut back.
+			var r=q*R+(9.*n2(u.x*140.+30.,u.y*140.)+4.*n2(u.x*420.,u.y*420.+9.))*sin(PI*clampf((q-.46)/.54,0.,1.))
+			var x=_crater.x+u.x*r
+			var z=_crater.z+u.y*r
+			var h=crater_h(x,z)
+			if q>.8:
+				var ns:float=_s_at(z)
+				var d:float=x-track.frame(ns).origin.x
+				h.x=minf(h.x,lerpf(track._altitude(ns)-1.2,h.x,smoothstep(15.,34.,absf(d))))
+				if q>1.02: h.x=summit_h(ns,d)[0]+lerpf(.3,-2.,(q-1.02)/.28)
+			row.append([Vector3(x,h.x,z),Color(.18*(1.-smoothstep(.5,.7,q)),0.,smoothstep(.86,1.05,q)*.8)])
+		rows.append(row)
+	_skin(rows,_crater_rock,true,false,false,1100.)
+
+func _lava(world:bool,tile:float,speed:float,heat:float)->ShaderMaterial:
 	var m=ShaderMaterial.new()
 	m.shader=load("res://hekla_lava.gdshader")
 	m.set_shader_parameter("world",world)
-	m.set_shader_parameter("scale",uv_scale)
+	m.set_shader_parameter("tile",tile)
 	m.set_shader_parameter("speed",speed)
-	m.set_shader_parameter("crusted",crusted)
+	m.set_shader_parameter("heat",heat)
+	m.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
 	return m
 
 func lava():
 	var breach:float=track.HEKLA_BREACH
-	var rng=RandomNumberGenerator.new()
-	rng.seed=hash([track.course_seed,"lava"])
-	# The magma lake fills the cavern floor.
-	var lake=_lava(true,.032,1.,.62)
-	lake.set_shader_parameter("heat",.5)
+	# The magma lake fills the cavern floor, white hot where a fall lands (COLOR.g drops there).
+	var lake=_lava(true,190.,.6,.1)
+	var feet=_falls.map(_foot)
 	var rows=[]
-	for s in range(int(breach)+40,int(TUBE)-39,24):
+	for s in range(int(breach)+40,int(TUBE)-39,12):
 		var cv=cavern(s)
 		var row=[]
-		for k in 9:
-			var x=lerpf(-1.25,1.25,k/8.)*cv[1]
-			row.append([Vector3(cv[0].x+x,_lake_y,cv[0].z),Color.WHITE])
+		for k in 33:
+			var p=Vector3(cv[0].x+lerpf(-1.25,1.25,k/32.)*cv[1],_lake_y,cv[0].z)
+			var pour:=0.
+			for k2 in feet.size(): pour+=exp(-feet[k2].distance_squared_to(p)/pow(_falls[k2][3]*1.7,2.))
+			row.append([p,Color(1.,1.-minf(pour,1.),1.)])
 		rows.append(row)
 	_skin(rows,lake,false,false)
-	# Lava falls down the cavern walls, each with its glow.
-	var fall=_lava(false,.11,22.,.12)
-	fall.set_shader_parameter("edge_fade",true)
-	var st=SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for i in 14:
-		var s=breach+300.+i*190.+rng.randf_range(-40,40)
-		var side=1 if i%2==0 else -1
-		var cv=cavern(s)
-		var top:float=cv[2]*rng.randf_range(.45,.7)
-		var a=asin(clampf(top/cv[2],0.,.95))
-		var x:float=cv[1]*cos(a)*.93
-		var w=rng.randf_range(9,20)
-		var foot=Vector3(cv[0].x+side*(x+10.),_lake_y-.5,cv[0].z)
-		var lip=Vector3(cv[0].x+side*(x+16.),cv[0].y+top,cv[0].z)
-		var pts=[lip+Vector3(side*8,2,0),lip,lip.lerp(foot,.12)+Vector3(-side*5,0,0),foot+Vector3(-side*3,0,0)]
-		var v:=0.
-		for j in 3:
-			var l:float=pts[j].distance_to(pts[j+1])
-			# A thick tongue, not a ribbon: the cross-section bulges out from the wall.
-			for c in 6:
-				var q=[]
-				for jj in [j,j+1]:
-					for cc in [c,c+1]:
-						var u:float=cc/6.
-						var th:float=w*(.5 if jj==0 else .42)*sin(PI*u)
-						q.append([pts[jj]+Vector3(-side*th,0,(u-.5)*2.*w*(1. if jj<3 else 1.25)),Vector2(u*2.*w,v if jj==j else v+l),Vector2(u,0)])
-				for k2 in [0,1,3,0,3,2]:
-					st.set_uv(q[k2][1])
-					st.set_uv2(q[k2][2])
-					st.add_vertex(q[k2][0])
-			v+=l
-		_falls.append([foot,cv[0].y+top-_lake_y])
-		_glow(foot+Vector3(-side*14,22,0),Color(1.,.38,.08),260.,26.,s)
-	st.generate_normals()
-	var fm=MeshInstance3D.new()
-	fm.mesh=st.commit()
-	fm.material_override=fall
-	fm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(fm)
+	var melt=ShaderMaterial.new()
+	melt.shader=load("res://hekla_fall.gdshader")
+	melt.set_shader_parameter("crust_map",load("res://surfaces/hekla_crust.png"))
+	_spur_rock=_rock.duplicate()   # both faces: the channel's roof shows from below
+	_spur_rock.shader=Shader.new()
+	_spur_rock.shader.code=_rock.shader.code.replace("shader_type spatial;","shader_type spatial;\nrender_mode cull_disabled;")
+	for fl in _falls: _pour(fl,melt)
 	# The channel beside the road in the magma tube, rising toward the deck.
-	var chan=_lava(false,.16,9.,.32)
-	st=SurfaceTool.new()
+	var chan=_lava(false,46.,8.,.75)
+	var st=SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for s in range(int(TUBE)+20,int(RAIL)+60,6):
 		var q=[]
@@ -729,15 +958,114 @@ func lava():
 	cm.material_override=chan
 	cm.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(cm)
+	# Pools of light off the melt, with dark basalt between them.
+	for s in range(int(TUBE)+50,int(RAIL),85): _glow(track.frame(s)*Vector3(16.,2.5,0),Color(1.,.42,.13),66.,60.,s)
 	# Crater floor under the eruption jump.
-	var pool=MeshInstance3D.new()
-	pool.mesh=PlaneMesh.new()
-	pool.mesh.size=Vector2(520,520)
-	pool.material_override=_lava(true,.035,1.4,.62)
-	var mid:Vector3=track.frame(10770.).origin
-	pool.position=Vector3(mid.x-60.,track._altitude(10770.)-86.,mid.z)
-	pool.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(pool)
+	# COLOR.r falls to 0 at the bank, where the skin churns.
+	rows=[]
+	for j in 41:
+		var row=[]
+		for i in 57:
+			var p=_crater+Vector3(lerpf(-170,170,i/56.),0,lerpf(-125,125,j/40.))
+			row.append([p,Color(smoothstep(.5,11.,_crater.y-crater_h(p.x,p.z).x),1,1)])
+		rows.append(row)
+	_skin(rows,_lava(true,170.,.8,.36),false,false)
+	# Spatter thrown up along the bank.
+	for i in 7:
+		var u=Vector2.from_angle(TAU*(i+.35*n1(i*91.))/7.)
+		var r:=90.
+		while r<200. and crater_h(_crater.x+u.x*r,_crater.z+u.y*r).x<_crater.y: r+=2.
+		var sp=_motes(34,1.5,Vector3(4,.4,4),Vector3(-u.x*.3,1,-u.y*.3),8.,21.,Vector2(.45,1.3),Color(4.5,1.1,.12,1.),true,Vector3(0,-16,0))
+		sp.position=_crater+Vector3(u.x*(r-4.),0,u.y*(r-4.))
+		sp.spread=30.
+		_rim_spatter.append(sp)
+	for at in [Vector3(-75,20,30),Vector3(70,20,-20),Vector3(0,16,-75)]: _glow(_crater+at,Color(1.,.40,.10),170.,16.,track.GAP_START+176.)
+
+# Radius of a fall's buttress at bearing a from its front and height y. The channel is cut through its crown.
+func _spur(fl:Array,a:float,y:float,groove:=true)->float:
+	var lip:float=fl[2].y
+	var r:float=fl[4]
+	var t:float=clampf((y-_lake_y)/(lip-_lake_y),0.,1.6)
+	var k:float=fl[0]*1.7
+	var out:float=r*lerpf(1.55,1.,smoothstep(0.,1.,t))+4.5*n2(k+a*26.,y*1.1)+1.8*n2(k+a*90.+50.,y*4.)
+	# Lava beds stand out as ledges the melt runs over.
+	out+=1.5*(fposmod(y*.085+.6*n2(k,a*30.),1.)-.5)
+	out*=1.-.97*smoothstep(lip+10.,lip+30.,y)
+	var slot:float=smoothstep(fl[3]*.62,fl[3]*.47,absf(sin(a))*r)*float(absf(a)<PI*.5)
+	var sill:=_sill(fl,sin(a)*r)
+	if groove and y>=sill: out-=slot*r*.46*(1.-smoothstep(lip+9.,lip+14.+2.*n2(k,a*40.),y))
+	return maxf(out-(1.8*slot if y<sill else 0.),.5)
+# The lip is worn to a hollow, deepest off centre.
+func _sill(fl:Array,x:float)->float:
+	return fl[2].y+4.2*pow(absf(x/fl[3]+.12*sin(fl[0]))*2.,2.)+1.1*n2(x*14.,fl[0])
+func _spur_point(fl:Array,a:float,y:float,off:float,groove:=true)->Vector3:
+	var out:=_spur(fl,a,y,groove)+off
+	return Vector3(fl[2].x+fl[1]*4.-fl[1]*cos(a)*out,y,fl[2].z+sin(a)*out)
+func _foot(fl:Array)->Vector3: return _spur_point(fl,0.,_lake_y,2.)
+
+# One fall: the buttress with its channel, and the melt that comes out of it, over the lip and down the ledges.
+func _pour(fl:Array,melt:Material):
+	var lip:float=fl[2].y
+	var ys=[]
+	for j in 24: ys.append(lerpf(_lake_y-4.,lip-1.2,j/23.))
+	ys.append_array([lip-.4,lip,lip+.5,lip+1.,lip+1.6,lip+2.2,lip+3.,lip+3.8,lip+4.6,lip+6.,lip+8.,lip+10.,lip+12.,lip+14.5,lip+18.,lip+23.,lip+30.])
+	var rows=[]
+	for y in ys:
+		var row=[]
+		for i in 53:
+			var a=lerpf(-2.0,2.0,i/52.)
+			var lat:float=absf(sin(a))*fl[4]
+			var near:=exp(-maxf(lat-fl[3]*.6,0.)/7.)*float(absf(a)<1.6)
+			var low:=exp(-(y-_lake_y)/14.)
+			row.append([_spur_point(fl,a,y,0.),Color(.25*low,maxf(near*(.6 if y<lip+13. else .6*exp((lip+13.-y)/6.)),low*.8),0.)])
+		rows.append(row)
+	_skin(rows,_spur_rock,false,fl[1]<0,false,1100.)
+	# The ribbon starts deep in the channel, thickens over the lip and hugs the rock, spreading as it drops.
+	var st=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lines=[]
+	var run:=0.
+	for j in 46:
+		var line=[]
+		var t:=(j-6)/39.
+		var wide:float=fl[3]*(.96 if j<=6 else lerpf(.96,1.5,pow(t,.7)))
+		for c in 41:
+			var u:float=c/40.
+			var x:float=(u-.5)*wide
+			var a:float=asin(clampf(x/fl[4],-.95,.95))
+			var p:Vector3
+			if j<6:
+				var back:float=lerpf(.5,.97,j/5.)*fl[4]
+				p=Vector3(fl[2].x+fl[1]*4.-fl[1]*cos(a)*back,_sill(fl,x)+1.5-.5*j/5.,fl[2].z+x)
+			else:
+				var sill:=_sill(fl,x)
+				var y:=lerpf(sill+.9,_lake_y-.4,maxf(t,0.))
+				p=_spur_point(fl,a,minf(y,sill-.01),1.+1.4*exp(-pow((t-.05)*9.,2.))+.5*sin(PI*u))
+				p.y=y
+			line.append([p,Vector2(x+fl[0],0.),Vector2(u,maxf(t,0.))])
+		if j: run+=line[20][0].distance_to(lines[-1][20][0])
+		for q in line: q[1].y=run
+		lines.append(line)
+	for j in 45:
+		for c in 40:
+			var q=[lines[j][c],lines[j][c+1],lines[j+1][c+1],lines[j+1][c]]
+			for k in ([0,1,2,0,2,3] if fl[1]<0 else [0,2,1,0,3,2]):
+				st.set_uv(q[k][1])
+				st.set_uv2(q[k][2])
+				st.add_vertex(q[k][0])
+	st.generate_normals()
+	var node=MeshInstance3D.new()
+	node.mesh=st.commit()
+	node.material_override=melt
+	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	var foot:=_foot(fl)
+	_glow(foot+Vector3(-fl[1]*16.,(lip-_lake_y)*.35,0),Color(1.,.40,.10),240.,20.,fl[0])
+	# Clots thrown up where it lands.
+	var sp=_motes(46,1.3,Vector3(5,.4,fl[3]*.6),Vector3(-fl[1]*.35,1,0),7.,19.,Vector2(.22,.7),Color(5.,1.5,.2,1.),true,Vector3(0,-20,0))
+	sp.position=foot
+	sp.spread=34.
+	_spatter.append([sp,foot])
 
 func _glow(at:Vector3,c:Color,range_m:float,energy:float,s:float):
 	var l=OmniLight3D.new()
@@ -797,8 +1125,11 @@ func vapour():
 			elif id=="SteamVent":
 				var sc:float=t.basis.get_scale().x
 				vents.append([Transform3D(Basis.IDENTITY.scaled(Vector3(sc*.5,sc*rng.randf_range(.3,.6),1.)),t.origin+Vector3(0,1.2,0)),Color(.6,.72,.74,.6)])
-	_sheets(plumes,Vector2(46,150),1400.,{"billboard":true,"rise":.12,"scale":2.2})
-	_sheets(vents,Vector2(22,70),600.,{"billboard":true,"rise":.3,"scale":2.6})
+	_sheets(plumes,Vector2(46,150),1400.,{"billboard":true,"rise":.12,"scale":2.2,"soft":1.})
+	var hiss=[]
+	for fl in _falls: hiss.append([Transform3D(Basis.IDENTITY.scaled(Vector3(fl[3]/9.,1.,1.)),_foot(fl)+Vector3(-fl[1]*5.,-1.,0)),Color(1.5,.42,.10,.34)])
+	_sheets(hiss,Vector2(40,34),900.,{"billboard":true,"rise":.4,"scale":2.2,"soft":1.})
+	_sheets(vents,Vector2(22,70),600.,{"billboard":true,"rise":.3,"scale":2.6,"soft":1.,"near":70.})
 	# Ice fog lying in banks across the snowfield and the rim.
 	var banks=[]
 	for i in 150:
@@ -809,6 +1140,14 @@ func vapour():
 		var y:float=(summit_h(s,d) if summit else tundra_h(s,d))[0]
 		banks.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.8),rng.randf_range(.6,1.3),1.)),Vector3(o.x+d,y+3.,o.z)),Color(.35,.55,.55,.3)])
 	_sheets(banks,Vector2(120,14),700.,{"billboard":true,"column":false,"rise":.05,"scale":1.6})
+	# Cloud spilling over the rim's shoulders, so the crest melts into the sea behind it.
+	var spill=[]
+	for i in 26:
+		var s=rng.randf_range(10620.,11500.)
+		var d=rng.randf_range(115,200)*(-1 if i%2 else 1)   # clear of the lanes
+		var o:Vector3=track.frame(s).origin
+		spill.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.6),rng.randf_range(.7,1.3),1.)),Vector3(o.x+d,summit_h(s,d)[0]+4.,o.z)),Color(.30,.37,.43,.26)])
+	_sheets(spill,Vector2(110,40),1100.,{"billboard":true,"column":false,"rise":.04,"scale":2.6,"soft":1.,"near":60.})
 	# The steam wall behind the membrane: sheets across the road that the car tears through.
 	var breach:float=track.HEKLA_BREACH
 	var jets=[]
@@ -822,29 +1161,20 @@ func vapour():
 		var s=breach+3.+i*i*2.2
 		wall.append([track.frame(s)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.+i*.5,1.+i*.35,1.)),Vector3(0,9.+i*2.,0)),Color(.8-.07*i,.55-.055*i,.38-.045*i,.27-.026*i)])
 	_steam_wall.append(_sheets(wall,Vector2(64,46),500.,{"column":false,"rise":.5,"scale":3.4,"lit":Color(1.,1.,1.)}))
-	# Cloud tops standing round the summit below the rim road: real billows in front of the sky's cloud sea.
-	var puffs=[]
-	for i in 70:
-		var ps=rng.randf_range(10500.,13250.)
-		var pd=rng.randf_range(230,820)*(1 if rng.randf()<.5 else -1)
-		var po:Vector3=track.frame(ps).origin
-		var glow:float=1.-smoothstep(200.,900.,absf(ps-10780.))
-		puffs.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.7,1.6),rng.randf_range(.8,2.2),1.)),Vector3(po.x+pd,track._altitude(ps)-rng.randf_range(10,170),po.z)),Color(.3+.3*glow,.4,.5-.15*glow,.8)])
-	_sheets(puffs,Vector2(420,220),1800.,{"billboard":true,"column":false,"rise":.02,"scale":1.5,"density":1.})
 	# Ash: curtains across the upper vent and the column standing over the crater.
 	var ash=[]
 	for s in [10330.,10410.,10480.,10540.,10585.]:
 		ash.append([track.frame(s)*Transform3D(Basis.IDENTITY,Vector3(0,8,0)),Color(.16,.12,.11,.6)])
-	_sheets(ash,Vector2(90,70),500.,{"column":false,"rise":.9,"scale":2.})
+	_sheets(ash,Vector2(90,70),500.,{"column":false,"rise":.9,"scale":3.4,"near":45.})
 	var col=[]
 	var mouth:Vector3=track.frame(track.GAP_START).origin
 	var fwd:Vector3=-track.frame(track.GAP_START).basis.z
 	var rgt:Vector3=track.frame(track.GAP_START).basis.x
-	for i in 9:
-		var p=mouth+fwd*(40.+i*34.)-rgt*(40.+(i%3)*85.)*(1. if i%2==0 else -1.6)
-		p.y=mouth.y-70.
-		col.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.5),rng.randf_range(.8,1.3),1.)),p),Color(.09,.07,.07,1.)])
-	_sheets(col,Vector2(150,420),1800.,{"billboard":true,"rise":.2,"scale":2.2,"core":Color(.9,.2,.03)})
+	for i in 6:
+		var p=mouth+fwd*(150.+i*75.)-rgt*(210.+(i%3)*110.)*(1. if i%2==0 else -1.15)
+		p.y=mouth.y-190.
+		col.append([Transform3D(Basis.IDENTITY.scaled(Vector3(rng.randf_range(.8,1.5),rng.randf_range(.8,1.3),1.)),p),Color(.10,.08,.08,.8)])
+	_sheets(col,Vector2(330,560),1800.,{"billboard":true,"rise":.16,"scale":5.,"near":90.,"core":Color(.62,.17,.035),"soft":1.})
 
 # ---- particles and events ---------------------------------------------------------------
 func _soft()->Texture2D:
@@ -883,6 +1213,9 @@ func _motes(amount:int,life:float,box:Vector3,dir:Vector3,v0:float,v1:float,size
 	m.billboard_keep_scale=true
 	m.cull_mode=BaseMaterial3D.CULL_DISABLED
 	if add: m.blend_mode=BaseMaterial3D.BLEND_MODE_ADD
+	m.distance_fade_mode=BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA   # gone before one fills the lens
+	m.distance_fade_min_distance=3.
+	m.distance_fade_max_distance=13.
 	q.material=m
 	p.mesh=q
 	p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -891,9 +1224,23 @@ func _motes(amount:int,life:float,box:Vector3,dir:Vector3,v0:float,v1:float,size
 	return p
 
 func effects():
-	# Blowing snow: a fine near layer and long far streaks, driven across the road.
-	_snow.append(_motes(2600,.5,Vector3(16,7,22),Vector3(1,-.12,.25),26.,40.,Vector2(.07,.07),Color(.9,.97,1.,.85),false,Vector3.ZERO,false))
-	_snow.append(_motes(1800,.9,Vector3(60,14,80),Vector3(1,-.08,.2),30.,46.,Vector2(.16,.16),Color(.8,.92,.95,.5),false,Vector3.ZERO,false))
+	# Snow on the wind, near and far. It stands in the world, so at speed it comes at the lens in streaks.
+	for k in [[1500,Vector3(26,14,44),.016],[2600,Vector3(90,44,130),.034]]:
+		var mm=MultiMesh.new()
+		mm.transform_format=MultiMesh.TRANSFORM_3D
+		mm.mesh=QuadMesh.new()
+		mm.instance_count=k[0]
+		var m=ShaderMaterial.new()
+		m.shader=load("res://hekla_flake.gdshader")
+		m.set_shader_parameter("box",k[1])
+		m.set_shader_parameter("size",k[2])
+		var node=MultiMeshInstance3D.new()
+		node.multimesh=mm
+		node.material_override=m
+		node.custom_aabb=AABB(Vector3.ONE*-1e5,Vector3.ONE*2e5)
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(node)
+		_snow.append(node)
 	_embers=_motes(900,1.6,Vector3(26,10,40),Vector3(.15,1,0),3.,11.,Vector2(.06,.3),Color(4.,1.3,.25,1.),true)
 	_embers.spread=40.
 	_drips=_motes(140,1.1,Vector3(15,.3,60),Vector3(0,-1,0),6.,10.,Vector2(.09,.9),Color(5.,1.6,.3,1.),true,Vector3(0,-22,0))
@@ -1032,7 +1379,8 @@ func effects():
 	lst.begin(Mesh.PRIMITIVE_TRIANGLES)
 	for i in 46:
 		var cf:Transform3D=track.frame(10030.+i*9.)
-		var top:Vector3=cf*Vector3(rng.randf_range(-15,15),rng.randf_range(20,26),0)
+		var cx:=rng.randf_range(-15,15)  # clear of the lanes: the cables hang to road level
+		var top:Vector3=cf*Vector3(signf(cx)*lerpf(12.5,15.5,absf(cx)/15.),rng.randf_range(20,26),0)
 		var ln:=rng.randf_range(30,55)
 		for ax in [Vector3(.22,0,0),Vector3(0,0,.22)]:
 			for v in [top-ax,top+ax,top+ax+Vector3(0,-ln,0),top-ax,top+ax+Vector3(0,-ln,0),top-ax+Vector3(0,-ln,0)]: cst.add_vertex(v)
@@ -1141,7 +1489,7 @@ func build(route_node):
 	var game=get_parent()
 	_sky=ShaderMaterial.new()
 	_sky.shader=load("res://sky_hekla.gdshader")
-	_sky.set_shader_parameter("stars",load("res://surfaces/moon/stars.png"))
+	_sky.set_shader_parameter("range_map",load("res://surfaces/hekla_range.png"))
 	var c:Vector3=track.frame(1200.).origin
 	_sky.set_shader_parameter("ring_c",Vector2(c.x+1700.,c.z-2600.))
 	_sky.set_shader_parameter("ring_r",3100.)
@@ -1151,6 +1499,7 @@ func build(route_node):
 	var started=Time.get_ticks_msec()
 	road()
 	structures()
+	_clouds(_sky)
 	terrain()
 	lava()
 	vapour()
@@ -1189,7 +1538,8 @@ func atmosphere(game,s:float):
 	if cam: _sky.set_shader_parameter("cam",cam.global_position)
 	_sky.set_shader_parameter("plain_y",lerpf(112.,track._altitude(12000.)-190.,out))
 	_sky.set_shader_parameter("cloud",out)
-	_sky.set_shader_parameter("ember",out*(1.-smoothstep(gap+300.,gap+1400.,s))*.5)
+	for m in _cloudy: m.set_shader_parameter("ember",out*(1.-smoothstep(gap+300.,gap+1400.,s))*.5)
+	for node in _billows: node.visible=s>gap-10.
 	# Volcanic lightning: fixed course distances in the ash, a double flicker each.
 	var flash:=0.
 	var which:=0
@@ -1218,33 +1568,33 @@ func atmosphere(game,s:float):
 	env.fog_enabled=true
 	env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
 	var cold:=Color(.035,.075,.1).lerp(Color(.012,.07,.13),cave)
-	var warm:=Color(.2,.05,.012).lerp(Color(.6,.16,.02),tube).lerp(Color(.95,.36,.07),vent*vent)
+	var warm:=Color(.27,.095,.035).lerp(Color(.21,.085,.045),tube).lerp(Color(.95,.36,.07),vent*vent)
 	var sky_color:=Color(.03,.06,.085)
 	env.fog_light_color=cold.lerp(Color(.5,.2,.06),near*.7).lerp(warm,hot).lerp(sky_color,out)
 	var dens:=lerpf(.0034,.0075,cave)
-	dens=lerpf(dens,lerpf(lerpf(.0013,.006,tube),.0055,vent),hot)
+	dens=lerpf(dens,lerpf(lerpf(.0034,.0042,tube),.0055,vent),hot)
 	env.fog_density=lerpf(dens,.00045,out)
 	env.fog_sky_affect=lerpf(.35,.08,out)
 	env.fog_aerial_perspective=0.
 	env.fog_sun_scatter=0.
 	env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
 	env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY if open>.5 else Environment.REFLECTION_SOURCE_DISABLED
-	var amb:=Color(.1,.34,.3).lerp(Color(.06,.22,.4),cave).lerp(Color(.8,.42,.25),hot).lerp(Color(.12,.36,.34),out)
+	var amb:=Color(.13,.25,.32).lerp(Color(.06,.22,.4),cave).lerp(Color(.40,.29,.23).lerp(Color(.74,.55,.46),tube).lerp(Color(.8,.42,.25),vent),hot).lerp(Color(.17,.255,.33),out)
 	env.ambient_light_color=amb
 	env.ambient_light_energy=lerpf(lerpf(.62,.34,cave),lerpf(.3,.36,tube),hot)*(1.-out)+out*.7+flash*1.5
-	# Moonlight outside, a cold glow from above in the ice, furnace glare in the foundry.
+	# Moonlight outside, a cold glow from above in the ice, warm lamplight high in the foundry.
 	var el:=deg_to_rad(lerpf(lerpf(24.,70.,cave),lerpf(58.,80.,tube),hot)*(1.-out)+out*30.)
 	var az:=deg_to_rad(lerpf(-40.,30.,out))
 	game.sun.look_at_from_position(Vector3.ZERO,-Vector3(sin(az)*cos(el),sin(el),-cos(az)*cos(el)))
-	game.sun.light_color=Color(.55,.72,1.).lerp(Color(.3,.75,1.),cave).lerp(Color(1.,.5,.18),hot).lerp(Color(.6,.8,1.),out)
-	game.sun.light_energy=lerpf(lerpf(.75,.22,cave),lerpf(1.5,.5,tube),hot)*(1.-out)+out*1.05
-	_up.light_energy=hot*lerpf(1.1,1.6,tube)
+	game.sun.light_color=Color(.55,.72,1.).lerp(Color(.3,.75,1.),cave).lerp(Color(1.,.80,.62).lerp(Color(1.,.5,.18),tube),hot).lerp(Color(.6,.8,1.),out)
+	game.sun.light_energy=lerpf(lerpf(.75,.22,cave),lerpf(.7,.16+.34*vent,tube),hot)*(1.-out)+out*1.05
+	_up.light_energy=hot*lerpf(1.3,.28+1.32*vent,tube)   # in the tube the channel's own lamps do this, so the far wall stays black
 	# The breakthrough: a white-hot spike that settles into the furnace grade.
 	var blast:=smoothstep(breach-3.,breach+1.,s)*(1.-smoothstep(breach+6.,breach+190.,s))
 	var burst:=smoothstep(gap-8.,gap+4.,s)*(1.-smoothstep(gap+10.,gap+120.,s))
 	env.tonemap_exposure=lerpf(lerpf(1.35,1.25,cave),lerpf(.92,1.,tube),hot)*(1.-out)+out*1.3+blast*.1+burst*.2+flash*.5-vent*.15
 	env.glow_hdr_threshold=lerpf(1.,.85,hot)
-	env.adjustment_saturation=lerpf(1.05,1.1,hot)
+	env.adjustment_saturation=lerpf(1.05,lerpf(.95,.98+.12*vent,tube),hot)
 	env.adjustment_contrast=lerpf(1.04,1.1,hot)
 	_haze.visible=hot>0. or blast>0. or near>.2 or out>0. and s<gap+260.
 	_haze_mat.set_shader_parameter("heat",maxf(hot*lerpf(.55,1.,maxf(tube,blast)),near*.5))
@@ -1252,8 +1602,8 @@ func atmosphere(game,s:float):
 	_haze_mat.set_shader_parameter("ash",maxf(smoothstep(10250.,10560.,s)*(1.-out),0.)*.8)
 	_membrane.set_shader_parameter("crack",1. if s>=breach-1. else smoothstep(breach-420.,breach-12.,s)*.85)
 	_ice.set_shader_parameter("lamp",1.+flash)
-	_rock.set_shader_parameter("surge",1.+.8*vent+2.*flash)
-	_rock.set_shader_parameter("strata",vent)
+	for m in [_rock,_bore,_spur_rock]: m.set_shader_parameter("surge",1.+.8*vent+2.*flash)
+	_bore.set_shader_parameter("strata",vent)
 	if mats.has("snow"): mats.snow.set_shader_parameter("sheen",1.+.5*out)
 	for l in _lights:
 		if l[1]<0.:
@@ -1263,7 +1613,7 @@ func atmosphere(game,s:float):
 	# Headlights in the dark: the glacier and the magma tube.
 	if game.race and is_instance_valid(game.race.player):
 		if _headlamps.is_empty(): _headlamps=game.race.enable_headlights(true,tier)
-		var lv:=clampf(maxf(ice*(1.-near*.6),tube*.55*(1.-vent)),0.,1.)
+		var lv:=clampf(maxf(ice*.6*(1.-near*.6),tube*.55*(1.-vent)),0.,1.)
 		for h in _headlamps:
 			if is_instance_valid(h): h.level=lv
 	if game.verify and game.race and game.race.countdown<=0.:
@@ -1286,10 +1636,18 @@ func _process(dt):
 	var parts:bool=race.controls.options.get("Particles",1)>0
 	var f:Transform3D=track.frame(s)
 	var breach:float=track.HEKLA_BREACH
-	var open:bool=s<MOUTH-40. or s>track.GAP_START+20.
-	for i in _snow.size():
-		_snow[i].emitting=parts and open
-		_snow[i].transform=Transform3D(f.basis,f.origin).translated_local(Vector3(-10. if i==0 else -40.,4. if i==0 else 9.,-18. if i==0 else -50.))
+	# Snow thins out before the cave and starts again over the crater.
+	var snowing:=maxf(1.-smoothstep(MOUTH-190.,MOUTH-70.,s),smoothstep(track.GAP_START+15.,track.GAP_START+70.,s))
+	var eye:=get_viewport().get_camera_3d()
+	var at:Vector3=eye.global_position if eye else f.origin
+	var lens:Vector3=(at-_lens)/dt if dt>0. and at.distance_to(_lens)<400.*dt else Vector3.ZERO
+	for node in _snow:
+		node.visible=parts and snowing>0.
+		node.material_override.set_shader_parameter("amount",snowing)
+		node.material_override.set_shader_parameter("vel",lens)
+		node.material_override.set_shader_parameter("shutter",.003 if race.controls.options.get("Reduced motion",0) else .008)
+	_lens=at
+	for sp in _rim_spatter: sp.emitting=parts and s>track.GAP_START-60. and s<track.GAP_END+250.
 	var hot:bool=s>breach and s<track.GAP_START+60.
 	_embers.emitting=parts and hot
 	_embers.transform=Transform3D(f.basis,f.origin).translated_local(Vector3(0,3,-30))
@@ -1305,6 +1663,7 @@ func _process(dt):
 	# On the climb, molten drips fall with real gravity: down the shaft, past the car.
 	_drips.gravity=f.basis.inverse()*Vector3(0,-60,0) if s>RAIL else Vector3(0,-22,0)
 	_drips.transform=Transform3D(f.basis,f.origin).translated_local(Vector3(0,13,-70))
+	for sp in _spatter: sp[0].emitting=parts and hot and sp[1].distance_to(f.origin)<380.
 	if _last_s<breach-8. and s>=breach-8.:
 		_shards.global_transform=track.frame(breach)*Transform3D(Basis.IDENTITY,Vector3(0,4,0))
 		if parts: _shards.restart()

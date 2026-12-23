@@ -70,9 +70,10 @@ void fragment(){
  vec2 slide=vec2(dot(VIEW,TANGENT),dot(VIEW,BINORMAL))*detail*.023*(micro_map.b-.5);
  float n=texture(grain,UV*.006).r;
  float rut=1.-smoothstep(.16,.52,abs(abs(mod(x+1.72,3.45)-1.72)-.87));
- vec2 ground=UV*vec2(.46,.34);
+ // Water lies in long runs down the road. Round pools flick past at 160 m/s and the reflections strobe.
+ vec2 ground=UV*vec2(.40,.034);
  float wetness=(weather>.5 && weather<1.5)?0.:(weather>1.5?1.:1.-smoothstep(4200.,4750.,s));
- // Water drains away at the pressure curtain. The sealed tube stays dry.
+ // Water drains away at the tunnel mouth. The sealed tube stays dry.
  if(storm_coast>.5 && weather<.5) wetness=1.-smoothstep(3270.,3450.,s);
  float basin=0.;
  if(wetness>0.) basin=max(0.,puddle_fbm(ground)+.105*rut+.075*x/10.-.065)*wetness;
@@ -113,7 +114,8 @@ void fragment(){
  tar*=1.-(.19*repair+.58*fracture)*(1.-line)*focus;
  tar*=(1.-.105*rut-.47*joint)*(1.-.52*skid-.24*oil);
  AO=mix(micro_map.a,1.,pool)*clamp(1.-joint*.58-drain*slots*.35-abs(aggregate)*.23*(1.-pool),.2,1.);
- tar+=oil*vec3(.021,.006,.038);
+ // Oil only shows its colour where the surface is wet; on dry asphalt it is just a darker stain.
+ tar+=oil*damp*vec3(.021,.006,.038);
  ALBEDO=mix(tar,vec3(.14-.136*slots),drain);
  float base_rough=.78-.36*damp-.074*rut-.035*oil+.075*line+(.017*fine+.06*(sheen-.5))*(1.-film);
  base_rough=mix(base_rough,.16,film);
@@ -126,11 +128,20 @@ void fragment(){
  SPECULAR+=.14*seal;
  if(alpine>.5 && detail>.5){
   float cold=1.-smoothstep(4930.,5180.,s)+smoothstep(10950.,11250.,s);
-  float ice=cold*(1.-line)*smoothstep(.28,.6,.52*coarse+.48*sheen+.14*smoothstep(6.,10.,x));
-  ALBEDO=mix(ALBEDO,vec3(.26,.42,.55),ice*(.48-.31*rut));
+  // Glaze lies in sheets many car lengths long, worn off along the wheel lines; dry snow snakes across it.
+  float lay=texture(grain,UV*vec2(.0125,.0017)).r*.62+texture(grain,UV*vec2(.031,.0024)+.4).r*.38;
+  float ice=cold*(1.-line)*smoothstep(.36,.64,lay+.05*smoothstep(6.,10.,x)-.07*rut);
+  float dust=cold*(1.-line)*smoothstep(.56,.80,texture(grain,vec2(UV.x+.08*s,s)*vec2(.021,.0016)+.7).r+.10*fine+.14*smoothstep(5.,10.,x)-.16*rut);
+  // Seen along the road the sheets shorten into spots, so far off they settle to their average.
+  float along=smoothstep(9.,48.,length(VERTEX));
+  ice=mix(ice,.42*cold*(1.-line)*(1.-.35*rut),along);
+  dust=mix(dust,.16*cold*(1.-line)*(1.-.5*rut),along);
+  ALBEDO=mix(ALBEDO,vec3(.12,.17,.22),ice*.30);
   // Black ice: glossy enough to carry the aurora, the lamps and tail lights.
-  base_rough=mix(base_rough,.06+.1*coarse,ice);
-  SPECULAR=mix(SPECULAR,.62,ice);
+  base_rough=mix(base_rough,.15+.05*(1.-lay)+.02*fine,ice);
+  SPECULAR=mix(SPECULAR,.55,ice);
+  ALBEDO=mix(ALBEDO,vec3(.40,.46,.52),dust*.55);
+  base_rough=mix(base_rough,.86,dust*.8);
  }
  float micro_atten=(1.-.75*film)*(1.-pool);
  NORMAL_MAP=vec3(.5+(.017*fine+.012*(coarse-.5))*micro_atten,.5+((n-.5)*.021+.009*aggregate+joint*.044)*micro_atten+drain*slots*.2,1.);
@@ -165,9 +176,9 @@ void fragment(){
  float wall_zone=edge_aa(7490.,s)*edge_aa(s,8460.);
  if(wall_zone>.01){
   float mag_rail=edge_aa(8.65,x)*edge_aa(x,9.10)+edge_aa(2.35,x)*edge_aa(x,2.75);
-  float flux_chev=band(-(s-abs(x)*1.1+TIME*24.)*.18,.28)*edge_aa(x,8.4);
+  float flux_chev=band(-(s-abs(x)*1.1+TIME*24.)*.18,.06)*edge_aa(3.1,x)*edge_aa(x,8.4);
   vec3 mag_col=mix(vec3(.08,.78,1.35),vec3(.55,.24,1.35),.5+.5*sin(s*.08-TIME*6.));
-  EMISSION+=mag_col*wall_zone*(mag_rail*.85+flux_chev*.26);
+  EMISSION+=mag_col*wall_zone*(mag_rail*.85+flux_chev*.4);
  }
  if(planar>.0){
   vec2 offset=ripple_vec*.05+vec2(aggregate,sheen-.5)*.002*(1.-pool);

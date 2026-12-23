@@ -146,29 +146,6 @@ def flatten(a, keep=.25, cut=5):
 def smean(m):
     p = m[min(3, len(m) - 1)]; return (p[..., :3] * p[..., 3:]).sum((0, 1)) / max(p[..., 3].sum(), 1e-4)
 
-def plant_sprites(aid, px=640):
-    """Side view of every plant in a scanned set under a white sky (albedo times ambient occlusion, straight alpha),
-    framed so the stem base is at the bottom centre. Rendered once into the cache. Resets the Blender scene."""
-    cdir = os.path.join(PH, '_render'); os.makedirs(cdir, exist_ok=True); paths = sorted(glob.glob(os.path.join(cdir, aid + '__*.png')))
-    if not paths:
-        bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=polyhaven.find(aid))
-        sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.use_denoising = False
-        sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = px; sc.render.resolution_percentage = 100
-        sc.view_settings.view_transform = 'Standard'; sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
-        w = bpy.data.worlds.new('w'); sc.world = w
-        if not w.node_tree: w.use_nodes = True
-        next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (1, 1, 1, 1)
-        cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'
-        obs = sorted((o for o in sc.objects if o.type == 'MESH'), key=lambda o: o.name)
-        for o in obs:
-            for q in obs: q.hide_render = q is not o
-            c = [o.matrix_world @ Vector(b) for b in o.bound_box]; og = o.matrix_world.translation
-            sz = max(max(p.z for p in c) - og.z, 2 * max(abs(p.x - og.x) for p in c)) * 1.02
-            cam.data.ortho_scale = sz; cam.location = (og.x, og.y - 20, og.z + sz / 2); cam.rotation_euler = (pi / 2, 0, 0)
-            sc.render.filepath = os.path.join(cdir, f'{aid}__{o.name}.png'); bpy.ops.render.render(write_still=True)
-        bpy.ops.wm.read_factory_settings(use_empty=True); paths = sorted(glob.glob(os.path.join(cdir, aid + '__*.png')))
-    return [mips(load(p)) for p in paths]
-
 def normal_variant(m):
     """Copy of material m that emits its camera-space shading normal as colour (OpenGL: +X image right, +Y image up),
     cut by the same alpha: a normal-map render pass that needs no compositor."""
@@ -205,119 +182,117 @@ def two_pass(sc, path, obs):
         for k, m in enumerate(ms): o.data.materials[k] = m
     for a in alt.values(): bpy.data.materials.remove(a)
 
-VIEWS = {'top': ((1, 0, 0), (0, 0, 1)), 'side': ((1, 0, 0), (0, -1, 0)), 'tq': ((1, 0, 0), (0, -.6, .8))}   # (image up, toward camera) in the bough frame
-def bough_sprites(aid, objn, picks, px=1024, reach=.025):
-    """Whole real branches of a scanned sapling as card sprites. Each pick (z0, z1, phi) takes the loose parts of the
-    sapling that start at the trunk inside that height band and azimuth, plus the twigs and needle tufts hanging on them;
-    the branch is turned to point +X from its attachment and rendered orthographically top / side / three-quarter (two_pass).
-    Cached in nature/polyhaven/_render. Returns [{view: (rgba, normal rgb, metres per tile, attach u, attach v)}]."""
-    import json
+VIEWS = {'top': ((1, 0, 0), (0, 0, 1)), 'side': ((1, 0, 0), (0, -1, 0)), 'tip': ((0, 0, 1), (0, -1, 0))}   # (image up, toward camera) in the bough frame
+def scan_limbs(aid, objn, picks):
+    """Whole limbs of a scanned sapling as separate meshes, attached at the origin and pointing +X. The scan is a soup of
+    loose needles and stems: pieces are grown outward from the trunk along the shortest chain of touching pieces, so each
+    piece ends up on the limb that carries it (labels cached in nature/polyhaven/_render). A pick (limb, azimuth, half
+    width) takes the part of a whorl inside that sector."""
+    import heapq
     from mathutils.kdtree import KDTree
-    cdir = os.path.join(PH, '_render'); os.makedirs(cdir, exist_ok=True); meta = os.path.join(cdir, f'{aid}__{objn}__boughs.json')
-    key = repr((picks, px, reach, 5))
-    if not (os.path.exists(meta) and json.load(open(meta)).get('key') == key):
-        bpy.ops.wm.read_factory_settings(use_empty=True); bpy.ops.import_scene.gltf(filepath=polyhaven.find(aid))
-        for o in list(bpy.data.objects):
-            if o.type == 'MESH' and o.name != objn: bpy.data.objects.remove(o)
-        src = bpy.data.objects[objn]; src.data.transform(src.matrix_world); src.matrix_world = Matrix(); src.hide_render = True
-        sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 64
-        sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = px; sc.render.resolution_percentage = 100
-        sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
-        w = bpy.data.worlds.new('w'); sc.world = w
-        if not w.node_tree: w.use_nodes = True
-        cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_end = 200
-        me0 = src.data; co = np.empty(len(me0.vertices) * 3, np.float32); me0.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
-        axy = np.median(co[co[:, 2] < co[:, 2].min() + .3][:, :2], 0)
-        C = np.empty(len(me0.polygons) * 3, np.float32); me0.polygons.foreach_get('center', C); C = C.reshape(-1, 3)
-        r = np.hypot(C[:, 0] - axy[0], C[:, 1] - axy[1]); az = np.arctan2(C[:, 1] - axy[1], C[:, 0] - axy[0]); out = {}
-        for i, (z0, z1, phi) in enumerate(picks):
-            keep = (np.abs((az - phi + pi) % tau - pi) < .9) & (C[:, 2] > z0 - 1.2) & (C[:, 2] < z1 + .5) & (r > .16)
-            ob = src.copy(); ob.data = me0.copy(); sc.collection.objects.link(ob); ob.hide_render = False
-            bm = bmesh.new(); bm.from_mesh(ob.data); bm.faces.ensure_lookup_table()
-            bmesh.ops.delete(bm, geom=[f for f, k in zip(bm.faces, keep) if not k], context='FACES'); bm.faces.ensure_lookup_table(); bm.verts.ensure_lookup_table()
-            lab = {}; parts = []
-            for f in bm.faces:                                                       # loose parts by flood fill
-                if f.index in lab: continue
-                st = [f]; lab[f.index] = len(parts); vs = set()
-                while st:
-                    g = st.pop(); vs.update(v.index for v in g.verts)
-                    for e in g.edges:
-                        for h in e.link_faces:
-                            if h.index not in lab: lab[h.index] = len(parts); st.append(h)
-                parts.append(np.array(sorted(vs)))
-            V = np.array([v.co[:] for v in bm.verts], np.float32); pr = np.hypot(V[:, 0] - axy[0], V[:, 1] - axy[1])
-            paz = np.arctan2(V[:, 1] - axy[1], V[:, 0] - axy[0])
-            # the scan is a soup of small pieces: seed with the pieces at the trunk in the band, then grow through touching pieces
-            mins = [p[np.argmin(pr[p])] for p in parts]
-            sel = [k for k, j in enumerate(mins) if pr[j] < .42 and z0 < V[j, 2] < z1 and abs((paz[j] - phi + pi) % tau - pi) < .4]
-            if not sel: raise SystemExit(f'bough pick {picks[i]} of {objn} meets no branch at the trunk')
-            ss = set(sel); new = list(sel)
-            for it in range(40):
-                kd = KDTree(sum(len(parts[k]) for k in new))
-                for k in new:
-                    for vi in parts[k]: kd.insert(V[vi], vi)
-                kd.balance(); new = []
-                for k, p in enumerate(parts):
-                    if k in ss: continue
-                    if any(kd.find(V[vi])[2] < reach for vi in p[:: max(1, len(p) // 12)]): new.append(k); ss.add(k)
-                if not new: break
-            sel = sorted(ss)
-            if os.environ.get('FLORA_DBG'): print('GROW', i, len(sel), 'of', len(parts), 'iters', it)
-            keepv = np.zeros(len(V), bool)
-            for k in sel: keepv[parts[k]] = True
-            bmesh.ops.delete(bm, geom=[v for v in bm.verts if not keepv[v.index]], context='VERTS'); bm.to_mesh(ob.data); bm.free()
-            me = ob.data; vv = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', vv); vv = vv.reshape(-1, 3)
-            at = vv[np.argmin(np.hypot(vv[:, 0] - axy[0], vv[:, 1] - axy[1]))]
-            me.transform(Matrix.Rotation(-phi, 4, 'Z') @ Matrix.Translation((-axy[0], -axy[1], -float(at[2]))))
-            me.vertices.foreach_get('co', vv.ravel()); out[i] = {}
-            for view, (yc, zc) in VIEWS.items():
-                yc = Vector(yc); zc = Vector(zc).normalized(); xc = yc.cross(zc).normalized(); yc = zc.cross(xc)
-                q = vv @ np.array([xc, yc], np.float32).T; lo = np.minimum(q.min(0), 0); hi = np.maximum(q.max(0), 0)
-                L = float(max(hi - lo)) * 1.03; c = (lo + hi) / 2                     # square frame on the projected bounds
-                cam.data.ortho_scale = L; cam.matrix_world = Matrix.Translation(xc * float(c[0]) + yc * float(c[1]) + zc * 50) @ Matrix((xc, yc, zc)).transposed().to_4x4()
-                two_pass(sc, os.path.join(cdir, f'{aid}__{objn}__{i}_{view}'), [ob])
-                out[i][view] = (L, .5 - float(c[0]) / L, .5 - float(c[1]) / L)        # attachment point in tile uv
-            print('bough', aid, objn, i, len(me.polygons), 'faces', [round(out[i][v][0], 2) for v in VIEWS])
-            bpy.data.objects.remove(ob)
-        json.dump({'key': key, 'boughs': out}, open(meta, 'w'))
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-    res = []
-    for i, d in sorted(json.load(open(meta))['boughs'].items(), key=lambda t: int(t[0])):
-        e = {}
-        for view, (L, au, av) in d.items():
-            p = os.path.join(cdir, f'{aid}__{objn}__{i}_{view}')
-            e[view] = (load(p + '_alb.png'), load(p + '_nrm.png')[..., :3], L, au, av)
-        res.append(e)
-    return res
+    bpy.ops.import_scene.gltf(filepath=polyhaven.find(aid)); src = bpy.data.objects[objn]
+    for o in [o for o in bpy.data.objects if o.type == 'MESH' and o != src]: bpy.data.objects.remove(o)
+    me = src.data; me.transform(src.matrix_world); nv = len(me.vertices); nl = len(me.loops)
+    V = np.empty(nv * 3, np.float32); me.vertices.foreach_get('co', V); V = V.reshape(-1, 3)
+    axy = np.median(V[V[:, 2] < V[:, 2].min() + .3][:, :2], 0); r = np.hypot(V[:, 0] - axy[0], V[:, 1] - axy[1])
+    path = os.path.join(PH, '_render', f'{objn}__limbs.npz')
+    if not os.path.exists(path):
+        E = np.empty(len(me.edges) * 2, np.int32); me.edges.foreach_get('vertices', E); E = E.reshape(-1, 2)
+        _, w = np.unique(np.round(V * 5000).astype(np.int64) @ np.array([1, 1 << 21, 1 << 42]), return_inverse=True); e = w[E]; lab = np.arange(w.max() + 1)
+        while True:                                                                                 # loose parts by label propagation
+            m = np.minimum(lab[e[:, 0]], lab[e[:, 1]]); new = lab.copy(); np.minimum.at(new, e[:, 0], m); np.minimum.at(new, e[:, 1], m); new = new[new]
+            if (new == lab).all(): break
+            lab = new
+        _, part = np.unique(lab[w], return_inverse=True); cnt = np.bincount(part); P = len(cnt); order = np.argsort(part, kind='stable'); st = np.concatenate([[0], np.cumsum(cnt)])
+        S = [order[st[p]:st[p + 1]][::max(1, cnt[p] // (24 if cnt[p] > 60 else 4))] for p in range(P)]; own = np.concatenate([np.full(len(s), p) for p, s in enumerate(S)]); S = np.concatenate(S)
+        kd = KDTree(len(S)); adj = [[] for _ in range(P)]
+        for i, s in enumerate(S): kd.insert(V[s], i)
+        kd.balance()
+        for i, s in enumerate(S):
+            for _, j, d in kd.find_n(V[s], 10):
+                if own[j] != own[i]: adj[own[i]].append((own[j], d)); adj[own[j]].append((own[i], d))
+        rmax = np.zeros(P); np.maximum.at(rmax, part, r); hz = np.full(P, -9.); np.maximum.at(hz, part, V[:, 2]); lz = np.full(P, 99.); np.minimum.at(lz, part, V[:, 2])
+        core = rmax <= .3; core[np.argmax(hz - lz)] = True; dist = np.where(core, 0, 1e9); root = np.full(P, -1); heap = [(0., int(p)) for p in np.where(core)[0]]
+        while heap:
+            d, p = heapq.heappop(heap)
+            if d > dist[p]: continue
+            for q, l in adj[p]:
+                nd = d + l * l + 1e-5
+                if nd < dist[q]: dist[q] = nd; root[q] = q if core[p] else root[p]; heapq.heappush(heap, (nd, int(q)))
+        size = np.bincount(root[root >= 0], minlength=P); lab = {}; at = []
+        for q in sorted((q for q in np.unique(root) if q >= 0), key=lambda q: -size[q]):            # pieces that leave the trunk at one point are one limb
+            ix = order[st[q]:st[q + 1]]; a = V[ix[np.argmin(np.abs(r[ix] - .3))]]
+            k = next((k for k, b in enumerate(at) if np.linalg.norm(a - b) < .07), len(at)); lab[q] = k
+            if k == len(at): at.append(a)
+        limb = np.array([lab.get(q, -1) for q in root]); limb[core] = -1; os.makedirs(os.path.dirname(path), exist_ok=True)
+        np.savez(path, part=part, limb=limb, at=np.array(at))
+    D = np.load(path); part, limb, at = D['part'], D['limb'], D['at']; cnt = np.bincount(part); c = np.stack([np.bincount(part, V[:, a]) / cnt for a in range(2)], 1) - axy
+    li = np.empty(nl, np.int32); me.loops.foreach_get('vertex_index', li); uv = np.empty(nl * 2, np.float32); me.uv_layers[0].data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
+    mi = np.empty(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', mi); assert nl == 3 * len(me.polygons); out = []
+    for k, phi, hw in picks:
+        m = limb == k; h = np.average(c[m], axis=0, weights=cnt[m]); h = atan2(h[1], h[0]) + phi
+        m &= np.abs((np.arctan2(c[:, 1], c[:, 0]) - h + pi) % tau - pi) < hw
+        vs = m[part]; f = np.where(vs[li[::3]])[0]; lo = (f[:, None] * 3 + np.arange(3)).ravel(); new = np.cumsum(vs) - 1
+        p = V[vs] - A3(axy[0], axy[1], at[k][2]); ca, sa = cos(h), sin(h); p[:, :2] = p[:, :2] @ A3((ca, -sa), (sa, ca)); p[:, 0] -= np.clip(p[:, 0].min(), 0, .3)
+        g = bpy.data.meshes.new(f'{objn}_{len(out)}'); g.from_pydata(p.tolist(), [], new[li[lo]].reshape(-1, 3).tolist())
+        for q in me.materials: g.materials.append(q)
+        g.polygons.foreach_set('material_index', mi[f]); g.polygons.foreach_set('use_smooth', [True] * len(f)); g.uv_layers.new(name='UVMap').data.foreach_set('uv', uv[lo].ravel()); g.update()
+        out.append((g, float(p[:, 0].max())))
+    bpy.data.objects.remove(src); return out
 
-def bough_atlas(name, boughs, layout, tgt, tip, px=1024, seed=1):
-    """2 x 2 atlas of real-branch tiles with matching normal maps. layout[i] lists the stamps for tile i:
-    (bough, view, x, y, angle, size) puts that render's attachment at (x, y) (tile fractions), turned by angle and
-    scaled so the bough's frame spans `size` tiles. Colour is graded to tgt (sRGB mean); the outer third lifts toward
-    tip; the inner part darkens (interior occlusion). Returns (albedo, normal) images and per tile (metres per tile,
-    attach u, attach v) of the first stamp."""
-    W = 2 * px; rgb = np.zeros((W, W, 3), np.float32); nrm = np.zeros((W, W, 3), np.float32); nrm[:] = (.5, .5, 1); al = np.zeros((W, W), np.float32)
-    meta = []; rnd = random.Random(seed); g = (np.arange(px) + .5) / px
-    for ti, stamps in enumerate(layout):
-        x0 = (ti % 2) * px; y0 = (ti // 2) * px; T = rgb[y0:y0 + px, x0:x0 + px]; Tn = nrm[y0:y0 + px, x0:x0 + px]; Ta = al[y0:y0 + px, x0:x0 + px]
-        for si, (bi, view, x, y, ang, size) in enumerate(stamps):
-            sa, sn_, L, au, av = boughs[bi][view]; sh = sa.shape[0]
-            if x is None: x, y = au, av                                                     # the render's own framing
-            if si == 0: meta.append((L / size, x, y))
-            ca, sa_ = cos(ang), sin(ang); X = g[None, :] - x; Y = g[:, None] - y
-            u = (X * ca + Y * sa_) / size + au; v = (-X * sa_ + Y * ca) / size + av          # tile -> source uv
-            inside = (u >= 0) & (u < 1) & (v >= 0) & (v < 1)
-            iu = np.clip((u * sh).astype(int), 0, sh - 1); iv = np.clip((v * sh).astype(int), 0, sh - 1)
-            a = sa[iv, iu, 3] * inside; c = sa[iv, iu, :3].copy(); n = sn_[iv, iu] * 2 - 1
-            n = np.stack([n[..., 0] * ca - n[..., 1] * sa_, n[..., 0] * sa_ + n[..., 1] * ca, n[..., 2]], -1)
-            d = np.clip(np.hypot(u - au, v - av) / max(1e-3, np.hypot(.5, 1 - av)), 0, 1)                   # 0 at the attachment, 1 at the tip
-            k = (.55 + .45 * sstep(0, .55, d))[..., None] * (1 + sstep(.5, 1, d)[..., None] * (A3(*tip) - 1))
-            c = c * k * rnd.uniform(.92, 1.08); a = a[..., None]
-            T[:] = T * (1 - a) + c * a; Tn[:] = Tn * (1 - a) + (n * .5 + .5) * a; Ta[:] = np.maximum(Ta, a[..., 0])
-    lit = al > .5; mean = rgb[lit].mean(0); rgb = rgb * (A3(*tgt) / np.maximum(mean, 1e-3)); rgb = np.clip(rgb, 0, 1)
-    fill = rgb[lit].mean(0); rgb[~lit] = fill; nrm[al < .02] = (.5, .5, 1)
-    for i in range(len(layout), 4): meta.append((1, .5, 0))
-    return save(rgb, os.path.join(TMP, name + '_albedo.png'), alpha=al), save(nrm, os.path.join(TMP, name + '_normal.jpg'), data=True), meta
+def compose(name, parts, L, wide, n, seed, bark, r0=.035, droop=.1, tip=False):
+    """A forest-sized branch: real scanned limbs set along a curved stem in alternating pairs, longest a third of the way out,
+    raked forward and shrinking to the tip. tip=True: an upright leader with limbs all round it. Returns its objects."""
+    rnd = random.Random(seed); obs = []; link = lambda o: (bpy.context.scene.collection.objects.link(o), obs.append(o))
+    wig = [rnd.uniform(-.02, .02) for _ in range(4)]
+    stem = lambda q: Vector((L * q, L * (wig[0] * sin(5 * q) + wig[1] * sin(9 * q)), L * (.03 * sin(4 * q) - droop * q * q)))
+    if tip: stem = lambda q: Vector((L * .03 * sin(3 * q), 0, L * q))
+    cu = bpy.data.curves.new(name, 'CURVE'); cu.dimensions = '3D'; cu.bevel_depth = r0; cu.bevel_resolution = 2; sp = cu.splines.new('POLY'); sp.points.add(24)
+    for i, p in enumerate(sp.points): p.co = (*stem(i / 24), 1); p.radius = 1 - .85 * i / 24
+    o = bpy.data.objects.new(name, cu); o.data.materials.append(bark); link(o); dep = bpy.context.evaluated_depsgraph_get(); bpy.context.view_layer.update()
+    for i in range(n + 1):
+        q = .97 if i == n else (.1 + .88 * ((i + rnd.random() * .6) / n)); g, l = rnd.choice(parts); env = (sstep(-.12, .3, q) * (1 - q) ** .7 + .2) if not tip else (1 - q) ** .8 + .16
+        a = (1 if i % 2 else -1) * (1.15 - .75 * q) * rnd.uniform(.75, 1.2); size = L * wide * env * rnd.uniform(.75, 1.2)
+        if i == n: a = 0; size = L * wide * .5
+        R = Matrix.Rotation(a, 4, 'Z') @ Matrix.Rotation(rnd.uniform(-.1, .3), 4, 'Y') @ Matrix.Rotation(rnd.uniform(-.6, .6), 4, 'X')
+        if tip: R = Matrix.Rotation(i * 2.4, 4, 'Z') @ Matrix.Rotation(-1.45 if i == n else -.75 * q, 4, 'Y')
+        k = min(1.25, size / l); o = bpy.data.objects.new(name, g); o.matrix_world = Matrix.Translation(stem(q)) @ R @ Matrix.Diagonal((k, k * rnd.choice((-1, 1)), k, 1)); link(o)
+    return obs
+
+def branch_atlas(name, aid, objn, picks, tiles, tgt, px=1024):
+    """2 x 2 atlas of composed branches (see compose) with camera-space normals, albedo under a white sky so inner twigs darken.
+    Each tile is (view, compose arguments). Records per tile (metres per tile, attach u, attach v) in META. Renders are cached."""
+    import json
+    cdir = os.path.join(PH, '_render'); base = os.path.join(cdir, name); key = repr((aid, objn, picks, tiles, px, 2))
+    if not (os.path.exists(base + '.json') and json.load(open(base + '.json'))['key'] == key):
+        bpy.ops.wm.read_factory_settings(use_empty=True); sc = bpy.context.scene; parts = scan_limbs(aid, objn, picks); bark = parts[0][0].materials[0]
+        sc.render.engine = 'CYCLES'; sc.cycles.samples = 48; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 64
+        sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = px; sc.render.resolution_percentage = 100
+        sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'; w = bpy.data.worlds.new('w'); sc.world = w
+        if not w.node_tree: w.use_nodes = True
+        cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_end = 200; meta = []
+        for i, (view, args) in enumerate(tiles):
+            obs = compose(f'b{i}', parts, bark=bark, tip=view == 'tip', **args); bpy.context.view_layer.update()
+            yc, zc = (Vector(v).normalized() for v in VIEWS[view]); xc = yc.cross(zc); A = np.array([xc, yc], np.float32); lo = np.zeros(2); hi = np.zeros(2)
+            for o in obs[1:]:
+                q = np.array([o.matrix_world @ Vector(b) for b in o.bound_box]) @ A.T; lo = np.minimum(lo, q.min(0)); hi = np.maximum(hi, q.max(0))
+            S = float(max(hi - lo)) * 1.02; c = (lo + hi) / 2; cam.data.ortho_scale = S
+            cam.matrix_world = Matrix.Translation(xc * float(c[0]) + yc * float(c[1]) + zc * 50) @ Matrix((xc, yc, zc)).transposed().to_4x4()
+            two_pass(sc, f'{base}_{i}', obs); meta.append((S, .5 - float(c[0]) / S, .5 - float(c[1]) / S)); print('branch', name, i, view, round(S, 2), 'm')
+            for o in obs: bpy.data.objects.remove(o)
+        json.dump({'key': key, 'meta': meta}, open(base + '.json', 'w')); bpy.ops.wm.read_factory_settings(use_empty=True)
+    W = 2 * px; rgb = np.zeros((W, W, 3), np.float32); al = np.zeros((W, W), np.float32); nrm = np.zeros((W, W, 3), np.float32)
+    for i in range(4):
+        a = load(f'{base}_{i}_alb.png'); a[:3] = a[-3:] = a[:, :3] = a[:, -3:] = 0; ix = np.s_[(i // 2) * px:(i // 2 + 1) * px, (i % 2) * px:(i % 2 + 1) * px]
+        rgb[ix] = a[..., :3]; al[ix] = a[..., 3]; nrm[ix] = load(f'{base}_{i}_nrm.png')[..., :3]
+    lit = al > .5; rgb = rgb / rgb[lit].mean(0); rgb *= rgb.mean(2, keepdims=True) ** .6; rgb = np.clip(rgb * (A3(*tgt) / rgb[lit].mean(0)), 0, 1); rgb[al < .05] = rgb[lit].mean(0); nrm[al < .05] = (.5, .5, 1)
+    META[name] = [tuple(m) for m in json.load(open(base + '.json'))['meta']]
+    return save(rgb, os.path.join(TMP, name + '_albedo.png'), alpha=al), save(nrm, os.path.join(TMP, name + '_normal.jpg'), data=True)
+META = {}                                                    # branch atlas -> per tile (metres per tile, attach u, attach v)
+FIR = ('fir_sapling_medium', 'fir_sapling_medium_a_LOD0', [(6, 0, 3.2), (12, 0, 3.2), (16, 0, 3.2), (13, 0, 3.2), (4, 0, .5), (8, .5, .5), (8, -2.1, .5), (9, .5, .4), (5, -.45, .7)],
+       [('top', dict(L=5, wide=.55, n=22, seed=1)), ('top', dict(L=5, wide=.62, n=19, seed=2)), ('side', dict(L=5, wide=.5, n=22, seed=3, droop=.18)), ('tip', dict(L=3.5, wide=.5, n=26, seed=4))])
+PIN = ('pine_sapling_medium', 'pine_sapling_medium_a_LOD0', [(4, 0, 3.2), (9, 0, 3.2), (10, 0, 3.2), (8, 0, 3.2), (13, 0, 3.2), (14, 0, 3.2), (15, 0, 3.2)],
+       [('top', dict(L=4, wide=.55, n=13, seed=1)), ('top', dict(L=4, wide=.6, n=12, seed=2)), ('side', dict(L=4, wide=.5, n=13, seed=3, droop=-.08)), ('tip', dict(L=3, wide=.55, n=14, seed=4))])
 
 class Canvas:
     """Painter with colour, coverage and height (pixels) layers; y is up."""
@@ -510,16 +485,11 @@ def clump_tile(P, k=9, sc=.56):
             draw_spray(c, c.w / 2 + cos(a) * c.w * .04, c.hh / 2 + sin(a) * c.hh * .04, a, c.hh * sc, rnd, P)
     return f
 
-P_OAK = dict(nsub=[5, 2], sa=.85, sl=.5, bend=.5, wob=.07, gap=.05, per=1, la=.9, ll=.105, lw=.062, shape=2, tw=.011, twc=(.20, .16, .12),
-             cols=[(.20, .31, .09), (.25, .37, .11), (.31, .43, .14), (.36, .45, .16)])
-P_BIRCH = dict(nsub=[6, 2], sa=.7, sl=.55, bend=.9, wob=.08, gap=.042, per=1, la=1.0, ll=.07, lw=.055, shape=3, tw=.006, twc=(.16, .11, .09),
-               cols=[(.33, .46, .13), (.40, .52, .16), (.47, .56, .19), (.55, .58, .20)])
-P_PINE = dict(nsub=[14, 3], sa=.9, sl=.34, bend=.3, wob=.04, gap=.014, per=2, la=.75, ll=.075, needles=4, leafall=1, shape=1, lw=0, tw=.012, twc=(.22, .16, .12),
-              cols=[(.06, .14, .10), (.09, .18, .12), (.12, .22, .14), (.08, .17, .14)])
-P_PINE_SIDE = dict(P_PINE, nsub=[11, 3], oneside=1, sa=1.0, sl=.5)             # bough seen from the side: branchlets hang below the stem
-P_SEQ = dict(nsub=[14, 8, 3], sa=.7, sl=.42, bend=.5, wob=.05, gap=.0095, per=2, la=.5, ll=.026, lw=.016, shape=0, leafall=1, tw=.008, twc=(.25, .17, .11),
-             cols=[(.16, .27, .13), (.20, .32, .15), (.25, .37, .17), (.19, .31, .20)])
-P_WILLOW = dict(nsub=[], sa=0, sl=0, bend=.12, wob=.012, gap=.011, per=1, la=.38, ll=.03, lw=.0062, shape=1, tw=.0022, twc=(.42, .40, .18), len=.95,
+P_OAK = dict(nsub=[7, 3], sa=.85, sl=.5, bend=.5, wob=.07, gap=.03, per=1, la=.9, ll=.07, lw=.042, shape=2, tw=.008, twc=(.20, .16, .12),
+             cols=[(.19, .27, .09), (.22, .29, .12), (.26, .33, .14), (.31, .36, .16)])
+P_BIRCH = dict(nsub=[8, 3], sa=.7, sl=.55, bend=.9, wob=.08, gap=.03, per=1, la=1.0, ll=.048, lw=.037, shape=3, tw=.0045, twc=(.16, .11, .09),
+               cols=[(.25, .32, .14), (.29, .36, .16), (.34, .40, .18), (.42, .43, .19)])
+P_WILLOW = dict(nsub=[7], sa=.3, sl=.3, bend=.3, wob=.03, gap=.012, per=1, la=.6, leafall=1, ll=.036, lw=.0085, shape=1, tw=.0022, twc=(.42, .40, .18), len=.95,
                 cols=[(.34, .44, .16), (.41, .50, .20), (.48, .55, .24), (.30, .41, .15)])
 P_FERN = dict(nsub=[22], pairs=1, sr=(.1, .97), sa=1.25, slf=lambda t: .5 * (1 - t) ** .8 * min(1, .35 + t * 4), bend=.25, wob=.015, gap=.017, per=2, la=1.05,
               ll=.03, lw=.013, shape=1, tw=.008, twc=(.25, .30, .10), len=.95, cols=[(.14, .26, .08), (.18, .31, .10), (.23, .35, .12)])
@@ -609,36 +579,6 @@ def material(name, alb, nrm, rough, cut=False):
         nt.links.new(t.outputs['Alpha'], r.inputs[0]); nt.links.new(r.outputs[0], b.inputs['Alpha'])
     m.use_backface_culling = not cut; MAT[name] = m
 
-def needle_fan(sprs, tgt, k=5, spread=.3, sc=.82):
-    """Scanned sapling views fanned from the bottom centre: a conifer spray."""
-    def f(c, rnd):
-        for i in sorted(range(k), key=lambda i: -abs(i - (k - 1) / 2)):
-            m = rnd.choice(sprs); a = pi / 2 + spread * (i - (k - 1) / 2) + rnd.uniform(-.08, .08)
-            c.sprite(m, c.w / 2, 2, a, c.hh * sc * (1.15 if i == k // 2 else .9), tint=A3(*tgt) / smean(m) * rnd.uniform(.85, 1.12), mirror=rnd.random() < .5)
-    return f
-def needle_bough(sprs, tgt):
-    """Bough seen from above: a leader with branchlets raked forward on both sides, shortening to the tip."""
-    def f(c, rnd):
-        S = c.hh; t = lambda m: A3(*tgt) / smean(m) * rnd.uniform(.85, 1.12)
-        for i in range(12):
-            m = rnd.choice(sprs); u = (i + rnd.random() * .5) / 12
-            c.sprite(m, c.w / 2, S * (.04 + .78 * u), pi / 2 + (1 if i % 2 else -1) * rnd.uniform(.75, 1.05), S * (.46 * (1 - .65 * u) + .06), tint=t(m), mirror=rnd.random() < .5)
-        m = rnd.choice(sprs); c.sprite(m, c.w / 2, 2, pi / 2, S * .98, S * .5, tint=t(m))
-    return f
-def needle_clump(sprs, tgt, k=11, sc=.5):
-    def f(c, rnd):
-        for i in range(k):
-            m = rnd.choice(sprs); a = tau * i / k + rnd.uniform(-.3, .3)
-            c.sprite(m, c.w / 2, c.hh / 2, a, c.hh * sc * rnd.uniform(.8, 1), tint=A3(*tgt) / smean(m) * rnd.uniform(.85, 1.12), mirror=rnd.random() < .5)
-    return f
-def needle_side(sprs, tgt):
-    """Bough seen from the side: the stem runs up the tile at u = .68 and the branchlets hang to its left."""
-    def f(c, rnd):
-        S = c.hh; t = lambda m: A3(*tgt) / smean(m) * rnd.uniform(.85, 1.12)
-        for i in range(8):
-            m = rnd.choice(sprs); c.sprite(m, c.w * .68, S * (.06 + .8 * (i + rnd.random() * .5) / 8), pi - rnd.uniform(.15, .7), S * rnd.uniform(.34, .52), tint=t(m), mirror=rnd.random() < .5)
-        m = rnd.choice(sprs); c.sprite(m, c.w * .68, 2, pi / 2, S * .98, S * .62, tint=t(m))
-    return f
 def grass_scan(tufts, blades, tall, nb, dry=0.0):
     def f(c, rnd):
         S = c.hh
@@ -682,13 +622,14 @@ def build_textures():
     a1, n1, _ = scan('ganges_river_pebbles', N, 4); a2, n2, _ = scan('river_small_rocks', N, 3); m = blob(N, 70)                # 9 m tile
     a1 = flatten(a1); a2 = grade(flatten(a2), a1.reshape(-1, 3).mean(0))
     terrain('gravel', grade(a1 * (1 - m) + a2 * m, (.42, .38, .35), sat=.8), n1 * (1 - m) + n2 * m)
-    a1, n1, _ = scan('marble_cliff_04', 2048, 1, rot=True)                                                                  # 22 m tile, beds horizontal
+    a1, n1, _ = scan('marble_cliff_04', 2048, 1, rot=True)                                                                  # 22 m tile, beds horizontal; the ocean and orbit stages use it
     terrain('rock', grade(flatten(a1, .5), (.42, .42, .40), sat=.35), n1)
+    a1, n1, _ = scan('cliff_side', 2048); a2, n2, _ = scan('marble_cliff_01', 2048); m = blob(2048, 81, .5, .6)              # 40 m tile: ledged beds, broken by jointed buttresses
+    a1 = grade(flatten(a1, .6), (.41, .41, .395), sat=.3); a2 = grade(flatten(a2, .6), (.41, .41, .395), sat=.3)
+    terrain('cliff', a1 * (1 - m) + a2 * m, n1 * (1 - m) + n2 * m)
     a1, n1, _ = scan('brown_mud_03', N, 2); terrain('mud', grade(a1, (.22, .19, .15)), n1)                                   # new: wet ground, 3 m tile
     alb, h = tex_snow(); terrain('snow', alb, normal_map(h, 12))                                                            # no clean scanned snow exists
     # --- rock
-    a, n, h = scan('cliff_side', 2048); mat('rock_cliff', grade(flatten(a, .5), sat=.9), n, .88); DISP['rock_cliff'] = resize(h, 64)   # one tile spans a 40 m cliff
-    a, n, h = scan('marble_cliff_01', 2048); mat('rock_cliff_alpine', grade(flatten(a, .5), (.42, .42, .41), sat=.3), n, .88); DISP['rock_cliff_alpine'] = resize(h, 64)
     a, n, h = scan('mossy_rock', N); mat('rock_mossy', grade(a, (.36, .38, .30)), n, .9)
     for name, aid, lum in (('rock_moss_a', 'rock_moss_set_01', .36), ('rock_moss_b', 'rock_moss_set_02', .36), ('rock_boulder_a', 'namaqualand_boulder_04', .38), ('rock_boulder_b', 'namaqualand_boulder_03', .38)):
         a = load(polyhaven.find(aid, 'diff'))[..., :3]; to = (.41, .40, .37) if 'boulder' in name else a.reshape(-1, 3).mean(0) * lum / a.mean()                           # the arid orange goes: grey granite
@@ -706,25 +647,14 @@ def build_textures():
     al, h = tex_endgrain(); material('bark_endgrain', save(al, os.path.join(TMP, 'bark_endgrain_albedo.jpg')), save(normal_map(h, 5), os.path.join(TMP, 'bark_endgrain_normal.jpg'), data=True), .9)
     # --- leaves: scanned sprites arranged by the spray grower
     LV = islands(rgba('island_tree_02', 'leaves_diff', 'leaves_alpha')); dbg('leaf', LV)
-    SEQ = (.20, .31, .16); PIN = (.11, .21, .14)
-    N_ = None
-    SEQ_L = [[(0, 'top', N_, N_, 0, 1.0), (4, 'top', N_, N_, .45, .8), (1, 'top', N_, N_, -.4, .75)],
-             [(0, 'side', N_, N_, 0, 1.0), (1, 'side', N_, N_, .15, .85)],
-             [(0, 'tq', N_, N_, 0, 1.0), (4, 'tq', N_, N_, -.3, .85)],
-             [(i % 5, 'top', .5, .5, tau * i / 6, .5) for i in range(6)]]
-    a, n, META['leaf_sequoia'] = bough_atlas('leaf_sequoia', FB, SEQ_L, (.20, .27, .22), (1.15, 1.25, 1.18)); material('leaf_sequoia', a, n, .9, cut=True)
-    PIN_L = [[(0, 'top', N_, N_, 0, 1.0), (1, 'top', N_, N_, .35, .8)],
-             [(0, 'side', N_, N_, 0, 1.0), (4, 'side', N_, N_, .12, .85)],
-             [(0, 'tq', N_, N_, 0, 1.0), (1, 'tq', N_, N_, .3, .8)],
-             [(3, 'top', N_, N_, 0, 1.0), (4, 'top', N_, N_, -.3, .8)]]
-    a, n, META['leaf_pine'] = bough_atlas('leaf_pine', PB, PIN_L, (.13, .21, .11), (1.15, 1.22, 1.0)); material('leaf_pine', a, n, .9, cut=True)
+    for name, maps in BRANCH.items(): material(name, *maps, .9, cut=True)
     for name, P, bg in (('leaf_birch', P_BIRCH, (.42, .52, .16)), ('leaf_oak', P_OAK, (.27, .39, .12))):
-        P = dict(P, spr=LV); a, n = atlas(name, 2, 2, 512, 512, bg, [spray_tile(P)] * 3 + [clump_tile(P)], len(name)); material(name, a, n, .9, cut=True)
+        P = dict(P, spr=LV); a, n = atlas(name, 2, 2, 1024, 1024, bg, [spray_tile(P)] * 3 + [clump_tile(P)], len(name)); material(name, a, n, .9, cut=True)
     PW = dict(P_WILLOW, spr=LV)
     def wt(dense):
         def f(c, rnd):
-            for k in range(9 if dense else 3):
-                draw_spray(c, c.w * ((k + .5) / (9 if dense else 3) + rnd.uniform(-.06, .06)), 3, pi / 2 + rnd.uniform(-.03, .03), c.hh * rnd.uniform(.8, 1.0), rnd, PW)
+            n = 5 if dense else 2
+            for k in range(n): draw_spray(c, c.w * ((k + .5) / n + rnd.uniform(-.1, .1)), 3, pi / 2 + rnd.uniform(-.05, .05), c.hh * rnd.uniform(.45, 1.0), rnd, PW)
         return f
     a, n = atlas('leaf_willow', 4, 1, 256, 1024, (.40, .50, .20), [wt(0)] * 3 + [wt(1)], 7); material('leaf_willow', a, n, .9, cut=True)
     f2 = rgba('fern_02'); f2[..., :3] = grade(f2[..., :3], sat=.9)
@@ -766,9 +696,9 @@ def build_textures():
 
 # ---------------------------------------------------------------- mesh builder
 class Mesh:
-    def __init__(s): s.v = []; s.uv = []; s.col = []; s.nrm = []; s.f = []; s.fm = []; s.luv = {}; s.leaf = []
+    def __init__(s): s.v = []; s.uv = []; s.col = []; s.nrm = []; s.f = []; s.fm = []; s.luv = {}; s.leaf = []; s.wind = None; s.wnd = []
     def vert(s, p, uv, col=(1, 1, 1), n=None):
-        s.v.append((p[0], p[1], p[2])); s.uv.append(uv); s.col.append(col); s.nrm.append(n); return len(s.v) - 1
+        s.v.append((p[0], p[1], p[2])); s.uv.append(uv); s.col.append(col); s.nrm.append(n); s.wnd.append(s.wind(p) if s.wind else (0, 0)); return len(s.v) - 1
     def face(s, idx, mat, luv=None):
         if luv: s.luv[len(s.f)] = luv
         s.f.append(idx); s.fm.append(mat)
@@ -832,6 +762,7 @@ class Mesh:
             l = s.luv.get(fi)
             for k, vi in enumerate(f): uv.extend(l[k] if l else s.uv[vi]); col.extend(s.col[vi]); col.append(1.0)
         me.uv_layers.new(name='UVMap').data.foreach_set('uv', uv)
+        if any(w[0] for w in s.wnd): me.uv_layers.new(name='Wind').data.foreach_set('uv', [c for f in s.f for vi in f for c in s.wnd[vi]])
         me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', col)
         me.update()
         if any(n is not None for n in s.nrm):
@@ -848,16 +779,10 @@ def perp(d):
 
 # ---------------------------------------------------------------- trees
 class Tree:
-    """Recursive limbs with taper, wobble and a droop->upturn curve; terminal limbs carry leaf cards.
-    far=k keeps the trunk plus every k-th card (enlarged, clump tile): same seed, same silhouette."""
-    def __init__(s, S, seed, far=0): s.S = S; s.rnd = random.Random(seed); s.far = far; s.M = Mesh(); s.ncard = 0; s.wood = 0
+    """Recursive limbs with taper, wobble and a droop->upturn curve; terminal limbs carry leaf cards."""
+    def __init__(s, S, seed): s.S = S; s.rnd = random.Random(seed); s.M = Mesh()
     def card(s, base, axis, sd, L, W, tile, droop, segs=2):
         rnd = s.rnd; b = rnd.uniform(.74, 1.06); hue = rnd.uniform(-.07, .07); col = (b * (1 + hue), b, b * (1 - 1.5 * hue))
-        s.ncard += 1
-        if s.far:
-            if s.ncard % s.far: return
-            k = min(sqrt(s.far) * .55, s.S.get('farmax', 9)); L *= k; W *= k * s.S.get('farw', 1); segs = 1; tile = s.S['fartile']
-            if s.S.get('farw'): L = min(L, base.z - .3)
         pts = [base + axis * (L * j / segs) - Z * (droop * L * (j / segs) ** 2) for j in range(segs + 1)]
         for q in pts: q.z = max(q.z, .25)
         s.M.strip(pts, sd, W, tile_rect(tile, *s.S['atlas']), s.S['leafm'], col, leaf=True)
@@ -874,25 +799,15 @@ class Tree:
             x = min(max(t, 0), .9999) * n
             i = next((k for k in range(n) if ts[k + 1] >= t), n - 1); f = (t - ts[i]) / (ts[i + 1] - ts[i])
             return pts[i].lerp(pts[i + 1], f), (pts[i + 1] - pts[i]).normalized(), rads[i] + (rads[i + 1] - rads[i]) * f
-        if not s.far or lvl <= S.get('farlv', 0):
-            sides = P['sides']; tp = pts; tr = rads
-            if s.far:
-                keep = sorted(set([0, n] + ([1, 2, 4, 7, 12] if lvl == 0 else [n // 3, 2 * n // 3]))); keep = [k for k in keep if k <= n]
-                tp = [pts[k] for k in keep]; tr = [rads[k] for k in keep]; sides = 6 if lvl == 0 else 3
-            dark = S.get('twigcol') if lvl >= S.get('twiglv', 9) else None
-            def col(pos, i, a):
-                if dark: return dark
-                g = min(1, max(0, (pos.z - .3) / S.get('mossz', 2.5) + .35 * sin(a * 2 + pos.z)))
-                sh = .72 if lvl else 1
-                return (sh * (.62 + .38 * g), sh * (.74 + .26 * g), sh * (.50 + .5 * g))
-            radf = (lambda i, a: S['flare'](tp[i].z, a)) if lvl == 0 and 'flare' in S else None
-            mat = S['bark']
-            if lvl == 0 and 'mossbark' in S:
-                mat = lambda i, k: S['mossbark'] if tp[i].z < 2.6 and sin(k * 1.7 + i * 2.3) > -.35 else S['bark']
-            before = s.M.tris()
-            s.M.tube(tp, tr, mat, sides, urep=P.get('urep', 1), vscale=P.get('vscale', 1), col=col, radf=radf, u0=rnd.random() if lvl else 0)
-            s.wood += s.M.tris() - before
-        else: rnd.random() if lvl else 0                    # keep the random stream identical to the full tree
+        if lvl == 1: s.M.wind = lambda q, p0=pts[0], ph=rnd.random(): (min(1, hypot(q[0] - p0.x, q[1] - p0.y, q[2] - p0.z) / 6), ph)   # a main limb and all it carries move as one
+        dark = S.get('twigcol') if lvl >= S.get('twiglv', 9) else None
+        def col(pos, i, a):
+            if dark: return dark
+            g = min(1, max(0, (pos.z - .3) / S.get('mossz', 2.5) + .35 * sin(a * 2 + pos.z)))
+            sh = .72 if lvl else 1
+            return (sh * (.62 + .38 * g), sh * (.74 + .26 * g), sh * (.50 + .5 * g))
+        radf = (lambda i, a: S['flare'](pts[i].z, a)) if lvl == 0 and 'flare' in S else None
+        s.M.tube(pts, rads, S['bark'], P['sides'], urep=P.get('urep', 1), vscale=P.get('vscale', 1), col=col, radf=radf, u0=rnd.random() if lvl else 0)
         if lvl + 1 < len(S['lv']):
             C = S['lv'][lvl + 1]; cn = C['n']
             for j in range(cn):
@@ -910,18 +825,19 @@ class Tree:
                 pos, dp, rp = at(t); side, upv = perp(dp); size = F['size'] * rnd.uniform(.75, 1.25); tile = rnd.randrange(S['tiles'])
                 hang = F.get('hang', 0) > rnd.random()
                 if hang:
-                    axis = Vector((rnd.uniform(-.2, .2), rnd.uniform(-.2, .2), -1)).normalized(); a = rnd.random() * tau; sd = Vector((cos(a), sin(a), 0))
-                    size = min(size * F.get('hlen', 1), pos.z - .4)
+                    a = rnd.random() * tau; sd = Vector((cos(a), sin(a), 0)); axis = (Vector((dp.x, dp.y, 0)) * .24 + Vector((rnd.uniform(-.3, .3), rnd.uniform(-.3, .3), -.7))).normalized()
+                    size = min(size * F.get('hlen', 1) * rnd.uniform(.4, 1.1), pos.z - .4)                 # each strand leaves along its twig, then falls; no two of a length
                 else:
                     phi = (j % 2) * pi + rnd.uniform(-.7, .7) if F.get('flat') else rnd.random() * tau
                     ang = radians(F['ang']) * rnd.uniform(.4, 1.2) if j else rnd.uniform(0, .3)
                     axis = dp * cos(ang) + (side * cos(phi) + upv * sin(phi)) * sin(ang)
+                    if F.get('hang'): size *= .5                                                         # short shoots above the hanging ones round the crown
                     sd, _ = perp(axis); roll = rnd.uniform(-1, 1) * F['roll']; sd = sd * cos(roll) + axis.cross(sd) * sin(roll)
                 cross = rnd.random() < F.get('cross', 0)
                 if size < .8: continue
                 W = size * F.get('asp', 1) if not hang else size * F.get('hasp', F.get('asp', 1))
-                s.card(pos, axis, sd, size, W, tile, 0 if hang else F['droop'], 3 if hang else 2)
-                if cross: s.card(pos, axis, axis.cross(sd), size, W, tile, 0 if hang else F['droop'], 3 if hang else 2)
+                s.card(pos, axis, sd, size, W, tile, .3 if hang else F['droop'], 3 if hang else 2)
+                if cross: s.card(pos, axis, axis.cross(sd), size, W, tile, .3 if hang else F['droop'], 3 if hang else 2)
     def finish(s, name):
         M = s.M
         if M.leaf:
@@ -929,14 +845,12 @@ class Tree:
             for i, p in zip(M.leaf, P):
                 o = (p - c) / ext; d = float(np.linalg.norm(o)); out = Vector(o / ext).normalized(); n = Vector(M.nrm[i])
                 if n.dot(out) < 0: n = -n
-                M.nrm[i] = tuple((out * .7 + Z * .35 + n * (0 if s.far else .25)).normalized())
+                M.nrm[i] = tuple((out * .7 + Z * .35 + n * .25).normalized())
                 ao = .5 + .5 * float(sstep(.4, 1.05, d)); cc = M.col[i]; M.col[i] = (cc[0] * ao, cc[1] * ao, cc[2] * ao)
         return M.build(name)
 
-MIDK = {'Birch_A': 6, 'Birch_B': 6, 'Oak_A': 6, 'Willow_A': 6}           # _mid keeps every k-th leaf card, enlarged
-def grow(name, S, seed, far=0):
-    """far=k: the mid LOD (same seed, trunk and first limbs at low side counts, every k-th card enlarged)."""
-    t = Tree(S, seed, far); L = S['H'] * S.get('trunk', 1)
+def grow(name, S, seed):
+    t = Tree(S, seed); L = S['H'] * S.get('trunk', 1)
     lean = S.get('lean', 0); d = Vector((lean * cos(seed), lean * sin(seed), 1)).normalized()
     t.limb(Vector((0, 0, -.4)), d, L + .4, S['r0'], 0); t.finish(name); return t.M.tris()
 
@@ -969,134 +883,80 @@ def clump(M, rnd, c, R, n, rects, mat, out, ao=1.0, zmin=-.35, segs=2, inner=(.0
               lambda t, p: (b[0] * sh * (.4 + .6 * t ** .7) * (1 + .16 * t), b[1] * sh * (.4 + .6 * t ** .7) * (1 + .18 * t), b[2] * sh * (.4 + .6 * t ** .7) * (1 - .08 * t)),
               lambda p: tuple(((p - c).normalized() * .7 + Z * .45 + out * .25).normalized()))
 
-META = {}                                                    # bough atlas -> per tile (metres per tile, attach u, attach v)
-def spray(M, rnd, mat, ti, base, axis, sd, S, droop, col, nrm, segs=2):
-    """One real-branch card: the tile's attachment point sits on base, the branch runs along axis for about S metres and
-    sags by droop x S at the tip. sd is the world direction of the tile's +u."""
-    m, au, av = META[mat][ti]; axis = axis.normalized(); sd = (sd - axis * sd.dot(axis)).normalized()
-    pts = [base + axis * (S * (j / segs - av)) - Z * (droop * S * (j / segs) ** 2) for j in range(segs + 1)]
-    M.fan(pts, sd, S, tile_rect(ti, 2, 2), mat, col, nrm, au - .5)
+def spray(M, mat, ti, base, axis, sd, S, col, nrm, droop=0.0, fold=0.0, segs=3):
+    """One branch card: the tile's attachment point sits on base and the branch runs along axis for about S metres, sagging by
+    droop x S at the tip. sd is the world direction of the tile's +u; fold drops both edges, so the spray arches like a real one."""
+    m, au, av = META[mat][ti]; axis = axis.normalized(); sd = (sd - axis * sd.dot(axis)).normalized(); dn = axis.cross(sd); dn = dn if dn.z < 0 else -dn
+    u0, v0, u1, v1 = tile_rect(ti, 2, 2); cols = (0, au, 1) if fold else (0, 1); rows = []
+    for j in range(segs + 1):
+        t = j / segs; p = base + axis * (S * (t - av)) - Z * (droop * S * t * t); row = []
+        for c in cols:
+            q = p + sd * (S * (c - au)) + dn * (fold * S * abs(c - au))
+            row.append(M.vert(q, (u0 + (u1 - u0) * c, v0 + (v1 - v0) * t), col(t, q), nrm(q)))
+        rows.append(row)
+    for a, b in zip(rows, rows[1:]):
+        for i in range(len(cols) - 1): M.face((a[i], a[i + 1], b[i + 1], b[i]), mat)
 
-def sequoia(name, H, r0, ph, seed, lean=0.0, mid=False):
-    """Giant sequoia: fluted columnar trunk bare for the first third, short heavy upswept limbs; each limb carries real
-    drooping branch sprays along its outer two thirds and a rounded spray cluster at its tip, so sky shows between limbs.
-    mid=True: the 110-300 m LOD, same limbs and seeds, a few large cards per limb."""
-    def one():
-        rnd = random.Random(seed); fr = random.Random(seed + 50); ur = random.Random(seed + 9); M = Mesh(); TL = H + .4; base = Vector((0, 0, -.4))
-        ax = Vector((lean * cos(seed), lean * sin(seed), 1)).normalized(); fl = fluted(ph, .5 if mid else 1)
-        ss = [0, .6, 1.5, 4, 14, TL * .45, TL * .75, TL] if mid else [0, .5, 1, 1.6, 2.4, 3.2, 4] + [4 + (TL - 4) * (i / 20) ** 1.25 for i in range(1, 21)]
-        pts = [base + ax * q for q in ss]
-        rad = lambda q: max(r0 * (1 - .3 * q / TL) * (1 - (q / TL) ** 3) ** .6, .2)
-        def tcol(pos, i, a):
-            g = float(sstep(0, 1.4, pos.z)); c = fl(pos.z, a)[1] * (.5 + .5 * g) * (1 - .3 * float(sstep(.38 * H, .6 * H, pos.z)))
-            return (c * (.86 + .14 * g), c * (.9 + .1 * g), c * (.78 + .22 * g))
-        M.tube(pts, [rad(q) for q in ss], lambda i, k: 'bark_sequoia_moss' if ss[i + 1] <= 4 else 'bark_sequoia', 12 if mid else 64,
-               urep=4, vscale=4, col=tcol, radf=lambda i, a: fl(pts[i].z, a)[0])
-        nl = round(H * .36); t0 = .36; Rmax = H * .14
-        for j in range(nl + 1):
-            u = ((j + rnd.random()) / nl) ** .9 if j < nl else 1.0; t = t0 + (.975 - t0) * u
-            phi = j * 2.39996 + rnd.uniform(-.5, .5); hd = Vector((cos(phi), sin(phi), 0)); side = Z.cross(hd)
-            Rc = Rmax * (1 - u) ** .55 * (.62 + .38 * float(sstep(0, .25, u)))
-            L = max(Rc * rnd.uniform(.7, 1.1), 2.5); p0 = base + ax * (TL * t); rt = rad(TL * t); s0 = rnd.uniform(-.05, .3); s1 = rnd.uniform(.6, 1.1)
-            if j == nl: hd = Vector((0, 0, 0)); L = 1.5; s0 = -1; s1 = 1                                  # the crown tip
-            curve = lambda q: p0 + hd * (rt * .6 + L * q) + Z * (L * (-s0 * q + (s0 + s1) * q ** 3 / 3))
-            lp = [curve(q) for q in (0, .2, .4, .6, .8, 1)]
-            lr = min(rt * .5, .15 + .04 * L); k = 1 - .3 * u; sub = (2, 4) if L > 6 else (3,) if L > 4 else ()
-            ao = lambda q: .5 + .5 * float(sstep(.2, .95, hypot(q.x - p0.x, q.y - p0.y) / (Rc + 2.5)))
-            def col(tc, q, b=tint(fr, .82, 1.08)):
-                a = ao(q) * (.62 + .38 * tc); return (b[0] * a, b[1] * a * 1.02, b[2] * a)
-            nrm = lambda q: tuple((Vector((q.x - p0.x, q.y - p0.y, 0)).normalized() * .6 + Z * .55 + hd * .2).normalized())
-            def droopy(b, out, S, droop=.3):                                                              # a hanging spray seen from above and from the side
-                axis = (out.normalized() * .82 - Z * .45).normalized(); lat = Z.cross(axis).normalized()
-                spray(M, fr, 'leaf_sequoia', fr.choice((0, 0, 2)), b, axis, -lat if fr.random() < .5 else lat, S, droop, col, nrm)
-                if not mid: spray(M, fr, 'leaf_sequoia', 1, b, axis, -Z, S * .95, droop * .6, col, nrm)
-            if mid:
-                if j < nl:
-                    M.tube([lp[0], lp[3], lp[5]], [lr, lr * .55, lr * .2], 'bark_sequoia', 3, vscale=2, col=(.55,) * 3, u0=ur.random())
-                    for q in (.45, .85):
-                        droopy(curve(q), hd + side * fr.uniform(-.6, .6), max(L * .8, 5.0) * k, .25)
-                c = lp[-1]; S = (L * .55 + 2.6) * k * 1.4
-                spray(M, fr, 'leaf_sequoia', 3, c, Z if j == nl else hd, side, S, 0, col, nrm, 1)
-                spray(M, fr, 'leaf_sequoia', 3, c, Z if j == nl else hd, Z if j < nl else hd + side, S, 0, col, nrm, 1)
-                continue
-            if j < nl: M.tube(lp, [lr * (1 - .75 * q) for q in (0, .2, .4, .6, .8, 1)], 'bark_sequoia', 6, vscale=2, col=lambda pos, i, a: (.62 - .05 * i,) * 3, u0=ur.random())
-            ends = [(lp[-1], hd)]
-            for q in sub:
-                dd = (side * rnd.choice((-1, 1)) * rnd.uniform(.5, 1) + Z * rnd.uniform(.4, .9) + hd * .3).normalized(); ln = rnd.uniform(2.5, 4.5)
-                M.tube([lp[q], lp[q] + dd * ln * .5 - Z * .15, lp[q] + dd * ln], [lr * .5, lr * .35, .05], 'bark_sequoia', 4, vscale=2, col=(.5, .46, .44), u0=ur.random())
-                ends.append((lp[q] + dd * ln, Vector((dd.x, dd.y, 0))))
-                for m in range(3): droopy(lp[q] + dd * ln * (.3 + .3 * m), Vector((dd.x, dd.y, 0)) + side * fr.uniform(-.7, .7), fr.uniform(2.6, 3.6) * k)
-            if j < nl:
-                ns = max(3, int(L * (1 - .3) / .8))
-                for m in range(ns):                                                                       # sprays hang off both flanks of the outer limb
-                    q = .35 + .65 * (m + fr.random() * .7) / ns; sd_ = 1 if m % 2 else -1
-                    droopy(curve(q), hd * .5 + side * sd_ * fr.uniform(.5, 1), fr.uniform(3.2, 4.6) * k)
-            for c, out in ends:                                                                           # tip cluster: rounded but open
-                o = out.normalized() if out.length > .01 else Vector((1, 0, 0)); S = fr.uniform(4.2, 5.4) * k
-                spray(M, fr, 'leaf_sequoia', 3, c, o if j < nl else Z, Z.cross(o) if j < nl else Vector((1, 0, 0)), S, 0, col, nrm, 1)
-                spray(M, fr, 'leaf_sequoia', 3, c, o if j < nl else Z, Z if j < nl else Vector((0, 1, 0)), S * .9, 0, col, nrm, 1)
-                for m in range(3 if j < nl else 4):
-                    a = tau * m / 3 + fr.uniform(-.4, .4); droopy(c - o * .3, o * .7 + Vector((cos(a), sin(a), 0)) * .8, fr.uniform(3.0, 4.0) * k, .35)
-        M.build(name); return M.tris()
-    return one()
+def conifer(name, H, r0, seed, t0, R, n, leafm='leaf_sequoia', bark='bark_sequoia', taper=.75, shape=.6, rise=(-.25, .5), droop=.35, sides=10, rings=8, urep=1, whorl=1,
+            fl=None, moss=None, lean=0.0, hue=(1, 1, 1), patchy=.3, extra=3, stubs=6, sprouts=0, spike=0.0, kmin=1.2, pack=.85):
+    """Forest conifer: a tapered trunk and n limbs, each a real composed branch (branch_atlas) seen from above and from the side, with
+    lesser branches forking off it, closer together towards the top (pack). Limb length follows shape(height), broken up by a noise field, so crowns are ragged, thin on one side
+    and never a clean cone. Lower limbs hang, upper ones climb. spike leaves a dead top. Wind: UV2 = (reach along the limb, limb phase)."""
+    rnd = random.Random(seed); M = Mesh(); TL = H + .4; base = Vector((0, 0, -.4)); ax = Vector((lean * cos(seed), lean * sin(seed), 1)).normalized()
+    bow = lambda q: base + ax * q + Vector((cos(seed * 3), sin(seed * 3), 0)) * (.012 * H * sin(2.6 * q / TL + seed))
+    ss = [TL * (i / rings) ** 1.7 for i in range(rings + 1)]; pts = [bow(q) for q in ss]; rad = lambda q: max(r0 * (1 - q / TL) ** taper, .02)
+    fl = fl or base_flare(.35, 5, seed); fw = lambda z, a: fl(z, a) if isinstance(fl(z, a), tuple) else (fl(z, a), 1)
+    def tcol(pos, i, a):
+        g = float(sstep(0, 1.4, pos.z)); c = fw(pos.z, a)[1] * (.5 + .5 * g); c *= 1 - .3 * float(sstep(t0 * H, (t0 + .3) * H, pos.z)); return (c * (.76 + .1 * g), c * (.88 + .1 * g), c * (.82 + .18 * g))   # weathered grey, shaded inside the crown
+    dead = TL * (1 - spike)
+    M.tube(pts, [rad(q) for q in ss], lambda i, k: moss if moss and ss[i + 1] <= 5 else ('bark_pine' if spike and ss[i] > dead else bark), sides, urep=urep, vscale=4 if urep > 1 else 1.6, col=tcol, radf=lambda i, a: fw(pts[i].z, a)[0])
+    top = 1 - spike; off = Vector((seed * 3.7, seed * 1.3, 0))
+    prof = lambda u: R * (float(sstep(-.25, .22, u)) * (1 - u) ** shape + .05)
+    for j in range(n):
+        u = ((j // whorl + rnd.random() * (.35 if whorl > 1 else 1)) * whorl / n); u = min(u ** pack, .995); t = t0 + (top - .01 - t0) * u
+        phi = (j % whorl) * tau / whorl + (j // whorl) * 2.4 + rnd.uniform(-.35, .35); hd = Vector((cos(phi), sin(phi), 0)); side = Z.cross(hd); p0 = bow(TL * t); rt = rad(TL * t)
+        gap = noise.noise(hd * .9 + Vector((0, 0, t * H / 9)) + off); L = prof(u) * rnd.uniform(.62, 1.15) * (1 + 1.1 * gap)
+        if gap < -patchy or L < .25: continue
+        L = max(L, .7); s0 = rise[0] + (rise[1] - rise[0]) * u + rnd.uniform(-.14, .14) * (1 + 1.6 * u); dr = droop * (1 - .6 * u) * rnd.uniform(.6, 1.3); bend = side * rnd.uniform(-.18, .18)
+        cv = lambda q: p0 + hd * (rt * .8 + L * q) + bend * (L * q * q) + Z * (L * (s0 * q - dr * q * q + .5 * dr * q ** 4))
+        M.wind = lambda p, p0=p0, ph=rnd.random(): (min(1, hypot(p[0] - p0.x, p[1] - p0.y) / 6), ph)
+        b = tint(rnd, .74, 1.12); rc = prof(u) + .5
+        def col(tc, q):
+            d = hypot(q.x - p0.x, q.y - p0.y) / rc; k = (.34 + .66 * float(sstep(.08, .85, d))) * (.86 + .14 * tc); f = .1 * tc; return (b[0] * k * hue[0] * (1 + f), b[1] * k * hue[1] * (1 + f), b[2] * k * hue[2])
+        nrm = lambda q: tuple((Vector((q.x - p0.x, q.y - p0.y, 0)).normalized() * .6 + Z * .6 + hd * .15).normalized())
+        ax_ = cv(.8) - cv(0); lr = min(rt * .6, .012 + .017 * L); roll = rnd.uniform(-.45, .45)
+        if L > kmin: M.tube([cv(q) for q in (0, .3, .62)], [lr, lr * .7, lr * .25], bark, 3, vscale=2, col=(.5,) * 3, u0=rnd.random())
+        lat = (side * cos(roll) + Z * sin(roll)) * rnd.choice((-1, 1))
+        spray(M, leafm, rnd.choice((0, 1)), cv(0), ax_, lat, L * 1.2, col, nrm, droop=dr * .35, fold=.22)
+        spray(M, leafm, 2, cv(0), ax_, -Z, L * 1.15, col, nrm, droop=dr * .3, segs=2)
+        o = hd + side * rnd.uniform(-.9, .9) - Z * .2; spray(M, leafm, rnd.choice((0, 1)), cv(-.02), o, Z.cross(o) + Z * rnd.uniform(-.8, .8), min(L * .7, 2.6), col, nrm, droop=.2, fold=.25, segs=2)   # short growth hides the trunk
+        for k in range(extra if L > 2 * kmin else (1 if L > kmin else 0)):                            # forks fill the plate and break its outline
+            q = rnd.uniform(.2, .75); a = rnd.uniform(.45, 1.05) * (1 if k % 2 else -1); o = hd * cos(a) + side * sin(a) + Z * rnd.uniform(-.35, .15); sz = L * rnd.uniform(.5, .8)
+            spray(M, leafm, rnd.choice((0, 1, 2)), cv(q), o, Z.cross(o) + Z * rnd.uniform(-.7, .7), sz, col, nrm, droop=.12, fold=.2, segs=2)
+    M.wind = None; tip = bow(TL * top); one = lambda tc, q: tuple(c * (.8 + .2 * tc) for c in hue)
+    if not spike:
+        for sd in (Vector((1, 0, 0)), Vector((.2, 1, 0))): spray(M, leafm, 3, tip - Z * R * .7, Z, sd, R * .95, one, lambda q: tuple((Vector((q.x - tip.x, q.y - tip.y, 0)) * .8 + Z * .5).normalized()), segs=2)
+    for i in range(stubs + (4 if spike else 0)):                                                       # dead limbs below the crown and on a dead top
+        t = t0 * rnd.uniform(.35, 1) if i < stubs else top + spike * rnd.uniform(.05, .7); a = rnd.random() * tau; hd = Vector((cos(a), sin(a), rnd.uniform(-.2, .25))); l = min(3, r0 * 3.5) * rnd.uniform(.4, 1.3); p = bow(TL * t) + hd * rad(TL * t) * .8
+        M.tube([p, p + hd * l * .55 - Z * l * .04, p + hd * l - Z * l * .25], [.03 + .05 * r0, .02 + .03 * r0, .01], 'bark_pine', 3, col=(.72, .7, .68), u0=rnd.random())
+    for i in range(sprouts):                                                                           # shoots breaking straight from old bark
+        t = t0 * rnd.uniform(.16, 1); a = rnd.random() * tau; hd = Vector((cos(a), sin(a), 0)); p = bow(TL * t) + hd * rad(TL * t) * .9; s = rnd.uniform(1., 2.4); b = tint(rnd, .6, .95)
+        for k in (-.5, .5): o = hd + Z.cross(hd) * k - Z * rnd.uniform(.1, .5); spray(M, leafm, rnd.choice((0, 1)), p, o, Z.cross(o) + Z * k, s, lambda tc, q: b, lambda q: tuple((hd + Z * .5).normalized()), droop=.25, segs=2)
+    M.build(name); return M.tris()
 
-def pine(name, H, r0, t0, reach, seed, lean=0.0, mid=False):
-    """Spire conifer: straight leader, whorls of real pine boughs that shorten upward, sag then lift at the tip. Each bough
-    is its limb plus the same scanned branch seen from above, from the side and three-quarter, so it reads as a layered
-    plate from the road and from below. mid=True: the 110-300 m LOD (two large cards per bough, no limbs)."""
-    def one():
-        rnd = random.Random(seed); M = Mesh(); TL = H + .4; base = Vector((0, 0, -.4))
-        ax = Vector((lean * cos(seed), lean * sin(seed), 1)).normalized(); fl = base_flare(.35, 5, seed)
-        n = 5 if mid else 16; ts = [(i / n) ** 1.3 for i in range(n + 1)]; pts = [base + ax * (TL * t) for t in ts]
-        def tcol(pos, i, a):
-            g = float(sstep(0, 1.2, pos.z)); return (.6 + .4 * g, .66 + .34 * g, .55 + .45 * g)
-        M.tube(pts, [max(r0 * (1 - t) ** .85, .025) for t in ts], 'bark_pine', 6 if mid else 10, urep=2, vscale=1.6, col=tcol, radf=lambda i, a: fl(pts[i].z, a))
-        nw = 16 if mid else 30
-        # Whorls bunch into ~10 tiers with open gaps between them showing the trunk; each tier has its own reach and
-        # a thin side, so the silhouette is ragged rather than a clean cone. Same rnd stream for hero and mid.
-        trnd = random.Random(seed * 7 + 1); nt = 10
-        tier_len = [trnd.uniform(.68, 1.3) for _ in range(nt)]; tier_gap = [trnd.random() * tau for _ in range(nt)]
-        for k in range(nw):
-            minor = not mid and k % 2 == 1; nb = 4 if mid or minor else 6                                     # full whorls alternate with lighter internodal ones
-            ti = min(int(k * nt / nw), nt - 1); fk = (k * nt / nw) - ti
-            u = min(((ti + fk * .45) / (nt - .55)), 1.) ** .92; t = t0 + (.985 - t0) * u + rnd.uniform(-.004, .004); p0 = base + ax * (TL * t); rt = r0 * (1 - t) ** .85
-            for j in range(nb):
-                phi = k * 2.39996 + tau * j / nb + rnd.uniform(-.3, .3); hd = Vector((cos(phi), sin(phi), 0)); side = Z.cross(hd)
-                thin = cos(phi - tier_gap[ti]) > .55
-                if thin and u < .85 and rnd.random() < .6: continue
-                L = (reach * 1.3 * (1 - u) ** .8 + .6) * (.7 + .3 * float(sstep(0, .12, u))) * rnd.uniform(.78, 1.12) * (.6 if minor else 1) * tier_len[ti] * (.65 if thin else 1)
-                s0 = .55 - .75 * u + rnd.uniform(-.15, .15); s1 = rnd.uniform(.35, .65)
-                if not mid and u < .15 and rnd.random() < .25: continue                                    # storm gaps low in the crown
-                cv = lambda q: p0 + hd * (rt * .5 + L * q) + Z * (L * (-s0 * q + (s0 + s1) * q ** 3 / 3))
-                b = tint(rnd, .8, 1.06)
-                def col(tc, p, b=b, p0=p0, L=L, u=u):
-                    d = p - p0; kk = (.5 + .5 * float(sstep(.1, .95, hypot(d.x, d.y) / L))) * (.8 + .2 * u); return (b[0] * kk, b[1] * kk, b[2] * kk * 1.04)
-                nrm = lambda p, p0=p0: tuple((Vector((p.x - p0.x, p.y - p0.y, 0)).normalized() * .55 + Z * .75).normalized())
-                axis = cv(1) - cv(0)
-                S = L * 1.08 * (1.25 if mid else 1)
-                if mid:
-                    spray(M, rnd, 'leaf_pine', rnd.choice((0, 3)), cv(.05), axis, -side, S, 0, col, nrm, 1)
-                    spray(M, rnd, 'leaf_pine', 1, cv(.05), axis, -Z, S, 0, col, nrm, 1)
-                    continue
-                M.tube([cv(q) for q in (0, .22, .44, .66, .88)], [max(.015 * L * (1 - q), .01) for q in (0, .22, .44, .66, .88)], 'bark_pine', 4, vscale=1, col=(.27, .25, .24), u0=rnd.random())
-                lat = -side if rnd.random() < .5 else side
-                spray(M, rnd, 'leaf_pine', rnd.choice((0, 3)), cv(.02), axis, lat, S, -.06, col, nrm, 3)
-                spray(M, rnd, 'leaf_pine', 1, cv(.02), axis, -Z, S, -.04, col, nrm, 3)
-                spray(M, rnd, 'leaf_pine', 2, cv(.02), axis, -side * .8 - Z * .6, S * .95, -.05, col, nrm, 2)
-                if L > 2.2:                                                                                # a second, smaller plate fills the bough
-                    a = rnd.uniform(.35, .7) * rnd.choice((-1, 1)); o = hd * cos(a) + side * sin(a)
-                    spray(M, rnd, 'leaf_pine', rnd.choice((0, 3)), cv(.4), o + Z * (axis.z / max(axis.length, .1)), Z.cross(o), S * .55, .05, col, nrm, 2)
-        tip = base + ax * TL; m_ = lambda tc, p: (1, 1, 1); n_ = lambda p: (0, 0, 1)
-        for sd in (Vector((1, 0, 0)), Vector((0, 1, 0))): spray(M, rnd, 'leaf_pine', 1, tip - Z * 1.6, Z, sd, 2.6, 0, m_, lambda p: tuple((Vector((p.x, p.y, 0)) * .5 + Z).normalized()), 2)
-        if not mid:
-            for i in range(9):                                                                            # dead stubs under the crown
-                t = t0 * rnd.uniform(.4, .98); a = rnd.random() * tau; hd = Vector((cos(a), sin(a), 0)); l = rnd.uniform(.5, 2.2); p = base + ax * (TL * t)
-                M.tube([p, p + hd * l * .5 - Z * l * .06, p + hd * l - Z * l * .28], [.05, .035, .012], 'bark_pine', 3, col=(.72, .7, .68), u0=rnd.random())
-        M.build(name); return M.tris()
-    return one()
+def snag(name, H, r0, seed):
+    """Dead standing trunk: grey, barkless, snapped off, with the stubs of its limbs."""
+    rnd = random.Random(seed); M = Mesh(); n = 12; sides = 20; fl = base_flare(.4, 5, seed); pts = [Vector((.25 * sin(i * .5), 0, H * (i / n) ** 1.2 - .3)) for i in range(n + 1)]
+    ring = M.tube(pts, [r0 * (1 - .55 * i / n) for i in range(n + 1)], 'bark_pine', sides, urep=2, vscale=2.5, col=lambda p, i, a: ((.68, .82, .92) if p.z > 1.5 else (.45, .56, .5)), radf=lambda i, a: fl(pts[i].z, a))[-1]
+    for i in ring[:-1]: v = M.v[i]; M.v[i] = (v[0], v[1], v[2] + rnd.uniform(-.8, 1.5) * r0 * 2)
+    M.v[ring[-1]] = M.v[ring[0]]
+    for i in range(12):
+        z = H * rnd.uniform(.3, .95); a = rnd.random() * tau; hd = Vector((cos(a), sin(a), rnd.uniform(-.1, .5))).normalized(); l = rnd.uniform(.5, 3.4); p = Vector((0, 0, z)) + hd * r0 * .4
+        w = Vector((rnd.uniform(-.2, .2), rnd.uniform(-.2, .2), 0)) * l; M.tube([p, p + hd * l * .3, p + hd * l * .65 + w * .5 - Z * l * .05, p + hd * l + w - Z * l * .22], [.1, .07, .045, .015], 'bark_pine', 5, col=(.62, .75, .84), u0=rnd.random())
+    M.build(name); return M.tris()
 
 def birch(H, lean, ph):
-    return dict(H=H, r0=.19, lean=lean, bark='bark_birch', leafm='leaf_birch', atlas=(2, 2), tiles=4, fartile=3, flare=base_flare(.3, 4, ph), mossz=.6,
+    return dict(H=H, r0=.19, lean=lean, bark='bark_birch', leafm='leaf_birch', atlas=(2, 2), tiles=4, flare=base_flare(.3, 4, ph), mossz=.6,
                 twiglv=2, twigcol=(.30, .22, .19), rmin=.008, lv=[
         dict(segs=12, sides=8, wob=.035, tp=.8, urep=1, vscale=1.0),
         dict(n=15, t0=.3, t1=.96, ang=38, dang=10, len=lambda t, L: 1.6 + 3.6 * (1 - t), thick=.014, segs=5, sides=4, wob=.08, curve=(.25, -.55), vscale=1),
@@ -1105,7 +965,7 @@ def birch(H, lean, ph):
         dict(n=3, t0=.3, t1=.95, ang=45, dang=15, len=lambda t, L: L * .55, thick=.01, segs=2, sides=3, wob=.15, curve=(-.5, -.9), vscale=1,
              leaf=dict(n=4, t0=.15, ang=55, roll=1.4, size=1.25, droop=.4, cross=.35, hang=.45))])
 
-OAK = dict(H=18, trunk=.62, r0=.68, bark='bark_oak', leafm='leaf_oak', atlas=(2, 2), tiles=4, fartile=3, flare=base_flare(.5, 5, 1.0), mossz=2, farlv=1, lv=[
+OAK = dict(H=18, trunk=.62, r0=.68, bark='bark_oak', leafm='leaf_oak', atlas=(2, 2), tiles=4, flare=base_flare(.5, 5, 1.0), mossz=2, lv=[
     dict(segs=9, sides=10, wob=.07, tp=.55, urep=2, vscale=1.5),
     dict(n=7, t0=.28, t1=1.0, ang=58, dang=14, len=lambda t, L: 9.5 - 2.5 * t, thick=.034, segs=7, sides=6, wob=.2, curve=(.1, .55), vscale=1.2),
     dict(n=5, t0=.3, t1=.97, ang=52, dang=18, len=lambda t, L: L * .52 * (1 - .3 * t), thick=.03, segs=4, sides=4, wob=.24, curve=(0, .3), vscale=1,
@@ -1113,61 +973,56 @@ OAK = dict(H=18, trunk=.62, r0=.68, bark='bark_oak', leafm='leaf_oak', atlas=(2,
     dict(n=5, t0=.2, t1=.97, ang=50, dang=20, len=lambda t, L: L * .5, thick=.025, segs=2, sides=3, wob=.22, curve=(0, .2), vscale=1,
          leaf=dict(n=6, t0=.1, ang=65, roll=1.5, size=1.8, droop=.28, cross=.45))])
 
-WILLOW = dict(H=12, trunk=.42, r0=.5, lean=.12, bark='bark_willow', leafm='leaf_willow', atlas=(4, 1), tiles=4, fartile=3, flare=base_flare(.45, 4, 2.0), mossz=2, farlv=1,
-              farw=.8, farmax=2.4, lv=[
+WILLOW = dict(H=12, trunk=.42, r0=.5, lean=.12, bark='bark_willow', leafm='leaf_willow', atlas=(4, 1), tiles=4, flare=base_flare(.45, 4, 2.0), mossz=2,
+              lv=[
     dict(segs=6, sides=9, wob=.07, tp=.4, urep=2, vscale=1.5),
-    dict(n=7, t0=.45, t1=1.0, ang=42, dang=12, len=lambda t, L: 7.5, thick=.032, segs=7, sides=5, wob=.1, curve=(.55, -.5), vscale=1.2),
+    dict(n=8, t0=.45, t1=1.0, ang=36, dang=20, len=lambda t, L: 4.6 + 3.4 * t, thick=.032, segs=7, sides=5, wob=.1, curve=(.55, -.5), vscale=1.2),
     dict(n=6, t0=.3, t1=.97, ang=50, dang=15, len=lambda t, L: L * .55 * (1 - .3 * t), thick=.022, segs=4, sides=3, wob=.1, curve=(.1, -.8), vscale=1,
-         leaf=dict(n=3, t0=.3, ang=50, roll=1.5, size=4.2, asp=.3, droop=.5, hang=1, hlen=1.5, hasp=.26)),
+         leaf=dict(n=5, t0=.15, ang=50, roll=1.5, size=3.8, asp=.3, droop=.5, hang=.8, hlen=1.35, hasp=.24)),
     dict(n=3, t0=.3, t1=.95, ang=45, dang=15, len=lambda t, L: L * .6, thick=.02, segs=3, sides=3, wob=.1, curve=(0, -1.1), vscale=1,
-         leaf=dict(n=5, t0=.1, ang=50, roll=1.5, size=4.2, asp=.3, droop=.5, hang=1, hlen=1.5, hasp=.26))])
+         leaf=dict(n=7, t0=.05, ang=50, roll=1.5, size=3.8, asp=.3, droop=.5, hang=.8, hlen=1.35, hasp=.24))])
 
-def impostors():
-    """<Tree>_far: three crossed cards that show the hero tree itself, rendered under a white sky (albedo x occlusion) into
-    one shared atlas. Vertex normals are bent outward and up so a card shades like the crown it stands for."""
-    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 32; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 48
+BROAD = ('Birch_A', 'Birch_B', 'Oak_A', 'Oak_B', 'Willow_A', 'Willow_B')
+def impostors(names):
+    """<Tree>_far: one quad that impostor.gdshader turns to the camera. The shared atlas holds the hero tree itself from four sides
+    45 degrees apart (seen from behind each is its own mirror image): albedo x sky occlusion and camera-space normals. UV spans the first
+    view, UV2 is the step to the next and the first view's left edge."""
+    sc = bpy.context.scene; sc.render.engine = 'CYCLES'; sc.cycles.samples = 16; sc.cycles.use_denoising = False; sc.cycles.transparent_max_bounces = 48
     sc.render.film_transparent = True; sc.view_settings.view_transform = 'Standard'; sc.render.resolution_percentage = 100
     sc.render.image_settings.file_format = 'PNG'; sc.render.image_settings.color_mode = 'RGBA'
     w = bpy.data.worlds.new('w'); sc.world = w
     if not w.node_tree: w.use_nodes = True
-    next(n for n in w.node_tree.nodes if n.type == 'BACKGROUND').inputs[0].default_value = (1, 1, 1, 1)
     cam = bpy.data.objects.new('c', bpy.data.cameras.new('c')); sc.collection.objects.link(cam); sc.camera = cam; cam.data.type = 'ORTHO'; cam.data.clip_end = 1000
-    cols = [[['Sequoia_A']], [['Sequoia_B']], [['Pine_A', 'Pine_B'], ['Oak_A'], ['Willow_A', 'Birch_A', 'Birch_B']]]; A = 4096; dim = {}
-    for col in cols:
-        for row in col:
-            for nm in row:
-                co = np.array([v.co for v in bpy.data.objects[nm].data.vertices]); dim[nm] = (float(np.abs(co[:, 0]).max()) + .3, float(co[:, 2].max()) + .3)
-    for s in range(60, 17, -1):                              # the densest pixels-per-metre whose shelves fit the atlas
-        px = lambda nm: (int(2 * dim[nm][0] * s), int(dim[nm][1] * s)); slot = {}; x = 0; fits = True
-        for col in cols:
-            y = 0; cw = 0
-            for row in col:
-                rx = x
-                for nm in row: slot[nm] = (rx, y); rx += px(nm)[0] + 4
-                cw = max(cw, rx - x); y += max(px(nm)[1] for nm in row) + 4
-            fits &= y <= A; x += cw
-        if fits and x <= A: break
+    A = 4096; dim = {}; pad = 6
+    for nm in names:
+        co = np.array([v.co for v in bpy.data.objects[nm].data.vertices]); dim[nm] = (float(np.hypot(co[:, 0], co[:, 1]).max()) + .1, float(co[:, 2].max()) + .1)
+    big = max(h for _, h in dim.values())
+    for top in range(1400, 500, -20):                        # tallest tile whose shelves fit; short trees get more pixels per metre than tall ones
+        px = {}; slot = {}; x = y = sh = 0
+        for nm, (R, H) in dim.items(): h = int(top * (H / big) ** .35); px[nm] = (int(h * 2 * R / H), h)
+        for nm in sorted(names, key=lambda k: -px[k][1]):
+            w4 = 4 * (px[nm][0] + pad)
+            if x + w4 > A: x = 0; y += sh; sh = 0
+            slot[nm] = (x, y); x += w4; sh = max(sh, px[nm][1] + pad)
+        if y + sh <= A and max(4 * (p[0] + pad) for p in px.values()) <= A: break
     at = np.zeros((A, A, 4), np.float32); an = np.zeros((A, A, 3), np.float32); an[:] = (.5, .5, 1)
     for nm, (x0, y0) in slot.items():
         for o in sc.objects: o.hide_render = o.name != nm
-        R, H = dim[nm]; pw, ph = px(nm); sc.render.resolution_x = pw; sc.render.resolution_y = ph
-        cam.data.ortho_scale = max(2 * R, H); cam.location = (0, -300, H / 2); cam.rotation_euler = (pi / 2, 0, 0)
-        two_pass(sc, os.path.join(TMP, 'impostor'), [bpy.data.objects[nm]])                     # albedo x sky occlusion, and the crown's own normals
-        at[y0:y0 + ph, x0:x0 + pw] = load(os.path.join(TMP, 'impostor_alb.png')); an[y0:y0 + ph, x0:x0 + pw] = load(os.path.join(TMP, 'impostor_nrm.png'))[..., :3]
-        M = Mesh(); u0, v0, u1, v1 = x0 / A, y0 / A, (x0 + pw) / A, (y0 + ph) / A
-        for k in range(3):
-            a = pi * k / 3; d = Vector((cos(a), sin(a), 0)); nf = Vector((-sin(a), cos(a), 0)); cs = []
-            for t in (-1, 0, 1):
-                u = u0 + (u1 - u0) * (.5 + .5 * t); n0 = (nf * .8 + Z * .25 + d * t * .2).normalized(); n1 = (nf * .7 + Z * .5 + d * t * .2).normalized()   # the normal map carries the crown's form
-                cs.append((M.vert(d * R * t, (u, v0), (.8, .8, .8), tuple(n0)), M.vert(d * R * t + Z * H, (u, v1), (1, 1, 1), tuple(n1))))
-            for i in (0, 1): M.face((cs[i][0], cs[i + 1][0], cs[i + 1][1], cs[i][1]), 'leaf_far')
-        T[nm + '_far'] = M.tris(); slot[nm] = M
-    for o in sc.objects: o.hide_render = False
+        R, H = dim[nm]; pw, ph = px[nm]; sc.render.resolution_x = pw; sc.render.resolution_y = ph; cam.data.ortho_scale = max(2 * R, H)
+        for k in range(4):
+            a = pi * k / 4; cam.location = (300 * sin(a), -300 * cos(a), H / 2); cam.rotation_euler = (pi / 2, 0, a); xk = x0 + k * (pw + pad)
+            two_pass(sc, os.path.join(TMP, 'impostor'), [bpy.data.objects[nm]])
+            alb = load(os.path.join(TMP, 'impostor_alb.png'))
+            if nm in BROAD: alb[..., :3] = np.minimum(alb[..., :3] * 1.28, 1)          # deep leafy crowns bake darker than their sunlit skin looks
+            at[y0:y0 + ph, xk:xk + pw] = alb; an[y0:y0 + ph, xk:xk + pw] = load(os.path.join(TMP, 'impostor_nrm.png'))[..., :3]
+        M = Mesh(); M.wind = lambda p: ((pw + pad) / A, x0 / A)
+        c = [M.vert((R * i, 0, H * j), ((x0 + pw * (.5 + .5 * i)) / A, (y0 + ph * j) / A), (1, 1, 1), (0, -1, 0)) for i, j in ((-1, 0), (1, 0), (1, 1), (-1, 1))]
+        M.face(c, 'leaf_far'); slot[nm] = (M, None)
+    print('impostor tile', top, 'px')
     al = at[..., 3]; mean = (at[..., :3] * al[..., None]).sum((0, 1)) / al.sum(); at[..., :3] = np.where(al[..., None] > .03, at[..., :3], mean)   # no dark fringe in the mips
-    at[..., :3] = 1 - (1 - at[..., :3]) ** 1.8                                                # sky-only light is dim: lift it to the hero trees' sunlit level
     an[al < .03] = (.5, .5, 1)
     material('leaf_far', save(at[..., :3], os.path.join(TMP, 'leaf_far_albedo.png'), alpha=al), save(an, os.path.join(TMP, 'leaf_far_normal.jpg'), data=True), .9, cut=True)
-    for nm, M in slot.items(): M.build(nm + '_far')
+    for nm, (M, _) in slot.items(): M.build(nm + '_far')
 
 # ---------------------------------------------------------------- understory
 UND = lambda i: tile_rect(i, 4, 4)
@@ -1350,7 +1205,7 @@ def cliff(name, seed, layers, columns, tintf, mat):
     for j in range(nz + 1):
         z = H * j / nz - .5; row = []; yr = []
         for i in range(nx + 1):
-            th = tau * (i % nx) / nx; P = Vector((cos(th) * R, sin(th) * R, z))
+            th = tau * (i % nx) / nx; P = Vector((cos(th) * R, sin(th) * R, z)); ztop = .86 + .16 * noise.noise(Vector((P.x * .2, P.y * .2, 7)) + off) + .03 * noise.noise(P * .6 + off)     # an uneven brow, never above the shelf
             big = noise.fractal(P * .07 + off, 1.0, 2.0, 4); med = noise.fractal(P * .3 + off, 1.0, 2.0, 3)
             L = lay[int((z + 4 + 1.6 * noise.noise(P * .1 + off)) * 4) % 400]
             C = colv[int((i % nx) * 4 + 9 * noise.noise(Vector((P.x * .15, P.y * .15, z * .22)) + off)) % (nx * 4)]
@@ -1360,7 +1215,7 @@ def cliff(name, seed, layers, columns, tintf, mat):
             e = min(1, min(i, nx - i) / 4); e = e * e * (3 - 2 * e)     # every cliff shares one edge profile, so A and B also abut
             y = (-D / 2 + 2.6 + 3.0 * (max(z, 0) / H) ** 1.15) * (1 - e) + y * e
             y = min(max(y, -D / 2), D / 2 - 1.5); yr.append(y)
-            row.append((Vector((-W / 2 + W * i / nx, y, z)), L, C))
+            row.append((Vector((-W / 2 + W * i / nx, y, z * (1 + (ztop - 1) * (max(z, 0) / H) ** 2))), L, C))
         grid.append(row); ys.append(yr)
     vid = []
     for j, row in enumerate(grid):
@@ -1377,12 +1232,8 @@ def cliff(name, seed, layers, columns, tintf, mat):
         vid.append(r)
     for j in range(nz):
         for i in range(nx): M.face((vid[j][i], vid[j][i + 1], vid[j + 1][i + 1], vid[j + 1][i]), mat)
-    cap = []
-    for i in range(nx + 1):                                   # mossy top shelf back to y=+D/2
-        p = grid[nz][i][0]; x = p.x
-        a = M.vert(p, (x / 4, p.y / 4), (.8, .85, .75)); b = M.vert((x, D / 2, p.z + .6 * noise.noise(Vector((cos(tau * (i % nx) / nx) * R, sin(tau * (i % nx) / nx) * R, 50)) * .3)), (x / 4, D / 8), (.8, .85, .75))
-        cap.append((a, b))
-    for i in range(nx): M.face((cap[i][0], cap[i + 1][0], cap[i + 1][1], cap[i][1]), 'rock_mossy')
+    cap = [M.vert((p.x, D / 2, p.z - 7), (p.x / W + .5, (p.z + D) / W), (.8, .82, .8)) for p, _, _ in grid[nz]]      # the top falls away to the back
+    for i in range(nx): M.face((vid[nz][i], vid[nz][i + 1], cap[i + 1], cap[i]), mat)
     M.build(name, sharp=48); return M.tris()
 
 def endcap(M, ring, centre, R):
@@ -1440,41 +1291,48 @@ def log(name, L=18.0, r0=1.55, seed=5, decay=0.0, root=True):
             a = tau * (k + rnd.random() * .5) / 11; d = Vector((-.45, cos(a), sin(a) * .85)).normalized(); l = R * rnd.uniform(.25, .65)
             p0 = b + Vector((0, cos(a), sin(a) * .85)) * R * .6
             if p0.z < -.2: continue
-            M.tube([p0, p0 + d * l * .5 + Vector((0, 0, -.1)), p0 + d * l], [.16 * r0 / 1.55 + .05, .1 * r0 / 1.55 + .03, .015], 'bark_sequoia', 5, vscale=2, col=(.42, .38, .34), u0=rnd.random())
+            w = Vector((rnd.uniform(-.3, .3), rnd.uniform(-.5, .5), rnd.uniform(-.6, .1))) * l; q = r0 / 1.55
+            M.tube([p0, p0 + d * l * .4 + w * .15, p0 + d * l * .75 + w * .5, p0 + d * l + w], [.17 * q + .05, .11 * q + .03, .06 * q + .015, .02], 'bark_sequoia', 8, vscale=2, col=(.42, .38, .34), u0=rnd.random())
     for t, a in ((.3, 1.2), (.55, 2.0), (.75, .9)):                                 # branch stubs
         if decay and t > .5: continue
         p = pts[int(t * n)]; d = Vector((.2, cos(a), sin(a))).normalized(); rr = rads[int(t * n)]
-        M.tube([p, p + d * rr * 1.25, p + d * (rr + 1.2 * r0 / 1.55)], [.3 * r0 / 1.55, .26 * r0 / 1.55, .1], 'bark_sequoia', 6, vscale=2, col=(.8, .8, .8))
+        q = r0 / 1.55; stub = M.tube([p + d * rr * .7, p + d * rr * 1.02, p + d * (rr + .22 * q), p + d * (rr + .62 * q)], [.46 * q, .33 * q, .25 * q, .21 * q], 'bark_sequoia', 10, vscale=2, col=(.7, .7, .7))[-1]
+        for vi in stub[:-1]: M.v[vi] = tuple(Vector(M.v[vi]) + d * rnd.uniform(-.25, .2) * q)
+        M.v[stub[-1]] = M.v[stub[0]]; endcap(M, stub, p + d * (rr + .5 * q), 1)
     M.build(name); return M.tris()
 
 def stump(name):
-    rnd = random.Random(9); M = Mesh(); sides = 28; fl = fluted(2.2)
-    zs = [-.4, .15, .5, 1.0, 1.6, 2.2, 2.8]; pts = [Vector((0, 0, z)) for z in zs]
+    rnd = random.Random(9); M = Mesh(); sides = 72; fl = fluted(2.2)
+    zs = [-.4, -.1, .15, .35, .55, .8, 1.1, 1.5, 2.0, 2.5, 2.8]; pts = [Vector((0, 0, z)) for z in zs]
     def col(pos, i, a):
         g = min(1, max(0, pos.z / 1.4)); c = fl(pos.z, a)[1] * (.5 + .5 * g); return (c * (.86 + .14 * g), c * (.9 + .1 * g), c * (.78 + .22 * g))
-    rings = M.tube(pts, [1.7 - .06 * z for z in zs], lambda i, k: 'bark_sequoia_moss' if i < 5 else 'bark_sequoia', sides,
+    rings = M.tube(pts, [1.7 - .06 * z for z in zs], lambda i, k: 'bark_sequoia_moss' if i < 8 else 'bark_sequoia', sides,
                    urep=4, vscale=3, col=col, radf=lambda i, a: fl(zs[i] * .8, a)[0])
     for k, vi in enumerate(rings[-1][:-1]):
-        v = M.v[vi]; M.v[vi] = (v[0], v[1], v[2] + .5 * noise.noise(Vector((k * .45, 0, 3))) + (.4 if k % 9 == 4 else 0) * rnd.random())
+        v = M.v[vi]; M.v[vi] = (v[0], v[1], v[2] + .5 * noise.noise(Vector((k * .175, 0, 3))) + (.4 if k % 23 == 4 else 0) * rnd.random())
     M.v[rings[-1][-1]] = M.v[rings[-1][0]]
     endcap(M, rings[-1], Vector((0, 0, 2.45)), 1)
     M.build(name); return M.tris()
 
 # ---------------------------------------------------------------- build everything
-# real branches for the conifers (rendering resets the scene, so these come first too)
-FB = bough_sprites('fir_sapling_medium', 'fir_sapling_medium_a_LOD0', [(5.55, 5.95, 0.0), (3.8, 4.2, 3.93), (5.9, 6.3, 5.5), (6.6, 7.0, 3.14), (4.5, 4.9, 0.0)])
-PB = bough_sprites('pine_sapling_medium', 'pine_sapling_medium_a_LOD0', [(6.6, 7.0, 5.5), (7.7, 8.1, .79), (9.45, 9.85, 2.36), (3.85, 4.25, .79), (8.4, 8.8, 3.14)], reach=.04)
-if os.environ.get('FLORA_ONLY') == 'boughs': raise SystemExit
+# (the branch atlases render first: that resets the scene)
+BRANCH = {'leaf_sequoia': branch_atlas('leaf_sequoia', *FIR, (.27, .33, .21)), 'leaf_pine': branch_atlas('leaf_pine', *PIN, (.25, .31, .19))}
 build_textures()
 T = {}
-T['Sequoia_A'] = sequoia('Sequoia_A', 78, 3.0, .4, 1); T['Sequoia_B'] = sequoia('Sequoia_B', 68, 2.6, 2.1, 2, .02)
-T['Sequoia_A_mid'] = sequoia('Sequoia_A_mid', 78, 3.0, .4, 1, mid=True); T['Sequoia_B_mid'] = sequoia('Sequoia_B_mid', 68, 2.6, 2.1, 2, .02, mid=True)
-T['Pine_A'] = pine('Pine_A', 32, .46, .32, 5.6, 3); T['Pine_B'] = pine('Pine_B', 26, .4, .5, 4.6, 4, .03)
-T['Pine_A_mid'] = pine('Pine_A_mid', 32, .46, .32, 5.6, 3, mid=True); T['Pine_B_mid'] = pine('Pine_B_mid', 26, .4, .5, 4.6, 4, .03, mid=True)
-for nm, S, seed in (('Birch_A', birch(17, .05, 0), 5), ('Birch_B', birch(14.5, .1, 2), 6), ('Oak_A', OAK, 7), ('Willow_A', WILLOW, 8)):
-    T[nm] = grow(nm, S, seed)
-    T[nm + '_mid'] = grow(nm + '_mid', S, seed, MIDK[nm])
-impostors()
+RED = dict(bark='bark_sequoia', moss='bark_sequoia_moss', urep=4)
+T['Sequoia_A'] = conifer('Sequoia_A', 78, 2.5, 1, .25, 8.2, 132, fl=fluted(.4), sides=36, rings=17, taper=1, shape=.5, rise=(-.4, .5), sprouts=9, extra=5, **RED)
+T['Sequoia_B'] = conifer('Sequoia_B', 66, 2.7, 2, .3, 7.6, 104, fl=fluted(2.1), sides=36, rings=17, taper=.95, shape=.38, rise=(-.4, .3), patchy=.18, lean=.02, spike=.05, sprouts=12, extra=5, **RED)
+T['Sequoia_C'] = conifer('Sequoia_C', 44, .8, 3, .14, 5.6, 124, fl=fluted(1.2, .6), sides=18, rings=12, taper=1, shape=.8, rise=(-.35, .4), stubs=12, hue=(1.03, 1.05, .95), bark='bark_sequoia', urep=2)
+T['Sequoia_D'] = conifer('Sequoia_D', 70, 2.6, 9, .33, 8.8, 118, fl=fluted(3.3), sides=36, rings=17, taper=.9, shape=.27, rise=(-.5, .8), patchy=.05, lean=.03, spike=.12, sprouts=14, extra=5, **RED)   # storm-broken veteran, half its limbs gone
+T['Sequoia_E'] = conifer('Sequoia_E', 54, 1.35, 10, .05, 7.4, 150, fl=fluted(5.2, .8), sides=24, rings=14, taper=1, shape=1.1, rise=(-.3, .6), droop=.5, patchy=.4, extra=4, hue=(1.05, 1.06, .93), bark='bark_sequoia', urep=3)   # young, full to the ground
+T['Pine_A'] = conifer('Pine_A', 32, .36, 4, .05, 4.1, 168, bark='bark_pine', whorl=5, taper=1, shape=.85, rise=(-.3, .25), droop=.3, hue=(.95, .97, .92), stubs=14, urep=2)
+T['Pine_B'] = conifer('Pine_B', 24, .34, 5, .38, 4.8, 64, leafm='leaf_pine', bark='bark_pine', whorl=4, taper=.7, shape=.42, rise=(.1, .6), droop=.2, lean=.03, stubs=10, extra=4, urep=2)
+T['Pine_C'] = conifer('Pine_C', 27, .42, 13, .28, 4.9, 84, bark='bark_pine', whorl=3, taper=.7, shape=.25, rise=(-.35, .5), droop=.35, patchy=.03, lean=.05, spike=.16, stubs=16, extra=4, urep=2)   # old, lightning-topped
+T['Pine_D'] = conifer('Pine_D', 20, .27, 16, .02, 3.9, 132, bark='bark_pine', taper=.95, shape=1.15, rise=(-.25, .55), droop=.45, hue=(1.02, 1.05, .9), stubs=4, urep=2)   # open-grown, skirted
+T['Hemlock_A'] = conifer('Hemlock_A', 11, .13, 6, .07, 2.7, 58, bark='bark_oak', taper=.8, shape=.8, rise=(-.1, .3), droop=.45, sides=6, rings=6, hue=(1.08, 1.1, .9), stubs=4, kmin=.9)
+T['Snag_A'] = snag('Snag_A', 19, .75, 7)
+for nm, S, seed in (('Birch_A', birch(17, .05, 0), 5), ('Birch_B', birch(14.5, .1, 2), 6), ('Oak_A', OAK, 7), ('Oak_B', dict(OAK, H=14, trunk=.7, r0=.5, lean=.12), 12), ('Willow_A', WILLOW, 8), ('Willow_B', dict(WILLOW, H=9.5, trunk=.36, r0=.42, lean=.3), 23)): T[nm] = grow(nm, S, seed)
+TREES = list(T); impostors(TREES)
 T['Fern_A'] = scan_mesh('Fern_A', 'fern_02', 'fern_02_a', 'leaf_fern', (1.7, 1.7, .8), 560, sink=.02)
 T['Fern_B'] = scan_mesh('Fern_B', 'fern_02', 'fern_02_d', 'leaf_fern', (1.5, 1.4, .6), 560, sink=.02)
 T['Bush_A'] = bush('Bush_A', 1, 1.6, 1.1, 2); T['Bush_B'] = bush('Bush_B', 2, 2.4, 1.3, 3)
@@ -1494,16 +1352,12 @@ T['Boulder_A'] = scan_mesh('Boulder_A', 'namaqualand_boulder_04', 'boulder_04', 
 T['Boulder_B'] = scan_mesh('Boulder_B', 'namaqualand_boulder_03', 'boulder_03_LOD0', 'rock_boulder_b', (12, 9, 8.5), 5600, sink=.08)
 for d in GLTF.values():                                      # the rest of each scanned set is not shipped
     for o in d.values(): bpy.data.objects.remove(o)
-T['Cliff_A'] = cliff('Cliff_A', 1, 1.9, .5, lambda L, C, z: (1.0 - .06 * L, .94 + .04 * L, .88 + .08 * L), 'rock_cliff')            # canyon sandstone
-T['Cliff_B'] = cliff('Cliff_B', 2, .55, 1.9, lambda L, C, z: (.92 + .08 * C, .93 + .07 * C, .95 + .05 * C), 'rock_cliff_alpine')     # alpine granite
 T['Log_A'] = log('Log_A'); T['Log_B'] = log('Log_B', 8.0, .62, 11, 1.0, False); T['Stump_A'] = stump('Stump_A')
 
 for k, v in T.items(): print(f'{k:14s} {v:6d} tris')
 # Self-check: the contract other agents build against.
 for k, v in T.items():
-    if k.endswith('_far'): assert v <= 24, (k, v)
-    elif k.endswith('_mid'): assert v <= 1500, (k, v)
-    elif k.split('_')[0] in ('Sequoia', 'Pine', 'Birch', 'Oak', 'Willow'): assert 5000 <= v <= 22000, (k, v)
+    if k in TREES: assert 400 <= v <= 13000, (k, v)
     elif k.startswith(('GrassPatch', 'FlowerPatch')): assert 250 <= v <= 500, (k, v)
     elif k.split('_')[0] in ('Fern', 'Bush', 'Grass', 'Reed', 'Flower', 'Lily'): assert 60 <= v <= 600, (k, v)
     elif k.startswith('Rock'): assert v <= 1500, (k, v)

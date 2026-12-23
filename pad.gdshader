@@ -48,9 +48,11 @@ void fragment(){
 		float ax = abs(UV.x);
 		// Chevrons pointing along +s, scrolling forward.
 		float ph = fract((s + ax*3.2)/4.2 - TIME*2.2);
-		float chev = smoothstep(.0,.06,ph)*smoothstep(.42,.30,ph);
+		float chev = smoothstep(.0,.04,ph)*smoothstep(.28,.20,ph);
 		float edge = smoothstep(.82,.98,ax);
-		float spark = step(.985, h21(floor(vec2(UV.x*6., s*1.5)) + floor(TIME*10.)));
+		// Glints are round and soft: a whole lit cell showed as a grey square under the car.
+		vec2 cell = vec2(UV.x*6., s*1.5);
+		float spark = step(.985, h21(floor(cell) + floor(TIME*10.)))*pow(max(0.,1.-2.*length(fract(cell)-.5)),3.);
 		float grid = .12*smoothstep(.9,1.,abs(sin(s*3.14159)))*(1.-ax);
 		c = col_a*(chev*1.6*(1.-.35*ax) + .045 + grid) + mix(col_a,col_b,.5+.5*sin(s*.4-TIME*3.))*edge*1.8 + vec3(1.)*spark*.8;
 		c *= pulse;
@@ -61,8 +63,10 @@ void fragment(){
 		c = mix(col_b,col_a,h)*(1.-h)*(.5+1.1*scan)*shimmer*pulse;
 		c += col_a*smoothstep(.1,0.,h)*1.5;
 	}
-	c += (col_a+vec3(.25))*flash*(COLOR.r < .25 ? .45 : .35);
+	// Collected: a bright front runs down the pad ahead of the car; the deck itself never fills in.
+	float front = exp(-pow((s/34.-(1.-flash)*1.3)*16.,2.));
+	c += (col_a+vec3(.25))*flash*(.02+.3*front);
 	// Full energy reads from far down the road; under the car it would bloom out.
-	float near = abs(COLOR.r-.5) < .1 ? 1. : mix(.22, 1., smoothstep(8., 45., length(VERTEX)));
+	float near = abs(COLOR.r-.5) < .1 ? 1. : mix(.09, 1., smoothstep(12., 60., length(VERTEX)));
 	ALBEDO = c*ends*energy*near;
 }

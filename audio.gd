@@ -1,8 +1,7 @@
 extends Node
 ## Four stereo stems share a 16-bar clock. Mutes never restart the transport.
 static var music_enabled := true
-var mixer: AudioStreamGeneratorPlayback
-var voices=[]
+var mixer: AudioStreamPlaybackPolyphonic
 var race
 var loops := {}
 var clips := {}
@@ -67,17 +66,26 @@ var hk_last_s := 0.0
 var hk_creak := 5.0
 
 var was_airborne := false
+const PANS := 7
 
 # Damped suspension stroke and a shorter, higher chassis resonance at 32 kHz.
-func _touchdown() -> PackedVector2Array:
-	var pcm := PackedVector2Array()
-	pcm.resize(9600)
-	for i in pcm.size():
+func _touchdown() -> AudioStreamWAV:
+	var pcm := PackedByteArray()
+	pcm.resize(19200)
+	for i in 9600:
 		var t := i / 32000.0
 		var body := sin(TAU * (53. * t + .84 * (1. - exp(-68. * t))))
 		var ring := .28 * sin(TAU * 187. * t) * exp(-22. * t)
-		pcm[i] = Vector2.ONE * (body + ring) * (1. - exp(-850. * t)) * exp(-21. * t) * .72
-	return pcm
+		pcm.encode_s16(i * 2, int(clampf((body + ring) * (1. - exp(-850. * t)) * exp(-21. * t) * .72, -1., 1.) * 32767.))
+	return _wav(pcm, false)
+
+func _wav(data: PackedByteArray, stereo: bool) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 32000
+	wav.stereo = stereo
+	wav.data = data
+	return wav
 
 # Clean ElevenLabs commentary on the grid. The in-race copilot has its own
 # player, radio processing and priorities.
@@ -172,22 +180,26 @@ func _ready():
 	metering = "--audio-meter" in OS.get_cmdline_user_args()
 	get_tree().auto_accept_quit = false
 	for id in ["impact", "tier", "skill", "pass", "go", "tick", "finish", "surge"]:
-		var wav=_read(id,false)
-		var data=wav.data
-		var stride=4 if wav.stereo else 2
-		var pcm=PackedVector2Array()
-		pcm.resize(data.size()/stride)
-		for i in pcm.size():
-			var left=data.decode_s16(i*stride)/32768.
-			pcm[i]=Vector2(left,data.decode_s16(i*stride+2)/32768. if wav.stereo else left)
-		clips[id]=pcm
-		if id == "pass":
-			# Remove the baked stereo sweep before placing the rival in its lane.
-			var mono := PackedVector2Array()
-			mono.resize(pcm.size())
-			for i in pcm.size():
-				mono[i] = Vector2.ONE * (pcm[i].x + pcm[i].y) * .5
-			clips["rival"] = mono
+		clips[id]=_read(id,false)
+	# Rival flybys: the baked stereo sweep removed, then panned into PANS lanes (.707 headroom, restored by the play gain).
+	var source: AudioStreamWAV = clips["pass"]
+	var data := source.data
+	var stride := 4 if source.stereo else 2
+	var count := data.size() / stride
+	var mono := PackedFloat32Array()
+	mono.resize(count)
+	for i in count:
+		mono[i] = (data.decode_s16(i*stride) + data.decode_s16(i*stride+stride-2)) * .5
+	for p in PANS:
+		var pan := lerpf(-.85, .85, p/float(PANS-1))
+		var left := sqrt((1.-pan)*.5)
+		var right := sqrt((1.+pan)*.5)
+		var out := PackedByteArray()
+		out.resize(count*4)
+		for i in count:
+			out.encode_s16(i*4, int(mono[i]*left))
+			out.encode_s16(i*4+2, int(mono[i]*right))
+		clips["rival%d" % p] = _wav(out, true)
 	orbital = track.stage == "orbit"
 	if orbital:
 		# Two mechanical latches, rising coil pulses and the release transient.
@@ -228,13 +240,11 @@ func _ready():
 		loops[id] = player
 	var fx=AudioStreamPlayer.new()
 	fx.bus="SFX"
-	fx.stream=AudioStreamGenerator.new()
-	fx.stream.mix_rate=32000
-	# The mixer refills once per rendered frame. A phone's 70-110 ms spikes drained 65 ms and crackled.
-	fx.stream.buffer_length=.13 if OS.has_feature("mobile") else .065
+	fx.stream=AudioStreamPolyphonic.new()
+	fx.stream.polyphony=24
 	add_child(fx)
 	_fx=fx
-	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_curtain", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop"]:
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_dive", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop"]:
 		var vo_path := "res://tools/audio_assets/%s.wav" % id
 		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
 			voice_clips[id] = _read(id, false)
@@ -274,7 +284,7 @@ func _ready():
 			bed.volume_db = -80
 			add_child(bed)
 			loops[id] = bed
-		# Wave crashes, the curtain splash and the breach whoosh, from the existing SFX.
+		# Wave crashes, the tunnel seal and the breach whoosh, from the existing SFX.
 		for pair in [["crash", "sfx_mn_landing"], ["splash", "sfx_pr_underpass"], ["seal", "sfx_mn_airlock_in"], ["breach", "sfx_mn_mass_driver"], ["tick", "sfx_mn_tube_pass"]]:
 			var cue_player := AudioStreamPlayer.new()
 			cue_player.bus = "SFX"
@@ -452,6 +462,13 @@ func _update_radio(delta: float):
 		if _vo_cooldowns[id] <= 0.: _vo_cooldowns.erase(id)
 	_dispatch_radio()
 
+func _shot(id: String, gain: float, pitch: float):
+	if mixer != null and not stopping: mixer.play_stream(clips[id], 0., linear_to_db(gain), pitch, AudioServer.PLAYBACK_TYPE_DEFAULT, "SFX")
+
+# Menu feedback plays while the race is paused, from the recorded cues.
+func ui(id: String, pitch := 1., gain := .3):
+	_shot(id, gain, pitch)
+
 func cue(id: String, level: int = 1):
 	if not clips.has(id) or race.paused: return
 	# Vacuum is silent: no boost, pad, impact or score tones. Only the copilot radio and the chassis rumble remain.
@@ -459,37 +476,7 @@ func cue(id: String, level: int = 1):
 	if id in ["go","tick","finish","tier"]:
 		duck_time = maxf(duck_time, 1.1 if id=="finish" else .35)
 	var pitch=pow(2., (level-1)*(.25 if id=="tier" else .125))
-	voices.append([clips[id],0.,pitch,.45 if id in ["skill","pass"] else .7])
-
-# Reuse one stream across retries. One-shot polyphony does not allocate new
-# server playback objects for each crossing, overtake or tier change.
-func _fill_sfx():
-	if mixer == null: return
-	var count=mixer.get_frames_available()
-	if count==0: return
-	var out=PackedVector2Array()
-	out.resize(count)
-	for voice in voices:
-		var data:PackedVector2Array=voice[0]
-		var pos:float=voice[1]
-		var step:float=voice[2]
-		var gain:Vector2=voice[3] if voice[3] is Vector2 else Vector2.ONE * voice[3]
-		for i in count:
-			var j=int(pos)
-			if j+1>=data.size(): break
-			out[i]+=data[j].lerp(data[j+1],pos-j)*gain
-			pos+=step
-		voice[1]=pos
-	# Several skill awards can land on the same sample. Preserve stereo pan
-	# and leave ordinary cues untouched, then softly bound the sum below 1.
-	if voices.size() > 1:
-		for i in count:
-			var peak := maxf(absf(out[i].x),absf(out[i].y))
-			if peak > .72:
-				out[i] *= (.72+.26*tanh((peak-.72)/.26))/peak
-	for i in range(voices.size()-1,-1,-1):
-		if int(voices[i][1])+1>=voices[i][0].size(): voices.remove_at(i)
-	mixer.push_buffer(out)
+	_shot(id, .45 if id in ["skill","pass"] else .7, pitch)
 
 func _mix(id: String, gain: float, pitch: float, k: float):
 	var p: AudioStreamPlayer = loops[id]
@@ -511,7 +498,10 @@ func _process(delta):
 	var music := float(race.controls.options.get("Music",10))*.1*(0.35 if race.paused else 1.) if music_enabled else 0.
 	var track = race.track
 	if race.countdown > 0 and (last_count <= 0 or s < last_distance):
-		voices.clear()
+		if mixer != null:
+			_fx.stop()
+			_fx.play()
+			mixer = _fx.get_stream_playback()
 		if voice_player: voice_player.stop()
 		copilot_line = ""
 		copilot_timer = 0.0
@@ -530,12 +520,11 @@ func _process(delta):
 		for marker in moments:
 			if last_distance < marker and s >= marker:
 				var accent = moments[marker]
-				voices.append([clips[accent[0]],0.,pow(2.,accent[1]/12.),.52])
+				_shot(accent[0], .52, pow(2.,accent[1]/12.))
 				space_time = 1.2
 				duck_time = maxf(duck_time,.34)
 				lift_time = 2.4
 	_mix_events(s, power, racing)
-	_fill_sfx()
 	var ducked: bool = voice_player.playing or duck_time > 0. or race.countdown > 0.
 	var music_db := AudioServer.get_bus_volume_db(music_bus)
 	AudioServer.set_bus_volume_db(music_bus, lerpf(music_db,-10. if ducked else -3.,1.-exp(-delta*(75. if ducked else 4.))))
@@ -577,7 +566,7 @@ func _process(delta):
 		for hop in track.HOPS:
 			if last_distance < hop[1] and s >= hop[1]: custom_landing = true
 	if orbit==0. and was_airborne and not airborne and not custom_landing and racing and not race.paused and vac_out < .5:
-		voices.append([clips["touchdown"],0.,.88+.2*v,.26+.24*v])
+		_shot("touchdown", .26+.24*v, .88+.2*v)
 	was_airborne = airborne and racing
 	last_distance = s
 	var load_pitch := .14*power - (.12 if race.braking else 0.)
@@ -634,12 +623,12 @@ func _preserve_mix(delta: float, s: float, v: float, racing: bool):
 			if pr_last_s < hear and s >= hear: _play(pr_cues["launch_rumble"])
 	pr_last_s = s
 
-# Storm beds on the wall; under the curtain everything outside muffles to a deep hum;
+# Storm beds on the wall; in the dive tunnel everything outside muffles to a deep hum;
 # the breach throws it all open again with a whoosh and the music swelling back.
 func _ocean_mix(delta: float, s: float, v: float, racing: bool):
 	var track = race.track
-	var under: float = track.submerged(s)
-	var storm := 1. - smoothstep(track.OCEAN_CURTAIN - 60., track.OCEAN_CURTAIN, s)
+	var under: float = float(s > track.OCEAN_PORTAL + 20. and s < track.SUBMERGED[0][1])
+	var storm := 1. - smoothstep(track.OCEAN_PORTAL - 20., track.OCEAN_PORTAL + 70., s)
 	var city := smoothstep(track.GAP_START, track.GAP_END + 200., s)
 	var calm := (1. if not race.paused else .5)
 	var k := 1. - exp(-delta / .35)
@@ -657,11 +646,7 @@ func _ocean_mix(delta: float, s: float, v: float, racing: bool):
 			c.pitch_scale = randf_range(.42, .58)
 			c.volume_db = randf_range(-6., -1.)
 			_play(c)
-		var cur: float = track.OCEAN_CURTAIN
-		if oc_last_s < cur and s >= cur:
-			oc_cues["splash"].pitch_scale = .7
-			oc_cues["splash"].volume_db = 2.
-			_play(oc_cues["splash"])
+		if oc_last_s < track.OCEAN_PORTAL and s >= track.OCEAN_PORTAL:
 			oc_cues["seal"].pitch_scale = .55
 			_play(oc_cues["seal"])
 		var breach: float = track.SUBMERGED[0][1]
@@ -789,7 +774,7 @@ func _moon_mix(delta: float, s: float, v: float, racing: bool):
 	if klaxon.playing and klaxon_left <= 0. and not critical: klaxon.stop()
 	elif critical and not klaxon.playing: _play(klaxon)
 	klaxon.volume_db = -12.
-	_fx.volume_linear = 1. - vac_out
+	_fx.volume_linear = 1. if race.paused else 1. - vac_out # menus stay audible in vacuum
 	var dawn: AudioStreamPlayer = loops["dawn"]
 	var in_tube := 1. - vac_out
 	var dunes: bool = (s > 300. and s < 1900.) or (s > 4400. and s < 6800.)
@@ -850,7 +835,7 @@ func _mix_events(s: float, power: float, racing: bool):
 			var gain := .58 / (1. + .09*absf(lane))
 			var relative := absf(race._ai_v[i] - race.speed)
 			var pitch := clampf(.78 + relative*.006,.78,1.42)
-			voices.append([clips["rival"],0.,pitch,Vector2(sqrt(1.-pan),sqrt(1.+pan))*gain])
+			_shot("rival%d" % roundi((pan+.85)/1.7*(PANS-1)), gain*1.414, pitch)
 			last_pass = race.elapsed
 		last_gaps[i] = gap
 	for gate in [72, race.track.MID, 5710, race.track.HIGH, race.track.length_m]:
@@ -859,7 +844,7 @@ func _mix_events(s: float, power: float, racing: bool):
 		if s>3200. and floori(s/320.)>floori(last_distance/320.): flyby=true
 	elif floori((s-120.)/164.) > floori((last_distance-120.)/164.): flyby = true
 	if flyby and racing and race.elapsed-last_pass > .32:
-		if vac_out < .5: voices.append([clips["pass"],0.,.76+.0025*race.speed,.28])
+		if vac_out < .5: _shot("pass", .28, .76+.0025*race.speed)
 		last_pass = race.elapsed
 
 func _notification(what):

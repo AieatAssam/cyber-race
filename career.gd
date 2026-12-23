@@ -5,17 +5,18 @@ const ITEMS = ["Lunar", "Solar flare", "Alpine", "Rosé", "Reactor", "Ultraviole
 const COST = [0,500,900,1500,2250,3200,4500,6000,8000,100,350,750,1350,2000,2600]
 const LIVERY = ["eff9ff","ff822e","36baff","ff4088","d3ff42","9b68ff","323650","f54430","62ffd6","252b38","accaff","bda990","542068","8f1025","076065"]
 const TRAIL = ["33bfff","ffc34e","00fcff","fc80ff","aaff41","cb59ff","f6e0ff","ff6644","35ffd4","ff5729","537aff","ffca74","ee67ff","ff9252","20ffe8"]
+# box: half width, nose and tail reach in metres, measured with the aero deployed at full speed.
 const BODIES = [
-	{"name":"Wraith","glb":"car","cost":0,"tagline":"Balanced carbon fastback","speed":76,"accel":78,"aero":76,"boost":76,"armor":76,"speed_mult":1.00,"accel_mult":1.00,"aero_mult":1.00,"boost_mult":1.00,"armor_mult":1.00},
-	{"name":"Valkyrie","glb":"Sprint","cost":1200,"tagline":"Low-drag twin-fin sprinter","speed":88,"accel":82,"aero":70,"boost":84,"armor":64,"speed_mult":1.045,"accel_mult":1.02,"aero_mult":0.95,"boost_mult":1.04,"armor_mult":0.90},
-	{"name":"Aegis","glb":"Endurance","cost":1800,"tagline":"High-downforce winged GT","speed":74,"accel":76,"aero":92,"boost":74,"armor":92,"speed_mult":0.985,"accel_mult":0.98,"aero_mult":1.08,"boost_mult":0.97,"armor_mult":1.15},
-	{"name":"Spectre","glb":"Spectre","cost":2800,"tagline":"Split-nose cyber interceptor","speed":84,"accel":92,"aero":82,"boost":88,"armor":72,"speed_mult":1.025,"accel_mult":1.06,"aero_mult":1.02,"boost_mult":1.05,"armor_mult":0.95},
-	{"name":"Helios","glb":"Helios","cost":4200,"tagline":"Delta-wing mag-blade flagship","speed":94,"accel":90,"aero":90,"boost":92,"armor":84,"speed_mult":1.06,"accel_mult":1.04,"aero_mult":1.06,"boost_mult":1.07,"armor_mult":1.05},
-	{"name":"Kestrel","glb":"car","kit":1,"cost":650,"tagline":"Swept twin stabilizers","speed":79,"accel":85,"aero":80,"boost":79,"armor":71,"speed_mult":1.012,"accel_mult":1.035,"aero_mult":1.025,"boost_mult":1.015,"armor_mult":0.96},
-	{"name":"Vesper","glb":"Sprint","kit":2,"cost":1550,"tagline":"Longtail pursuit coupe","speed":90,"accel":78,"aero":76,"boost":86,"armor":67,"speed_mult":1.05,"accel_mult":1.0,"aero_mult":1.0,"boost_mult":1.045,"armor_mult":0.92},
-	{"name":"Bastion","glb":"Endurance","kit":3,"cost":2250,"tagline":"Armored ground-effect GT","speed":77,"accel":74,"aero":96,"boost":79,"armor":96,"speed_mult":1.005,"accel_mult":0.975,"aero_mult":1.105,"boost_mult":1.01,"armor_mult":1.19},
-	{"name":"Mantis","glb":"Spectre","kit":4,"cost":3350,"tagline":"Canard slalom specialist","speed":81,"accel":96,"aero":91,"boost":86,"armor":70,"speed_mult":1.018,"accel_mult":1.08,"aero_mult":1.075,"boost_mult":1.04,"armor_mult":0.93},
-	{"name":"Zenith","glb":"Helios","kit":5,"cost":5100,"tagline":"Orbital twin-tail prototype","speed":92,"accel":87,"aero":94,"boost":98,"armor":80,"speed_mult":1.055,"accel_mult":1.03,"aero_mult":1.085,"boost_mult":1.095,"armor_mult":1.02},
+	{"name":"Wraith","box":[1.33,2.56,2.99],"glb":"car","cost":0,"tagline":"Balanced carbon fastback","speed":76,"accel":78,"aero":76,"boost":76,"armor":76,"speed_mult":1.00,"accel_mult":1.00,"aero_mult":1.00,"boost_mult":1.00,"armor_mult":1.00},
+	{"name":"Valkyrie","box":[1.33,2.84,2.99],"glb":"Sprint","cost":1200,"tagline":"Low-drag twin-fin sprinter","speed":88,"accel":82,"aero":70,"boost":84,"armor":64,"speed_mult":1.045,"accel_mult":1.02,"aero_mult":0.95,"boost_mult":1.04,"armor_mult":0.90},
+	{"name":"Aegis","box":[1.33,2.39,2.99],"glb":"Endurance","cost":1800,"tagline":"High-downforce winged GT","speed":74,"accel":76,"aero":92,"boost":74,"armor":92,"speed_mult":0.985,"accel_mult":0.98,"aero_mult":1.08,"boost_mult":0.97,"armor_mult":1.15},
+	{"name":"Spectre","box":[1.39,2.73,2.95],"glb":"Spectre","cost":2800,"tagline":"Split-nose cyber interceptor","speed":84,"accel":92,"aero":82,"boost":88,"armor":72,"speed_mult":1.025,"accel_mult":1.06,"aero_mult":1.02,"boost_mult":1.05,"armor_mult":0.95},
+	{"name":"Helios","box":[1.54,2.64,2.92],"glb":"Helios","cost":4200,"tagline":"Delta-wing mag-blade flagship","speed":94,"accel":90,"aero":90,"boost":92,"armor":84,"speed_mult":1.06,"accel_mult":1.04,"aero_mult":1.06,"boost_mult":1.07,"armor_mult":1.05},
+	{"name":"Kestrel","box":[1.33,2.56,2.99],"glb":"car","kit":1,"cost":650,"tagline":"Swept twin stabilizers","speed":79,"accel":85,"aero":80,"boost":79,"armor":71,"speed_mult":1.012,"accel_mult":1.035,"aero_mult":1.025,"boost_mult":1.015,"armor_mult":0.96},
+	{"name":"Vesper","box":[1.33,2.84,2.99],"glb":"Sprint","kit":2,"cost":1550,"tagline":"Longtail pursuit coupe","speed":90,"accel":78,"aero":76,"boost":86,"armor":67,"speed_mult":1.05,"accel_mult":1.0,"aero_mult":1.0,"boost_mult":1.045,"armor_mult":0.92},
+	{"name":"Bastion","box":[1.36,2.39,2.99],"glb":"Endurance","kit":3,"cost":2250,"tagline":"Armored ground-effect GT","speed":77,"accel":74,"aero":96,"boost":79,"armor":96,"speed_mult":1.005,"accel_mult":0.975,"aero_mult":1.105,"boost_mult":1.01,"armor_mult":1.19},
+	{"name":"Mantis","box":[1.39,2.73,2.95],"glb":"Spectre","kit":4,"cost":3350,"tagline":"Canard slalom specialist","speed":81,"accel":96,"aero":91,"boost":86,"armor":70,"speed_mult":1.018,"accel_mult":1.08,"aero_mult":1.075,"boost_mult":1.04,"armor_mult":0.93},
+	{"name":"Zenith","box":[1.59,2.64,2.92],"glb":"Helios","kit":5,"cost":5100,"tagline":"Orbital twin-tail prototype","speed":92,"accel":87,"aero":94,"boost":98,"armor":80,"speed_mult":1.055,"accel_mult":1.03,"aero_mult":1.085,"boost_mult":1.095,"armor_mult":1.02},
 ]
 var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
 var track
@@ -30,16 +31,20 @@ var ghost: Node3D
 var reference := 0.
 var fallback = []
 var medal := ""
-var goal := ""
+var medal_times := [] # Time Trial targets, best first
+const MEDALS = ["Platinum","Gold","Silver","Bronze",""]
 var stars := 0
 var _pads_hit := []
 var pad_best := 0
 var pad_bonus: int:
 	get: return floori(_pads_hit.size()/4.)*50
 var earned := 0
+var won := 0 # prize money from this race and any uncollected before it
+var goal_met := false
 var new_pb := false
 var offer := false
-var objective := ""
+var objective: String:
+	get: return "No barrier hits" if track.course_seed % 2 == 0 else "Reach %d %s"%[get("controls").speed(620./3.6),get("controls").speed_unit().to_lower()]
 var credits: int:
 	get: return int(profile.credits)
 var level: int:
@@ -93,7 +98,6 @@ func _load_profile():
 	if body_selection != 0 and player.has_method("set_body"):
 		player.set_body(BODIES[body_selection])
 	if profile.owned.size() == 1: selection = 1
-	objective = "No barrier hits" if track.course_seed % 2 == 0 else "Reach 620 km/h"
 	ghost = load("res://car.glb").instantiate()
 	add_child(ghost)
 	var material = StandardMaterial3D.new()
@@ -138,8 +142,8 @@ func _reset_recording():
 	offer = false
 	stars = 0
 	medal = ""
-	goal = ""
 	earned = 0
+	won = 0
 
 func _record(t: float, car: Transform3D):
 	if samples.size() <= int(roundi(t*60.) / 6.):
@@ -176,14 +180,13 @@ func _record_tour(total: float):
 
 func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	var target = reference
-	var names = ["Author","Gold","Silver","Bronze","Unranked"]
-	var limits = [target,target*1.07,target*1.2,target*1.5]
+	medal_times = [target,target*1.07,target*1.2,target*1.5]
 	var index = 0
-	while index < 4 and time > limits[index]:
+	while index < 4 and time > medal_times[index]:
 		index += 1
-	medal = names[index]
-	goal = "%s is %.2f s away" % [names[index-1], maxf(.01,time-limits[index-1])] if index else "Beat your best by 0.01 s"
-	stars = maxi(0,4-rank) + int(clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.)
+	medal = MEDALS[index]
+	goal_met = clean if track.course_seed % 2 == 0 else fastest*3.6 >= 620.
+	stars = maxi(0,4-rank) + int(goal_met)
 	new_pb = pb == 0. or time < pb
 	if new_pb:
 		profile.runs[_run_key()] = {"layout":3 if track.course_seed==track.FLUX_SEED else 2,"time":time,"ghost":samples,"splits":splits,"medal":medal}
@@ -203,6 +206,7 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 	profile.pot += pad_bonus + roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))
 	profile.heat = minf(3.,heat+.5) if rank < 4 else 1.
 	earned = roundi(profile.pot*heat)
+	won = earned
 	if rank >= 4:
 		_bank()
 	_save_profile()

@@ -21,7 +21,9 @@ void fragment(){
  vec2 step_uv=v*amount*mask*.009;
  vec2 uv=SCREEN_UV;
  vec2 plume=(abs(v)-vec2(.055,.254))*vec2(31.,14.);
- uv.x+=heat*.0009*exp(-dot(plume,plume))*sin(TIME*70.+uv.y*315.);
+ // Jet heat: broad swirls streaming back past the lens. One fast sine cut straight lines into a ripple.
+ float swirl=sin(uv.y*92.-TIME*29.+2.1*sin(uv.x*43.+TIME*7.))+.55*sin(uv.y*167.-TIME*43.+uv.x*71.);
+ uv.x+=heat*.00038*exp(-dot(plume,plume))*swirl;
  float bead=0.;
  if(cab*rain>0.) {
   for(int i=0;i<2;i++){
@@ -64,14 +66,17 @@ void fragment(){
    // checkerboard residuals before following coherent edges.
    float residual=length(mean-col);
    col=mix(col,mean,.46*smoothstep(.013,.074,residual)*(1.-smoothstep(.04,.19,contrast)));
-   col=mix(col,mix(along,mean,.49),.77*smoothstep(.025,.19,contrast));
+   col=mix(col,mix(along,mean,.12),.62*smoothstep(.025,.19,contrast));
   }
   vec3 delta=(col-mean)*(1.-blur);
   col=clamp(col+delta*sharpening,min(col,min(min(a,b),min(c,d))),max(col,max(max(a,b),max(c,d))));
  }
  if(boost*mask>.001){
-  col.r=mix(col.r,texture(screen_texture,uv+v*.0009).r,boost*mask);
-  col.b=mix(col.b,texture(screen_texture,uv-v*.0009).b,boost*mask);
+  // Shift red and blue as differences: sampling them afresh would undo their share of the blur above.
+  vec3 at=textureLod(screen_texture,uv,0.).rgb;
+  col.r+=(textureLod(screen_texture,uv+v*.0008,0.).r-at.r)*boost*mask;
+  col.b+=(textureLod(screen_texture,uv-v*.0008,0.).b-at.b)*boost*mask;
+  col=max(col,vec3(0.));
  }
  vec2 p=vec2(atan(v.y,v.x),length(v)-TIME*.71)*vec2(93.,12.);
  float streak=edge_aa(.972,fract(sin(dot(floor(p),vec2(41.,13.)))*4432.))*smoothstep(.38,.5,fract(p.x))*(1.-smoothstep(.5,.62,fract(p.x)))*sin(fract(p.y)*3.14);

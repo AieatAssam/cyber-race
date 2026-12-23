@@ -234,10 +234,10 @@ def make_materials():
     material('frit_dots', atex='frit', mask=True, rough=.6, ts=.1, two=True)
     material('fabric_net', atex='net', rough=.8, ts=1.0, two=True)
     material('fabric_blanket', color=(.93, .94, .95), rough=.32, metal=.55, two=True)
-    for f in ('fur_deer', 'fur_bison', 'feather_crane'): material(f, 'fauna', rough=.9, albedo_only=True)
+    for f in ('fur_deer', 'fur_bison', 'feather_crane'): material(f, 'fauna')
     material('emit_status', color=(.2, .5, .35), emit=(.45, 1, .7), estr=4)
     material('emit_warm', color=(.6, .45, .25), emit=(1, .72, .38), estr=4)
-    material('emit_banner', color=(.9, .9, .9), emit=(1, 1, 1), estr=1.5)
+    material('emit_banner', color=(.02, .06, .045), rough=.35, emit=(.05, .16, .11), estr=.5)      # preserve.gd letters it
     material('emit_slit', color=(.7, .8, .8), emit=(.75, .95, 1), estr=6)
 
 # ---------------------------------------------------------------- mesh builder
@@ -298,7 +298,9 @@ def sweep(path, sec, m, up=Y, scale=None, caps=(1, 1), closed=False, **kw):
     if closed: rows.append(rows[0])
     grid(rows, m, True, (0, 0) if closed else caps, **kw)
 
-def circ(r=1, n=8, r2=None): return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
+def circ(r=1, n=8, r2=None):
+    n = n if n < 8 else max(n, 18)                             # thin rods stay cheap, everything else reads as round
+    return [(r * cos(tau * i / n), (r2 or r) * sin(tau * i / n)) for i in range(n)]
 def rect(w, h, c=0):
     w /= 2; h /= 2
     if not c: return [(-w, -h), (w, -h), (w, h), (-w, h)]
@@ -357,6 +359,27 @@ def RZ(a): return Matrix.Rotation(a, 4, 'Z')
 
 def clear(): V.clear(); F.clear(); FM.clear(); FU.clear(); FP.clear()
 
+TILED = {"Subdeck": 2, "Baffle": 2, "StoneWall": 2, "ViaductDeck": 50}         # half length of the pieces that repeat along Z
+def bevel(me, cap):
+    """Round every hard edge of the solid parts: the bevel follows the local size, so small parts keep their shape.
+    The ends of repeating pieces stay square, or every joint would show a notch."""
+    bm = bmesh.new(); bm.from_mesh(me); bm.normal_update(); lay = bm.edges.layers.float.new('bevel_weight_edge')
+    solid = [not m.name.startswith(('glass_', 'frit', 'fabric', 'emit_', 'garden', 'fur', 'feather')) for m in me.materials]
+    end = TILED.get(me.name.split('.')[0], 1e9)
+    for e in bm.edges:
+        if all(abs(abs(v.co.y) - end) < .06 for v in e.verts): continue
+        if len(e.link_faces) != 2 or e.calc_face_angle(0) < radians(40): continue
+        if not all(solid[f.material_index] for f in e.link_faces): continue
+        near = [o.calc_length() for f in e.link_faces for v in e.verts for o in v.link_edges if o in f.edges and o is not e]
+        e[lay] = min(1, .14 * min(near, default=0) / cap)
+    bm.to_mesh(me); bm.free()
+    ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+    b = ob.modifiers.new('b', 'BEVEL'); b.limit_method = 'WEIGHT'; b.width = cap; b.segments = 1; b.use_clamp_overlap = True
+    bpy.ops.object.modifier_apply(modifier='b')
+    a = me.attributes.get('bevel_weight_edge')
+    if a: me.attributes.remove(a)
+    bpy.data.objects.remove(ob)
+
 def emit(name, angle=38, shade=None):
     """shade(position, normal, material name) -> rgb bakes a 'Col' corner attribute that multiplies the albedo."""
     # Orient each part outward from its centroid.
@@ -386,8 +409,12 @@ def emit(name, angle=38, shade=None):
     bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=2e-4)
     bmesh.ops.dissolve_degenerate(bm, edges=bm.edges, dist=1e-5)
     bm.to_mesh(me); bm.free()
+    if angle < 90: bevel(me, .06); angle = max(angle, 50)
     me.polygons.foreach_set('use_smooth', [True] * len(me.polygons))
     me.set_sharp_from_angle(angle=radians(angle)); me.update()
+    if angle < 90:                                              # flat faces stay flat and the bevels carry the highlight
+        ob = bpy.data.objects.new('tmp', me); bpy.context.collection.objects.link(ob); bpy.context.view_layer.objects.active = ob
+        w = ob.modifiers.new('w', 'WEIGHTED_NORMAL'); w.keep_sharp = True; bpy.ops.object.modifier_apply(modifier='w'); bpy.data.objects.remove(ob)
     if shade:
         ca = me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER').data
         for p in me.polygons:
@@ -465,11 +492,8 @@ def PylonCap():
 @obj
 def PylonShaft():
     # Unit segment: top at y=0 (r 1.1, meets the cap socket), bottom at y=-1 (r 0.8). Scale in Y.
-    n = 24
-    rows = [[(r * (1 - .035 * (i % 2)) * cos(tau * i / n), y, r * (1 - .035 * (i % 2)) * sin(tau * i / n)) for i in range(n)]
-            for r, y in ((1.1, 0), (.8, -1))]
-    grid(rows, CER, caps=(0, 0), uvk=(36, 1))
-    return emit('PylonShaft', 20)
+    lathe([(1.1, 0), (.8, -1)], CER, 40, caps=(0, 0), uvk=(36, 1))
+    return emit('PylonShaft')
 
 @obj
 def PylonFoot():
@@ -763,7 +787,9 @@ def SeedVault():
     poly([(-15.5, yr, zr), (15.5, yr, zr), (15.5, 15, ZB), (-15.5, 15, ZB)], CV, Y)
     poly([(-15.5, yr, zr), (15.5, yr, zr), (15.5, HT, zf(HT) - TH), (-15.5, HT, zf(HT) - TH)], CV, -Z)
     for s in (-1, 1): poly([(s * 15.5, SH, zf(SH) - TH), (s * 15.5, yr, zr), (s * 15.5, 15, ZB), (s * 15.5, SH, ZB)], CV, (s, 0, 0))
-    poly([(-xo(Y0), Y0, ZB), (xo(Y0), Y0, ZB), (xo(SH), SH, ZB), (-xo(SH), SH, ZB)], CV, -Z)
+    # The back is the bulkhead you see from inside the tunnel, so it stays open where the road runs out.
+    for s in (-1, 1): poly([(s * 12.3, Y0, ZB), (s * xo(Y0), Y0, ZB), (s * xo(SH), SH, ZB), (s * 12.3, SH, ZB)], CV, -Z)
+    poly([(-12.3, 9.6, ZB), (12.3, 9.6, ZB), (12.3, SH, ZB), (-12.3, SH, ZB)], CV, -Z)
     poly([(-15.5, SH, ZB), (15.5, SH, ZB), (15.5, 15, ZB), (-15.5, 15, ZB)], CV, -Z)
     # Portal: lintel splay, bore walls and ceiling, weathering-steel throat frame, light slots in the reveal.
     zt = lambda y: zf(y) - FD
@@ -831,9 +857,18 @@ def Scrubber():
     sweep(cr([(5.3, 3.4, 0), (7.6, 3.6, 0), (8.7, 2.4, 0), (8.8, -1, 0)], 3), circ(.42, 8), ALU, up=Z)
     lathe([(.43, 3.3), (.52, 3.3), (.52, 3.5), (.43, 3.5)], DRK, 8, cx=0, cz=0, caps=(0, 0))
     xform(mk, RY(tau / 12)); spin(mk, 3)
-    # Crown of intake petals around the exhaust stack, with a ring of smaller sepals lower down.
-    mk = mark(); leaf(TR(3.0, 74.6, 0) @ RZ(radians(58)), 14, 6.6, CER, DRK, .28, 8, cup=.34, curl=-.11); spin(mk, 8)
-    mk = mark(); leaf(TR(rad(57) - .1, 57, 0) @ RZ(radians(42)), 7, 3.3, CER, DRK, .18, 6, cup=.3, curl=-.1); xform(mk, RY(.5)); spin(mk, 5)
+    # Contactor drum: sixteen louvred air-capture bays between two hoops, propped off the shaft, with a roof up to the exhaust stack.
+    for y in (75, 84): lathe([(5.9, y), (6.45, y), (6.45, y + .5), (5.9, y + .5), (5.9, y)], CER, 48, caps=(0, 0))
+    lathe([(5.55, 75.2), (5.55, 84.3)], DRK, 48, caps=(0, 0)); lathe([(6.4, 84.5), (5.6, 84.9), (1.6, 85.5)], CER, 48, caps=(0, 0)); lathe([(3.2, 75.4), (5.95, 75.05)], CER, 48, caps=(0, 0))
+    mk = mark()
+    for j in range(11):
+        y = 75.75 + j * .76; poly([(6.3, y, -1.13), (6.3, y, 1.13), (5.75, y + .52, 1.03), (5.75, y + .52, -1.03)], ALU, (1, 1, 0)); poly([(6.3, y, -1.13), (6.3, y, 1.13), (5.75, y + .52, 1.03), (5.75, y + .52, -1.03)], DRK, (-1, -1, 0))
+    box(6.1, 79.75, 1.22, .5, 8.5, .12, CER); xform(mk, RY(tau / 32)); spin(mk, 16)
+    mk = mark(); tube((rad(68) - .1, 68, 0), (5.95, 75.1, 0), .2, ALU, 10); spin(mk, 8)
+    # Service gallery below it, railed.
+    lathe([(rad(57) - .1, 56.4), (3.3, 57), (3.3, 57.2), (rad(57) - .1, 57.2)], ALU, 32, caps=(0, 0))
+    for y in (57.75, 58.3): lathe([(3.2, y), (3.26, y), (3.26, y + .06), (3.2, y + .06), (3.2, y)], ALU, 32, caps=(0, 0))
+    mk = mark(); tube((3.23, 57.2, 0), (3.23, 58.33, 0), .03, ALU, 6); spin(mk, 16)
     lathe([(3.4, 76), (2.2, 75.2), (1.5, 76), (1.4, 84), (1.9, 85.4), (1.9, 86.1), (1.2, 86.8), (0, 86.9)], ALU, 20, caps=(0, 0))
     for y in (78, 80, 82): lathe([(1.46, y), (1.6, y + .1), (1.6, y + .5), (1.44, y + .6)], DRK, 20, caps=(0, 0))
     tube((0, 86.8, 0), (0, 89.6, 0), .16, ALU, 6, r2=.04); ball((0, 89.75, 0), .25, 'emit_status', 8, 4)
@@ -914,7 +949,7 @@ def GlacierArray():
     xs = [-10, -6, -2, 2, 6, 10]
     for x in xs:
         tube((x, .15, 3.2), (x, 1.1, 3.0), .07, ALU, 6); tube((x, .15, -3.4), (x, 4.3, -3.0), .07, ALU, 6); tube((x, 1.1, 3.0), (x, 4.3, -3.0), .06, ALU, 6)
-        tube((x, .5, 3.1), (x, 2.2, -3.2), .025, DRK, 4); tube((x, 4.3, -3.0), (x, 3.2, -4.6), .03, DRK, 4)
+        tube((x, .5, 3.1), (x, 2.2, -3.2), .025, DRK, 4); tube((x, 4.3, -3.0), (x, .12, -5.0), .02, DRK, 4); box(x, .1, -5.0, .34, .3, .34, CON)
         for z in (3.2, -3.4): lathe([(.62, -.02), (.66, .05), (.5, .12), (.12, .2), (.1, .32)], CER, 10, cx=x, cz=z, caps=(0, 0))
     for y, z, r in ((1.1, 3.0, .08), (4.3, -3.0, .08), (2.7, 0, .05)): tube((-10.3, y, z), (10.3, y, z), r, ALU, 6)
     for i in range(5):
@@ -923,11 +958,6 @@ def GlacierArray():
              'fabric_blanket', close=False, orient=False)
         for s in (.02, .98):
             for u in (.03, .5, .97): tube((x0 + (x1 - x0) * u, 1.12 + 3.2 * s, 3.0 - 6 * s), (x0 + (x1 - x0) * u, 1.16 + 3.2 * s, 3.0 - 6 * s), .06, DRK, 5)
-    prof = [p for k in range(6) for p in ((.06, 3.9 + .24 * k), (.36, 3.96 + .24 * k), (.36, 3.99 + .24 * k), (.06, 4.05 + .24 * k))]
-    for i in range(11):
-        x = -10 + 2 * i
-        tube((x, -1.5, -4.6), (x, 5.6, -4.6), .05, ALU, 6); lathe(prof, ALU, 8, cx=x, cz=-4.6, caps=(0, 0))
-    tube((-10, 3.2, -4.6), (10, 3.2, -4.6), .03, DRK, 4)
     box(-10.7, 1.0, -3.3, .5, .9, .4, CER); box(-10.7, 1.2, -3.09, .2, .06, .01, 'emit_status'); tube((-10.7, .1, -3.3), (-10.7, .6, -3.3), .04, ALU, 5)
     return emit('GlacierArray')
 
@@ -1146,7 +1176,9 @@ def tex_fauna():
         sl = (slice(qy * h, (qy + 1) * h), slice(qx * h, (qx + 1) * h))
         img[sl] = PAINT[name](a, y) * (.84 + .32 * fur[sl][:, :, None]) * (.9 + .2 * clump[sl][:, :, None])
         for i, cc in enumerate(PALC): img[qy * h + int(.44 * N):(qy + 1) * h, qx * h + i * N // 16:qx * h + (i + 1) * N // 16] = cc
-    save_img('fauna_a', img)
+    # Coat relief: short strands lying back along the body, in clumps; swatches stay smooth.
+    pile = .55 * fbm(130, 420, 2) + .45 * fbm(70, 90, 3); pile[(Vv % .5) > .43] = .5
+    pbr('fauna', img * (.88 + .24 * pile)[:, :, None], pile, .92, 0.0, .8 + .2 * pile, 1.3)
 
 def a3(a, y, x=0.0): return Vector((x, y, -a))
 def limb(st, m='x', n=10, side=0.0, k=3):
@@ -1194,7 +1226,7 @@ def deer(name, doe):
     else:
         limb([(.36, .98, .24, .17), (.56, 1.2, .18, .125), (.70, 1.4, .135, .10), (.79, 1.57, .11, .09)])
         limb([(.74, 1.62, .095, .08), (.84, 1.64, .105, .085), (.96, 1.60, .078, .066), (1.06, 1.55, .052, .046), (1.12, 1.525, .034, .034)])
-    organic(.016, 1900)
+    organic(.014, 3200)
     for s in (-1, 1):
         leg([(.41, .86, .085, .048), (.4, .72, .068, .05), (.41, .44, .04), (.41, .39, .036), (.41, .14, .023), (.415, .085, .03), (.44, .0, .036)], s * .12, offs[1, s])
         leg([(-.47, .87, .12, .062), (-.5, .74, .1, .062), (-.66, .52, .044), (-.68, .47, .039), (-.63, .14, .024), (-.62, .085, .03), (-.59, .0, .036)], s * .13, offs[-1, s])
@@ -1228,7 +1260,7 @@ def Bison_A():
     for s in (-1, 1):
         limb([(.72, .95, .24, .14), (.74, .65, .19, .13), (.75, .42, .12, .1)], side=s * .25, n=8)
         limb([(-.75, 1.0, .26, .14), (-.84, .78, .19, .11), (-.9, .6, .1, .08)], side=s * .23, n=8)
-    organic(.024, 2600)
+    organic(.02, 4600)
     for i, p in enumerate(V):   # woolly forequarters: displace along a rough body normal
         a = -p.z
         if a > -.1 and p.y > .45:
@@ -1237,6 +1269,12 @@ def Bison_A():
     for s in (-1, 1):
         leg([(.745, .64, .15, .105), (.75, .45, .128, .106), (.75, .32, .062), (.75, .27, .058), (.75, .11, .048), (.755, .08, .06), (.78, 0, .072)], s * .25, .04 * s)
         leg([(-.85, .76, .15, .09), (-.9, .62, .115, .088), (-1.02, .46, .06), (-1.03, .41, .055), (-.98, .12, .045), (-.975, .08, .058), (-.95, 0, .068)], s * .23, -.05 * s)
+    r = np.random.default_rng(5)                                # hanging locks: cape, beard, chaps
+    for i in range(420):
+        s = 1 if i % 2 else -1; a, y = float(r.uniform(.2, 1.3)), float(r.uniform(.72, 1.55)); x = .43 * sqrt(max(.05, 1 - ((y - 1.12) / .68) ** 2)) * (1 - .25 * S(a, .9, 1.3))
+        if i >= 340: a, y, x = float(r.uniform(1.22, 1.5)), float(r.uniform(.5, .75)), float(r.uniform(0, .12))
+        l = float(r.uniform(.1, .26)); w = float(r.uniform(.014, .03))
+        sweep([a3(a, y, s * (x - .03)), a3(a - .02, y - l * .5, s * (x + .02)), a3(a - .05, y - l, s * (x + .01))], circ(1, 4), 'x', up=X, scale=[(w, w * .6), (w * .8, w * .5), (.004, .004)], caps=(0, 0))
     limb([(-1.24, 1.32, .04), (-1.34, 1.15, .03), (-1.36, .85, .024), (-1.35, .72, .05), (-1.34, .6, .01)], n=6)
     pals = []; f0 = len(F)
     branch([(1.3, 1.16, .22), (1.32, 1.2, .38), (1.34, 1.34, .45), (1.33, 1.47, .41)], .055, .01, 6)

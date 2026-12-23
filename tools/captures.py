@@ -45,9 +45,9 @@ moon_shots = {
 
 # OCEAN: --stage=ocean --capture --shots=DIR saves DIR/s<metres>.png.
 ocean_shots = {
-    "storm-wall": 1500, "curtain-plunge": 3560, "kelp": 5100, "reef": 5600,
+    "storm-wall": 1500, "curtain-plunge": 3380, "kelp": 5100, "reef": 5600,
     "drowned-city": 7500, "trench": 8800, "ascent-burst": 10500, "floating-city": 11000,
-    "surface-from-below": 3690, "caustics-car": 3700, "headlights": 6100,
+    "surface-from-below": 3800, "caustics-car": 3845, "headlights": 6100,
     "wall-gap": 2040, "corkscrew": 4580, "launch-climb": 9930,
 }
 

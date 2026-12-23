@@ -39,6 +39,20 @@ void fragment(){
 	vec3 ray=world_pos-cam;
 	float dist=length(ray);
 	vec3 d=ray/dist;
+	// Fades that need no texture come first, so clear pixels cost nothing more.
+	// A shell level with the camera would show as a hard line, so it yields to its neighbours.
+	float alpha=opacity*smoothstep(1.,9.,abs(world_pos.y-cam.y));
+	// Seen nearly edge-on from afar the shells part into bands, so they fade there too.
+	alpha*=mix(1.,smoothstep(.015,.075,abs(d.y)),smoothstep(300.,900.,dist));
+	// The deck thins out far from the launch site and once the car is well above it.
+	float reach=length(world_pos.xz-MODEL_MATRIX[3].xz);
+	alpha*=1.-smoothstep(5200.,8800.,reach);
+	alpha*=1.-smoothstep(200.,560.,cam.y-slab.y);
+	// The far plane would cut the deck off along a straight line: fade out before it.
+	vec4 edge=INV_PROJECTION_MATRIX*vec4(0.,0.,0.,1.);
+	float reach_z=-edge.z/edge.w;
+	alpha*=1.-smoothstep(reach_z*.5,reach_z*.97,-VERTEX.z);
+	if(alpha<.004) discard;
 	// Cumulus: the base is widest and flat, the tops round off.
 	float threshold=.74-.42*coverage+.16*shell*shell;
 	float body=cloud(world_pos.xz);
@@ -46,13 +60,9 @@ void fragment(){
 	float detail=texture(field,q).r-.5;
 	float dens=body+detail*.2*(1.-smoothstep(.06,.3,body-threshold));
 	float mass=smoothstep(threshold,threshold+.15,dens);
-	float alpha=mass*opacity;
-	// A shell level with the camera would show as a hard line, so it yields to its neighbours.
-	alpha*=smoothstep(1.,9.,abs(world_pos.y-cam.y));
-	// The deck thins out far from the launch site and once the car is well above it.
-	float reach=length(world_pos.xz-MODEL_MATRIX[3].xz);
-	alpha*=1.-smoothstep(5200.,8800.,reach);
-	alpha*=1.-smoothstep(200.,560.,cam.y-slab.y);
+	alpha*=mass;
+	// Low cloud banks up inland; the launch site itself stands in the clear.
+	alpha*=smoothstep(-1350.,-2050.,world_pos.z+500.*(body-.5));
 	// Soft contact with the road and rings instead of a cut line.
 	float z=textureLod(depth,SCREEN_UV,0.).r;
 	vec4 scene=INV_PROJECTION_MATRIX*vec4(SCREEN_UV*2.-1.,z,1.);

@@ -18,17 +18,20 @@ var binding=""
 var pages={
 	"Title":["Race","Location","Campaign","Flux Tour","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
-	"Settings":["Driving","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
+	"Settings":["Driving","Units","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Race intro","Copilot","Master","Music","Engine","SFX","Back"],
 	"Garage":["Chassis","Livery","Aero test","Buy / equip","Back"],
-	"Career":["Location","Start stage","Back"],
+	"Career":["Location","Start course","Back"],
 	"Display":["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","VSync","FPS limit","FOV","Frame stats","Back"],
 	"Lighting":["Shadows","Shadow range","Soft shadows","Contact","Hero lights","Fog","Shafts","GI","Back"],
 	"Surfaces":["SSR","Probes","Planar","Refraction","SSAO","SSIL","Detail","Back"],
 	"Lens":["Bloom","Motion blur","Focus blur","Flares","Grain","Aberration","Grade","Auto exposure","Back"],
 	"World":["Weather","Particles","View range","Traffic","Animation","Back"]}
+# What the player reads, where the setting's own name is engine shorthand.
+const NAMES={"Race intro":"Race announcer","Daily":"Daily race","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD"}
+const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
 const CYAN=Color("4ff5fc")
 const INK=Color("050e20ed")
@@ -37,6 +40,23 @@ var screen_dpi=DisplayServer.screen_get_dpi() # once: iOS logs the model name on
 var playback_test="--playback-test" in OS.get_cmdline_user_args() and "--demo" in OS.get_cmdline_user_args()
 var testing="--ui-test" in OS.get_cmdline_user_args()
 var frame=0
+# Phone screens are under 4 inches tall: menu rows grow to a 44 pt touch target.
+var phone="--phone" in OS.get_cmdline_user_args() or (mobile and DisplayServer.screen_get_size().y<4*screen_dpi)
+var step=91.
+var shown=0. # menu fade-in, 0 to 1
+var reveal=0. # seconds the results card has been up, after the lap of honour
+var skipped=false
+var saved=0.
+var stick_wait=0.
+const HONOUR=1.8
+func revealed() -> bool:
+	return r.result_time>=HONOUR or skipped or playback_test
+func blip(id,pitch=1.,gain=.3):
+	if r.sound: r.sound.ui(id,pitch,gain)
+func _joy(_id,connected):
+	if connected: return
+	if pad.gamepad and page=="" and not r._demo and not r.finished: open("Pause")
+	if Input.get_connected_joypads().is_empty(): pad.gamepad=false
 func _ready():
 	process_mode=PROCESS_MODE_ALWAYS
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -46,6 +66,7 @@ func _ready():
 	pad=r.controls
 	pad.options=opt
 	pages.Keys=pad.keys.keys()+["Back"]
+	Input.joy_connection_changed.connect(_joy)
 	setup()
 func start():
 	if game.auto_quality: preset([0,2,3][game.tier])
@@ -60,6 +81,8 @@ func open(next):
 		advance_in=0.
 	if next=="Results" and page=="" and has_next_leg():
 		advance_in=10.
+	if page!=next: shown=float(testing) # a fade would leave the test's captured pages half drawn
+	stick_wait=INF # a stick held into a page must return to centre before it navigates
 	page=next
 	scroll=0.
 	limit=0.
@@ -81,6 +104,7 @@ func preview():
 	if studio: studio.preview(r)
 
 func back():
+	if page not in ["","Title","Results"]: blip("tick",.75,.25)
 	if page=="Customise layout": save(); open("Driving"); return
 	if page=="Garage":
 		studio.queue_free()
@@ -98,11 +122,13 @@ func has_next_leg() -> bool:
 	return game.tour_index>=0 and game.tour_index+1<game.TOUR.size()
 
 func rows():
+	# Below the podium the prize money is paid out by itself.
+	var prize=["Bank"] if page=="Results" and not r.trial and r.place<4 else []
 	if page=="Results" and game.tour_index>=0:
 		var actions=["Next race"] if has_next_leg() else []
-		return actions+["Retry","Bank","Garage","Replay","Title"]+(["Raise"] if r.offer else [])
+		return actions+["Retry"]+prize+["Garage","Replay","Title"]+(["Raise"] if r.offer else [])
 	if page=="Results":
-		return ["Retry","Bank","Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
+		return ["Retry"]+prize+["Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
 func save():
 	config.set_value("touch","layout",pad.custom)
@@ -113,9 +139,10 @@ func save():
 func activate(a,d=1):
 	if loading: return
 	if page=="Results": advance_in=0.
+	if page!="" and a not in ["Back","Done"] and a not in SLIDERS: blip("tier",1.,.22)
 	if a in choices:
 		opt[a]=posmod(opt[a]+d,choices[a].size())
-		game.auto_quality=false
+		if page in ["Display","Lighting","Surfaces","Lens","World"]: game.auto_quality=false
 		if a=="Preset": preset(opt[a])
 		if a=="Upscaler" and opt.Upscaler==2: opt.Temporal=1
 		if a=="Temporal" and not opt.Temporal and opt.Upscaler==2: opt.Upscaler=0
@@ -150,8 +177,8 @@ func activate(a,d=1):
 				game.tour_index+=1
 				selected_stage=game.TOUR[game.tour_index]
 				await launch(false)
-			"Race","Time Trial","Retry","Restart","Daily","New course","Start stage":
-				if a in ["Daily","New course","Start stage"]:
+			"Race","Time Trial","Retry","Restart","Daily","New course","Start course":
+				if a in ["Daily","New course","Start course"]:
 					game.seed_value=Time.get_date_string_from_system().hash() if a=="Daily" else (randi()%100000 if a=="New course" else stages[stage()])
 					await launch(false)
 					return
@@ -272,10 +299,17 @@ func menu_input(id,pos,down,up):
 
 func _input(e):
 	if game.warming or loading: return
-	if page=="Results" and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+	# A press during the lap of honour only brings the results up.
+	if page=="Results" and not revealed() and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed:
+		# Keys still held from the race repeat; only a fresh press skips.
+		if not e.is_echo(): skipped=true
+		get_viewport().set_input_as_handled()
+		return
+	if page=="Results" and (e is InputEventKey or e is InputEventJoypadButton or e is InputEventMouseButton or e is InputEventScreenTouch) and e.pressed and not e.is_echo():
 		advance_in=0.
 	if e is InputEventScreenTouch or e is InputEventScreenDrag:
 		pad.touch=true
+		pad.gamepad=false
 		if e is InputEventScreenTouch and e.canceled:
 			pad.drive(e.index,e.position/k,false,true)
 			if pointer==e.index: pointer=-1
@@ -313,10 +347,21 @@ func _input(e):
 		if e.button_index==1: menu_input(-2,e.position,e.pressed,not e.pressed)
 		elif e.pressed and e.button_index in [4,5]: velocity=0.; scroll=clampf(scroll+(91 if e.button_index==5 else -91),0,limit)
 	if e is InputEventMouseMotion and pointer==-2: menu_input(-2,e.position,false,false)
-	if e is InputEventJoypadMotion and absf(e.axis_value)>.35: pad.touch=false; pad.reset()
+	elif e is InputEventMouseMotion and page and e.relative!=Vector2.ZERO:
+		for h in hits:
+			if h[0].has_point(e.position) and h[1] in rows(): index=rows().find(h[1])
+	if e is InputEventJoypadMotion and absf(e.axis_value)>.35:
+		pad.touch=false
+		pad.gamepad=true
+		pad.reset()
 	if not (e is InputEventKey or e is InputEventJoypadButton) or not e.pressed or e.is_echo(): return
 	pad.touch=false
+	pad.gamepad=e is InputEventJoypadButton
 	pad.reset()
+	if binding!="" and pad.gamepad:
+		binding=""
+		get_viewport().set_input_as_handled()
+		return
 	if page=="Photo" and e is InputEventJoypadButton:
 		var map={JOY_BUTTON_A:"PNG",JOY_BUTTON_X:"Hide",JOY_BUTTON_Y:"DoF",JOY_BUTTON_RIGHT_SHOULDER:"F+",JOY_BUTTON_LEFT_SHOULDER:"F−",JOY_BUTTON_DPAD_LEFT:"EV−",JOY_BUTTON_DPAD_RIGHT:"EV+"}
 		if map.has(e.button_index):
@@ -324,6 +369,8 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 	var key=e.keycode if e is InputEventKey else {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_Y:KEY_C,JOY_BUTTON_BACK:KEY_R,JOY_BUTTON_LEFT_SHOULDER:KEY_T}.get(e.button_index,0)
+	if page=="Results" and pad.gamepad:
+		key={JOY_BUTTON_X:KEY_B,JOY_BUTTON_Y:KEY_Y}.get(e.button_index,key)
 	if not mobile and e is InputEventKey and (key == KEY_F11 or (key == KEY_ENTER and e.alt_pressed)):
 		if "Display mode" in opt:
 			opt["Display mode"] = 0 if opt["Display mode"] > 0 else 1
@@ -340,7 +387,9 @@ func _input(e):
 			save()
 		binding=""
 	elif page=="":
-		if key==KEY_ESCAPE: open("Pause")
+		if key==KEY_ESCAPE:
+			open("Pause")
+			blip("tick",.75,.3)
 		elif key in [KEY_C,KEY_V,KEY_TAB]: activate("Camera")
 		elif key==KEY_R: activate("Restart")
 		elif key==KEY_T:
@@ -352,15 +401,24 @@ func _input(e):
 		if key in [KEY_H,KEY_P,KEY_MINUS,KEY_EQUAL,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_F]:
 			activate({KEY_H:"Hide",KEY_P:"PNG",KEY_MINUS:"F−",KEY_EQUAL:"F+",KEY_BRACKETLEFT:"EV−",KEY_BRACKETRIGHT:"EV+",KEY_F:"DoF"}[key])
 	elif page=="Replay": back()
-	elif page=="Results" and key in [KEY_B,KEY_Y,KEY_X,KEY_LEFT,KEY_RIGHT]: r._shop(key); opt.Difficulty=r.level-1
+	elif page=="Results" and key in [KEY_B,KEY_Y]:
+		r._shop(key)
+		opt.Difficulty=r.level-1
+	elif page=="Results" and key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
+		index=posmod(index+{KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-4,KEY_DOWN:4}[key],rows().size())
+		blip("tick",1.6,.15)
 	elif rows():
 		index=mini(index,rows().size()-1)
-		if key in [KEY_DOWN,KEY_UP]:
-			index=posmod(index+(1 if key==KEY_DOWN else -1),rows().size())
-			scroll=clampf(index*91.-273.,0,limit)
+		var cols=2 if phone and page in ["Title","Pause","Garage"] else 1
+		# Sideways only adjusts a value: a nudge of the stick must not start a race.
+		var adjusts: bool=rows()[index] in choices or rows()[index] in ["Location","Camera","Chassis","Livery"]
+		if key in [KEY_DOWN,KEY_UP] or (key in [KEY_LEFT,KEY_RIGHT] and cols==2 and not adjusts):
+			index=posmod(index+{KEY_UP:-cols,KEY_DOWN:cols,KEY_LEFT:-1,KEY_RIGHT:1}[key],rows().size())
+			scroll=clampf(floori(index/float(cols))*step-step*3,0,limit)
 			velocity=0.
+			blip("tick",1.6,.15)
 		elif key in [KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_SPACE]:
-			if rows()[index]!="Quit" or key in [KEY_ENTER,KEY_SPACE]:
+			if adjusts or key in [KEY_ENTER,KEY_SPACE]:
 				activate(rows()[index],-1 if key==KEY_LEFT else 1)
 		elif page=="Results" and key in [KEY_R,KEY_N,KEY_F]: return
 	get_viewport().set_input_as_handled()
@@ -380,7 +438,8 @@ func card(target,rect,c,rad,border=Color("b6f7ff30")):
 	target.draw_style_box(style,rect)
 
 func tile(a,x,y,b,h,caption="",selected_row=false,d=1):
-	var rect=Rect2(x,y,b,h)
+	var rect=Rect2(x,y,b,maxf(h,101.) if phone else h)
+	h=rect.size.y
 	hits.append([Rect2(rect.position*k,rect.size*k),a,d])
 	var active=selected_row or a in pad.fingers.values()
 	card(self,rect,CYAN if active else Color("112941df"),int(h*.42))
@@ -388,7 +447,7 @@ func tile(a,x,y,b,h,caption="",selected_row=false,d=1):
 
 func symbol(a,p,c):
 	match a:
-		"Race","Resume","Start stage":
+		"Race","Resume","Start course":
 			draw_colored_polygon([p+Vector2(-9,-15),p+Vector2(15,0),p+Vector2(-9,15)],c)
 		"Flux Tour":
 			for offset in [-6,6]:
@@ -465,13 +524,14 @@ func _draw():
 		if opt["Frame stats"]: text("%d FPS   %.1f ms"%[Engine.get_frames_per_second(),frame_ms],inset+18,284,22)
 		return
 	if page=="Results":
+		if not revealed(): return
 		index=mini(index,rows().size()-1)
 		for i in rows().size():
 			var a=rows()[i]
 			# The results card is drawn in the safe area (hud.results), so centre on it, not the screen:
 			# a camera cutout on one side shifted the buttons off the card. Four tiles span its 1000-wide content.
 			var c=area.get_center()
-			tile(a,c.x-500+i%4*252.67,c.y+188+96*floori(i/4.),242,83,"Raise level" if a=="Raise" else "",i==index)
+			tile(a,c.x-500+i%4*252.67,c.y+188+(106 if phone else 96)*floori(i/4.),242,83,{"Raise":"HARDER RIVALS","Retry":"RACE AGAIN","Title":"MAIN MENU","Daily":"DAILY RACE","Bank":"COLLECT" if r.earned>0 else "COLLECTED"}.get(a,""),i==index)
 		return
 	if page in ["Photo","Replay"]:
 		camera_ui()
@@ -479,7 +539,8 @@ func _draw():
 	draw_rect(Rect2(Vector2.ZERO,size/k),Color("01061540"))
 	var x=inset+39
 	var y0=area.get_center().y-416
-	var b=636 if page in ["Title","Garage","Pause","Career"] else 780
+	var cols=2 if phone and page in ["Title","Pause","Garage"] else 1
+	var b=636 if (page in ["Title","Garage","Pause"] and cols==1) or page=="Career" else (720 if page=="Garage" else 780)
 	if page=="Garage":
 		draw_rect(Rect2(Vector2.ZERO,size/k),INK)
 		var left=x+b+16.
@@ -492,11 +553,11 @@ func _draw():
 		var counter="CHASSIS    %02d   /   %02d"%[r.body_selection+1,r.BODIES.size()]
 		if studio.testing: counter=studio.phase
 		draw_string(hud.body,Vector2(left,y0+146),counter,HORIZONTAL_ALIGNMENT_CENTER,window.size.x,20,CYAN)
-		draw_string(hud.body,Vector2(left,y0+710),"‹    DRAG TO ROTATE    ›",HORIZONTAL_ALIGNMENT_CENTER,window.size.x,19,Color("b2daef"))
+		draw_string(hud.body,Vector2(left,y0+710),"RIGHT STICK TO ROTATE" if pad.gamepad else "‹    DRAG TO ROTATE    ›",HORIZONTAL_ALIGNMENT_CENTER,window.size.x,19,Color("b2daef"))
 		var pitch=minf(70.,(area.end.x-left-34.)/r.LIVERY.size())
 		var start=left+(area.end.x-left-pitch*r.LIVERY.size())*.5
 		for j in r.LIVERY.size():
-			var rect=Rect2(start+j*pitch,y0+730,pitch,78)
+			var rect=Rect2(start+j*pitch,y0+730,pitch,101 if phone else 78)
 			var pos=rect.get_center()
 			var rad=pitch*.32
 			draw_circle(pos,rad,Color(r.LIVERY[j]),true,-1,true)
@@ -508,49 +569,62 @@ func _draw():
 	var compact_menu: bool = page in ["Title","Pause"]
 	var list=rows()
 	# Keep the entire title menu, including desktop Quit, visible without scrolling.
-	var step=minf(80.,648./list.size()) if compact_menu else (72. if page=="Garage" else 91.)
-	var row_h=step-8. if compact_menu or page=="Garage" else 80.
-	limit=maxf(0,list.size()*step-(648. if compact_menu else 637.))
-	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*list.size())
+	step=106. if phone else (minf(80.,648./list.size()) if compact_menu else (72. if page=="Garage" else 91.))
+	var row_h=101. if phone else (step-8. if compact_menu or page=="Garage" else 80.)
+	var lines=ceili(list.size()/float(cols))
+	limit=maxf(0,lines*step-(648. if compact_menu else 637.))
+	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*lines+(130. if page=="Career" else 0.))
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
 	var place_name: String=game.LOCATIONS[selected_stage]
-	var title={"Title":"CHAMPIONSHIP   /   13 KM   /   "+place_name if selected_stage!="city" else "CHAMPIONSHIP   /   13 KM","Career":"STAGE %d   /   2 STARS TO ADVANCE"%(stage()+1),"Garage":"%s   /   %s   /   %d CR BANKED"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,page.to_upper())
+	var title={"Title":place_name+"    ·    "+("8.1 MI" if pad.miles else "13 KM"),"Career":"COURSE %d OF %d    ·    2 STARS TO ADVANCE"%[stage()+1,stages.size()],"Garage":"%s   /   %s   /   BALANCE  %d CR"%[r.garage_item_name.to_upper(),"OWNED" if not r.garage_item_price else "%d CR"%r.garage_item_price,r.credits]}.get(page,NAMES.get(page,page).to_upper())
 	text("PRESS A KEY" if binding else title,x+24,y0+139,23,CYAN)
 	if limit:
 		if page!="Title": tile("Back",x+b-156,y0+22,146,80,"‹   BACK")
 		card(self,Rect2(x+b+10,y0+177+scroll/limit*478,4,124),CYAN,2)
 	for i in list.size():
 		var a=list[i]
-		var y=y0+167+i*step-scroll
-		if y<y0+156 or y>y0+780: continue
+		var y=y0+167+floori(i/float(cols))*step-scroll
+		if y<y0+156 or y>y0+(731. if phone else 780.): continue
 		var active=i==index
 		var c=INK if active else Color.WHITE
-		var rect=Rect2(x,y,b,row_h)
+		var rx=x+(i%cols)*(b/cols)
+		var rect=Rect2(rx,y,b/cols-(8 if cols>1 else 0),row_h)
 		if active: card(self,rect,CYAN,29)
-		elif a=="Back" or i%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
-		symbol(a,Vector2(x+43,y+row_h*.5),INK if active else CYAN)
-		var caption={"Race intro":"Race announcer","Campaign":"Campaign   /   6 races","Flux Tour":"Flux Tour   /   6 alternate routes"}.get(a,a)
+		elif a=="Back" or floori(i/float(cols))%2==1: card(self,rect,Color("4f8abb22"),29,Color.TRANSPARENT)
+		# Rows of values need no icon; a menu of destinations does.
+		var plain: bool=page not in ["Title","Pause","Settings","Garage","Career"] and a!="Back"
+		if not plain: symbol(a,Vector2(rx+43,y+row_h*.5),INK if active else CYAN)
+		var tx: float=rx+(30 if plain else 84)
+		var caption=NAMES.get(a,a)
 		if a in ["Campaign","Flux Tour"]:
 			var best=r.tour_best(game.track.FLUX_SEED if a=="Flux Tour" else 2062)
-			if best>0.: caption=a+"   /   BEST  "+hud.clock(best)
+			if best>0.: caption=a+("  " if cols>1 else "    ·    Best  ")+hud.clock(best)
 		if a=="Aero test" and studio.testing: caption="Stop aero test"
 		if a=="Buy / equip":
 			var kind_lbl: String = "Chassis" if r.garage_mode == 0 else "Livery"
-			caption = (kind_lbl+" Equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
-		draw_string(hud.body,Vector2(x+84,y+row_h*.5+10),caption,HORIZONTAL_ALIGNMENT_LEFT,-1,30,c)
+			caption = (kind_lbl+" equipped") if r.garage_item_equipped else (("Equip "+kind_lbl) if not r.garage_item_price else (("Buy "+kind_lbl+" · %d CR"%r.garage_item_price) if r.garage_item_price<=r.credits else "Need %d CR"%(r.garage_item_price-r.credits)))
+			# The two-column phone tile has no room for the long form.
+			if cols==2: caption=caption.replace(" "+kind_lbl,"")
+		# Two-column rows stack the value under the name.
+		var stacked: bool=cols==2 and a in ["Chassis","Livery","Location","Camera"]
+		draw_string(hud.body,Vector2(tx,y+row_h*.5+(-4 if stacked else 10)),caption,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-92,30 if cols==1 or page!="Garage" else 26,c)
 		if a in ["Camera","Location"]:
-			draw_string(hud.body,Vector2(x+b-39-260,y+row_h*.5+9),"‹  %s  ›"%place_name if a=="Location" else ("‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›"),HORIZONTAL_ALIGNMENT_RIGHT,260,24,c)
-			if a=="Location":
+			var value_text="‹  %s  ›"%place_name if a=="Location" else ("‹  COCKPIT  ›" if r.bonnet else "‹  CHASE  ›")
+			# In the two-column phone menu the place is already in the card title.
+			if cols==1: draw_string(hud.body,Vector2(x+b-39-360,y+row_h*.5+9),value_text,HORIZONTAL_ALIGNMENT_RIGHT,360,24,c)
+			if cols==2: draw_string(hud.body,Vector2(rx+84,y+row_h-14),value_text,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-92,22,c)
+			if a=="Location" and cols==1:
 				var arrow_x=x+b-39-hud.body.get_string_size("‹  %s  ›"%place_name,HORIZONTAL_ALIGNMENT_LEFT,-1,24).x-16
 				hits.append([Rect2(arrow_x*k,y*k,60*k,row_h*k),a,-1])
 			hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 			continue
 		if a in ["Chassis","Livery"]:
 			var g_val: String = ("‹  %s  ›" % r.BODIES[r.body_selection].name.to_upper()) if a == "Chassis" else ("‹  %s  ›" % r.ITEMS[r.selection].to_upper())
-			draw_string(hud.body,Vector2(x+b-39-220,y+row_h*.5+9),g_val,HORIZONTAL_ALIGNMENT_RIGHT,220,24,c)
-			hits.append([Rect2(x*k,y*k,b*.5*k,row_h*k),a,-1])
-			hits.append([Rect2((x+b*.5)*k,y*k,b*.5*k,row_h*k),a,1])
+			if cols==1: draw_string(hud.body,Vector2(x+b-39-220,y+row_h*.5+9),g_val,HORIZONTAL_ALIGNMENT_RIGHT,220,24,c)
+			else: draw_string(hud.body,Vector2(rx+84,y+row_h-14),g_val,HORIZONTAL_ALIGNMENT_LEFT,rect.size.x-92,22,c)
+			hits.append([Rect2(rx*k,y*k,rect.size.x*.5*k,row_h*k),a,-1])
+			hits.append([Rect2((rx+rect.size.x*.5)*k,y*k,rect.size.x*.5*k,row_h*k),a,1])
 			continue
 		if a in choices or a in pad.keys:
 			var value=str(choices[a][opt[a]]) if a in choices else OS.get_keycode_string(pad.keys[a])
@@ -566,18 +640,20 @@ func _draw():
 				hits.append([Rect2(slider_origin.x*k,y*k,270*k,row_h*k),a,1])
 				continue
 			hits.append([Rect2(x*k,y*k,b*.5*k,row_h*k),a,-1])
-		elif a not in ["Back","Previous","Quit"]:
+		elif a not in ["Back","Previous","Quit"] and cols==1:
 			draw_polyline([Vector2(x+b-49,y+row_h*.5-10),Vector2(x+b-39,y+row_h*.5),Vector2(x+b-49,y+row_h*.5+10)],Color(c,.6),3,true)
 		hits.append([Rect2(rect.position*k,rect.size*k),a,1])
-	if page=="Pause" and not mobile and w >= 1180.0:
+	if index<list.size() and page!="Garage": help(list[index],x+b+60.)
+	if page=="Career": ladder(x,y0+190.+step*lines,b)
+	if page=="Pause" and not mobile and not pad.touch and not phone and w >= 1180.0:
 		hud.draw_controls_card(self, Rect2(x + b + 60.0, y0 + 167.0, minf(560.0, w - (x + b + 96.0)), 520.0))
 	if page=="Garage":
 		var bd: Dictionary = r.selected_body_data()
-		var sy: float = y0 + 544.
+		var sy: float = y0 + 558.
 		text(bd.name.to_upper() + "   —   " + bd.tagline.to_upper(), x + 10, sy, 19, CYAN)
-		var stats := [["TOP SPEED", bd.speed], ["ACCEL", bd.accel], ["AERO GRIP", bd.aero], ["BOOST", bd.boost], ["ARMOR", bd.armor]]
+		var stats := [["TOP SPEED", bd.speed], ["ACCELERATION", bd.accel], ["AERO GRIP", bd.aero], ["BOOST", bd.boost], ["ARMOUR", bd.armor]]
 		for s_i in stats.size():
-			var row_y: float = sy + 28. + s_i * 34.
+			var row_y: float = sy + 24. + s_i * 33.
 			text(stats[s_i][0], x + 10, row_y + 14, 16, Color(Color.WHITE, 0.85))
 			var bar_x: float = x + 170.
 			var bar_w: float = b - 240.
@@ -589,6 +665,16 @@ func _draw():
 		card(self, Rect2(x + 170, y0 + 752, sw_w, 18), Color(r.LIVERY[r.selection]), 9)
 		text("TRAIL", x + 170 + sw_w + 18, y0 + 768, 14, Color(CYAN, 0.85))
 		card(self, Rect2(x + 170 + sw_w + 78, y0 + 756, b - 170 - sw_w - 88, 10), Color(r.TRAIL[r.selection]), 5)
+# The five courses of the ladder at this location and the stars taken on each.
+func ladder(x,y,b):
+	var current=stage()
+	for i in stages.size():
+		var stars=int(r.profile.runs.get(r._stage_key("13km",selected_stage)%stages[i],{}).get("stars",0))
+		var cx=x+b*(i+.5)/stages.size()
+		draw_string(hud.body,Vector2(cx-60,y+24),"COURSE %d"%(i+1),HORIZONTAL_ALIGNMENT_CENTER,120,18,CYAN if i==current else Color(1,1,1,.7))
+		for j in 4:
+			draw_circle(Vector2(cx-27+j*18,y+52),6,hud.VOLT if j<stars else Color(1,1,1,.2),true,-1,true)
+		if i==current: draw_line(Vector2(cx-32,y+74),Vector2(cx+32,y+74),CYAN,3,true)
 var cam
 var exposure=1.
 var focus=0.
@@ -620,6 +706,9 @@ func setup():
 			opt[a]=0
 	for a in ["Master","Music","Engine","SFX"]: opt[a]=10
 	opt.Copilot=1
+	# Miles by default where road signs use them.
+	choices.Units=["Kilometres","Miles"]
+	opt.Units=int(not r._demo and OS.get_locale().get_slice("_",OS.get_locale().get_slice_count("_")-1) in ["US","GB","LR","MM"])
 	opt["Race intro"]=1
 	opt["Steering Assist"]=1
 	opt["Auto accelerate"]=int(mobile) # a thumb held on Gas cannot also reach Boost or Hop
@@ -677,19 +766,24 @@ static func device_preset(gpu:String,ram_gb:float)->int:
 	for g in [[2,740],[3,940]]:
 		if m.get_string(g[0]): return 1 if int(m.get_string(g[0]))>=g[1] else 5
 	return 1
+# iOS has no MetalFX here and falls back to FSR with a warning.
+func _metalfx():
+	return RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS"
 func preset(p):
 	opt.Preset=p
 	var n=0 if p==5 else p
 	# Keep cost increases cumulative. Medium used to turn on contact shadows,
 	# SSAO, a longer view and more shadow taps than High.
-	opt.Resolution=[1,4,5,5,5,1][p]
-	opt.Upscaler=0
+	# On a Mac, High draws at 75% and MetalFX rebuilds the rest: about a fifth faster and hard to tell from native.
+	opt.Resolution=[1,4,3 if forward and _metalfx() else 5,5,5,1][p]
+	# At native scale MetalFX is the sharpest temporal resolve on a Mac: thin beams and leaves hold together.
+	opt.Upscaler=2 if forward and n>=2 and _metalfx() else 0
 	# With temporal resolve and MSAA, a third full-screen AA pass blurs
 	# fine detail. The separate AA selector remains available as an override.
-	opt.AA=0 if forward and n>=3 else 2
+	opt.AA=0 if forward and n>=3 and opt.Upscaler!=2 else 2
 	opt.MSAA=[0,0,0,1,2,1][p] if forward else int(compatibility or p==5)
 	opt.Temporal=int(forward and n>=1)
-	opt.Sharpening=0
+	opt.Sharpening=2 if forward and n>=1 else 0
 	opt.Anisotropy=[2,3,4,4,4,2][p]
 	opt.Shadows=mini(2,n)
 	opt["Shadow range"]=[0,0,1,3,4,0][p]
@@ -712,8 +806,7 @@ func apply():
 	var city=game.get_node("City")
 	if not game.auto_quality:
 		game.tier=[0,1,1,2,2,0][opt.Preset]
-		var metal=RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS" # iOS has no MetalFX here and falls back to FSR with a warning
-		var next_mode=([0,3,4] if metal else [0,1,2])[opt.Upscaler]
+		var next_mode=([0,3,4] if _metalfx() else [0,1,2])[opt.Upscaler]
 		if opt.Upscaler==2:
 			vp.msaa_3d=0
 			vp.use_taa=false
@@ -750,6 +843,12 @@ func apply():
 		env.volumetric_fog_density=.0095 if opt.Fog==2 else .0048
 		env.volumetric_fog_anisotropy=.55
 		env.volumetric_fog_ambient_inject=.45 if opt.Fog==2 else .22
+		if game.track.stage=="city":
+			# Night haze: thin and blue. Any denser, the bounced window light paints far towers flat tan.
+			env.volumetric_fog_density=.0026 if opt.Fog==2 else .0018
+			env.volumetric_fog_albedo=Color(.5,.6,.78)
+			env.volumetric_fog_ambient_inject=.12
+			env.volumetric_fog_gi_inject=.15
 		env.volumetric_fog_enabled=forward and opt.Fog>0
 		if forward: RenderingServer.environment_set_volumetric_fog_volume_size(64 if opt.Fog==2 else 36,64 if opt.Fog==2 else 36)
 		env.ssr_enabled=forward and opt.SSR>0
@@ -799,7 +898,7 @@ func apply():
 	cam.far=choices["View range"][opt["View range"]]
 	cam.attributes.auto_exposure_enabled=forward and opt["Auto exposure"]>0
 	env.adjustment_saturation=[1.,.91,1.12,.08][opt.Grade]
-	env.adjustment_color_correction.gradient.colors=PackedColorArray([Color(["000712","05132d","1b060a","020307"][opt.Grade]),Color(["ffefdf","dafaff","ffdaab","ffffff"][opt.Grade])])
+	env.adjustment_color_correction.gradient.colors=PackedColorArray([Color(["000712","05132d","1b060a","020307"][opt.Grade]),Color(["fffaf2","dafaff","ffdaab","ffffff"][opt.Grade])])
 	for a in ["Master","Engine","SFX","Music"]:
 		var bus=AudioServer.get_bus_index(a)
 		if bus>=0 and a!="Music": AudioServer.set_bus_volume_db(bus,{"Master":0,"SFX":-3,"Engine":-7}[a]+linear_to_db(maxf(.00001,opt[a]*.1)))
@@ -842,33 +941,61 @@ func restore():
 	focus=0.
 	r._update_camera(0.)
 func shoot():
+	blip("tick",1.8,.5)
+	saved=1.6
 	var was=clean
 	clean=true
 	queue_redraw()
 	await RenderingServer.frame_post_draw
 	game.snapshot("user://strata-%s.png"%Time.get_unix_time_from_system())
 	clean=was
+# One plain sentence about the focused row, beside the card.
+func help(a,left):
+	var wide: float=minf(640.,w-left-inset)
+	if wide<300. or not HELP.has(a): return
+	var lines: Vector2=hud.body.get_multiline_string_size(HELP[a],HORIZONTAL_ALIGNMENT_LEFT,wide-56.,24)
+	var top: float=area.end.y-62.-lines.y
+	card(self,Rect2(left,top-20.,lines.x+56.,lines.y+34.),Color("051329dc"),24)
+	draw_multiline_string(hud.body,Vector2(left+28.,top+20.),HELP[a],HORIZONTAL_ALIGNMENT_LEFT,wide-56.,24)
+
 func camera_ui():
 	if clean: return
 	tile("Back",inset,32,166,86)
+	if not pad.touch:
+		var hint="ANY BUTTON   RETURN" if page=="Replay" else ("LS / RS  FLY + LOOK     LT / RT  HEIGHT     LB RB  ZOOM     ◀ ▶  EXPOSURE     Y  FOCUS     X  HIDE     A  SAVE" if pad.gamepad else "WASD QE  FLY     ARROWS  LOOK     - =  ZOOM     [ ]  EXPOSURE     F  FOCUS     H  HIDE     P  SAVE")
+		draw_string_outline(hud.body,Vector2(inset,area.end.y-28),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,19,6,Color("030914cc"))
+		draw_string(hud.body,Vector2(inset,area.end.y-28),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,19)
+	if saved>0.: text("PHOTO SAVED",inset,205,26,CYAN)
 	if page=="Replay": return
-	for i in 7: tile(["F−","F+","EV−","EV+","DoF","Hide","PNG"][i],w-inset-940+136*i,32,128,86)
-	text("PHOTO    /    %d°    ×%.2f    DOF %.2f"%[cam.fov,exposure,focus],inset,165)
+	for i in 7: tile(["F−","F+","EV−","EV+","DoF","Hide","PNG"][i],w-inset-1080+156*i,32,148,86,["ZOOM +","ZOOM −","DARKER","BRIGHTER","FOCUS","HIDE UI","SAVE"][i])
+	card(self,Rect2(inset-14,134,660,44),Color("112941df"),18)
+	text("FIELD OF VIEW %d°    EXPOSURE ×%.2f    BLUR %d%%"%[cam.fov,exposure,roundi(focus/.6*100.)],inset,165)
 	if pad.touch:
 		for i in 4: tile(["Left","Right","Forward","Reverse"][i],inset+172*i,740,164,110)
 		for i in 2: tile(["Up","Down"][i],w-inset-344+172*i,740,164,110)
 func _process(dt):
 	pad.tick(dt)
+	shown=minf(1.,shown+dt*7.)
+	saved=maxf(0.,saved-dt)
+	if not r.finished:
+		reveal=0.
+		skipped=false
+	elif revealed(): reveal+=dt
+	self_modulate.a=1. if page in ["","Photo","Replay","Customise layout"] else (minf(1.,reveal*3.) if page=="Results" else shown)
+	if page not in ["","Photo","Replay"] and (page!="Results" or revealed()): stick(dt)
+	if page=="Garage" and studio:
+		var turn=Vector2(dead(JOY_AXIS_RIGHT_X),dead(JOY_AXIS_RIGHT_Y))
+		if turn!=Vector2.ZERO: studio.drag(turn*dt*420.)
 	if pointer==-1:
 		scroll=clampf(scroll+velocity*dt,0,limit)
 		velocity*=exp(-8.*dt)
 		if absf(velocity)<40.:
 			velocity=0.
-			scroll=move_toward(scroll,roundf(scroll/91.)*91.,dt*450.)
+			scroll=move_toward(scroll,minf(limit,roundf(scroll/step)*step),dt*450.)
 	frame_ms=lerpf(frame_ms,dt*1000.,.08)
 	if game.warming or loading: return
 	if page=="Results" and not r.finished: open("")
-	if page=="Results" and advance_in>0.:
+	if page=="Results" and advance_in>0. and revealed():
 		advance_in=maxf(0.,advance_in-dt)
 		if advance_in==0.:
 			activate("Next race")
@@ -880,11 +1007,10 @@ func _process(dt):
 	if page=="Photo":
 		var keys=pad.fingers.values()
 		var move=Vector3(pad.steer(),float(Input.is_key_pressed(KEY_E) or "Up" in keys)-float(Input.is_key_pressed(KEY_Q) or "Down" in keys),float(Input.is_key_pressed(KEY_S) or "Reverse" in keys)-float(Input.is_key_pressed(KEY_W) or "Forward" in keys))
-		if not Input.get_connected_joypads().is_empty():
-			move.z+=Input.get_joy_axis(0,JOY_AXIS_LEFT_Y)
-			move.y+=Input.get_joy_axis(0,JOY_AXIS_TRIGGER_RIGHT)-Input.get_joy_axis(0,JOY_AXIS_TRIGGER_LEFT)
-			cam.rotate_y(-Input.get_joy_axis(0,JOY_AXIS_RIGHT_X)*dt)
-			cam.rotate_object_local(Vector3.RIGHT,-Input.get_joy_axis(0,JOY_AXIS_RIGHT_Y)*dt)
+		move.z+=dead(JOY_AXIS_LEFT_Y)
+		move.y+=dead(JOY_AXIS_TRIGGER_RIGHT)-dead(JOY_AXIS_TRIGGER_LEFT)
+		cam.rotate_y(-dead(JOY_AXIS_RIGHT_X)*dt)
+		cam.rotate_object_local(Vector3.RIGHT,-dead(JOY_AXIS_RIGHT_Y)*dt)
 		cam.translate_object_local(move*dt*12.)
 		cam.rotate_y((float(Input.is_key_pressed(KEY_LEFT))-float(Input.is_key_pressed(KEY_RIGHT)))*dt)
 		cam.rotate_object_local(Vector3.RIGHT,(float(Input.is_key_pressed(KEY_UP))-float(Input.is_key_pressed(KEY_DOWN)))*dt)
@@ -912,8 +1038,11 @@ func _process(dt):
 		frame+=1
 		if frame==26:
 			assert(page=="Results")
+			var order=r.standings()
+			assert(order.size()==6 and order[r.place-1].you)
+			for i in range(1,6): assert(is_finite(order[i].time) and order[i].time>=order[i-1].time-.02)
 			game.snapshot("res://captures/results.png")
-		if frame==28: click(Vector2(w*.5+385,680),1)
+		if frame==28: press("Replay")
 		if frame==30: tap(Vector2.ZERO,1,false)
 		if frame==64:
 			assert(page=="Replay" and r.distance>0 and r.distance<13000)
@@ -922,15 +1051,34 @@ func _process(dt):
 			back()
 			assert(page=="Results")
 			r.offer=true
-		if frame==69: click(Vector2(w*.5+385,795),1)
+		if frame==69: press("Raise")
 		if frame==72:
 			assert(not r.offer and r.level==2)
-			click(Vector2(w*.5-120,682),2)
+			r.place=1
+			r.earned=100
+			r._shop(KEY_B)
 		if frame==74:
 			assert(r.earned==0)
 			playback_test=false
 			await r.sound.shutdown()
 			get_tree().quit()
+func dead(a) -> float:
+	var v:float=pad.axis(a)
+	return v if absf(v)>.15 else 0.
+# The left stick moves focus like the d-pad, repeating while held.
+func stick(dt):
+	var v=Vector2(pad.axis(JOY_AXIS_LEFT_X),pad.axis(JOY_AXIS_LEFT_Y))
+	if v.length()<.55:
+		stick_wait=0.
+		return
+	var first=stick_wait==0.
+	stick_wait-=dt
+	if not first and stick_wait>0.: return
+	stick_wait=.4 if first else .13
+	var e=InputEventJoypadButton.new()
+	e.button_index=(JOY_BUTTON_DPAD_RIGHT if v.x>0 else JOY_BUTTON_DPAD_LEFT) if absf(v.x)>absf(v.y) else (JOY_BUTTON_DPAD_DOWN if v.y>0 else JOY_BUTTON_DPAD_UP)
+	e.pressed=true
+	_input(e)
 func tap(pos,id,down=true):
 	var e=InputEventScreenTouch.new()
 	e.position=get_viewport().get_final_transform()*(pos*k)
@@ -940,12 +1088,22 @@ func tap(pos,id,down=true):
 func click(p,id):
 	tap(p,id)
 	tap(p,id,false)
+func press(a):
+	for h in hits:
+		if h[1]==a: return click(h[0].get_center()/k,1)
 func drag(p,id):
 	var e=InputEventScreenDrag.new()
 	e.position=get_viewport().get_final_transform()*(p*k)
 	e.index=id
 	Input.parse_input_event(e)
 func test_ui():
+	if frame==1:
+		var units=opt.Units
+		opt.Units=0
+		assert(pad.speed(100.)==360 and pad.far(13000.)=="13.00 KM" and pad.near(94.)=="100 M")
+		opt.Units=1
+		assert(pad.speed(100.)==224 and pad.far(13000.)=="8.08 MI" and pad.near(94.)=="110 YD")
+		opt.Units=units
 	frame+=1
 	var press_position=Vector2(240,677)
 	match frame:
@@ -956,7 +1114,7 @@ func test_ui():
 				if hit[1]=="Settings":
 					click(hit[0].get_center()/k,0)
 					break
-		36: click(Vector2(300,335),0)
+		36: click(Vector2(300,425),0)
 		42:
 			assert(page=="Display")
 			if forward: game.snapshot("res://captures/settings.png")
@@ -977,10 +1135,10 @@ func test_ui():
 			drag(pad.center("Brake"),2)
 			drag(press_position-Vector2(170,0),1)
 		64:
-			assert(pad.brake() and not pad.gas() and pad.steer()==-1.)
+			assert(pad.brake() and not pad.gas() and is_equal_approx(pad.steer(),-1.))
 			drag(Vector2(w*.5,500),2)
 		66:
-			assert(not pad.brake() and pad.steer()==-1.)
+			assert(not pad.brake() and is_equal_approx(pad.steer(),-1.))
 			tap(Vector2.ZERO,1,false); tap(Vector2.ZERO,2,false)
 		80:
 			assert(pad.wheel_id==-1 and absf(pad.steer())<1.)

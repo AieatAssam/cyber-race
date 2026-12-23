@@ -123,14 +123,14 @@ In vacuum, wind and tyre noise disappear and the score fades to a drone. You los
 
 ## The Drowned Coast
 
-Race beneath twin-rotor transports along a storm wall 15 m above the ocean. Jump the broken span and plunge through a pressure curtain. The soundtrack muffles as the glass tube rolls through a full turn above the kelp forest.
+Race beneath twin-rotor transports along a storm wall 15 m above the ocean. Jump the broken span and take the dive tunnel under the waves. Its walls open into windows on the deep, and the soundtrack muffles as the glass tube rolls through a full turn above the kelp forest.
 
 Watch for the running lights of survey submarines beyond the glass. The bends tighten between the towers of the drowned city. Follow the lights past jellyfish and hydrothermal vents in the trench, then ride the launch shaft through the surface. The last sweeping turn takes you around Halcyon, a floating city of white terraces and solar sails.
 
 | | |
 |---|---|
-| ![A twin-rotor transport flies beside the storm wall as a wave breaks ahead](captures/ocean-storm-wall.png) | ![Waves breaking across the illuminated pressure curtain](captures/ocean-curtain-plunge.png) |
-| ![Violet and turquoise kelp rising beside the glass tube](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
+| ![A twin-rotor transport flies beside the storm wall as a wave breaks ahead](captures/ocean-storm-wall.png) | ![The road running down into the lit mouth of the dive tunnel](captures/ocean-curtain-plunge.png) |
+| ![Golden kelp with glowing bladders rising beside the glass tube](captures/ocean-kelp.png) | ![Bioluminescent corals beside the tube on the glow reef](captures/ocean-reef.png) |
 | ![Survey submarines and jellyfish outside the tube in the drowned city](captures/ocean-drowned-city.png) | ![The abyssal trench, black but for glowing life and vent plumes](captures/ocean-trench.png) |
 | ![Spray over the water on the final leap towards Halcyon](captures/ocean-ascent-burst.png) | ![Looking up from the tube at the surface: Snell's window of storm sky inside a rippling teal mirror](captures/ocean-surface-from-below.png) |
 | ![Underwater light rippling across the car and the road](captures/ocean-caustics-car.png) | ![Two cars light up the road inside the glass tube](captures/ocean-headlights.png) |
@@ -205,7 +205,7 @@ Watch for sunlight flashing off the ocean between cloud banks. A four-panel gold
 | **Eclipse over Earth** | **Orbital terminal** |
 | ![The car crosses the relay gap beneath a green aurora](captures/orbit-aurora.png) | ![Concentric illuminated docking rings surround the finish line](captures/orbit-terminal.png) |
 
-The 4K terrain and weather maps are procedural, with approximate coastlines and fictional city lights. To rebuild them, run `python3 tools/orbit_earth.py` with NumPy installed.
+The 8192×2048 terrain and weather maps are procedural, with approximate coastlines and fictional city lights. To rebuild them, run `python3 tools/orbit_earth.py` with NumPy installed.
 
 ## At track level
 
@@ -221,7 +221,7 @@ The close-ups use fixed in-game cameras. Look for seated and walking crowd varia
 - **Three strata, one climb.** In Strata City, race past the holographic whale in the Undercity, ride a vertical wall for 410 m in Aéroport and clear a 200 m gap in Skyline.
 - **Active aero.** Watch the wings and fins move under braking and through corners. Cyan arcs tighten around the tyres when magnetic adhesion engages on walls, climbs and the underwater corkscrew.
 - **Boost and skill chains.** Start with one full segment. Overtake or chain three different skills to expand capacity up to three segments. A crash reduces capacity by one segment, down to a minimum of one. Boost becomes available at 25% charge.
-- **Personal records.** Compare 25 sector splits against your ghost and chase course medals from Bronze to Author. Repeated contact with the same rival makes them your nemesis.
+- **Personal records.** Compare 25 sector splits against your ghost and chase Time Trial medals from Bronze to Platinum. Repeated contact with the same rival makes them your nemesis.
 - **Moving traffic.** Outside Strata City, patrols circle their work sites and you can catch slower craft alongside the course. Use **Settings → World → Animation** to toggle these flights. **Surfaces → Detail** adds more craft to the formations.
 - **Lane-placed boost pads.** [Holographic pads](captures/pad-city.png) sit left, centre or right and only fire if you drive over them ([The Preserve](captures/pad-preserve.png), [Moon](captures/pad-moon.png)).
 - **World and sound.** Scripts generate the tracks, cities and vehicle models, including assets built in Blender. The Preserve uses [Poly Haven](https://polyhaven.com) CC0 scans listed in [nature/CREDITS.md](nature/CREDITS.md). [Audio production notes](tools/audio_assets/README.md) cover the generated music, ambience and recorded calls.
@@ -248,7 +248,7 @@ Compare the chase camera just past 510 m in Strata City on seed 2062. All five p
 | Mobile | 55% internal scale, light traffic and no temporal filtering. Forward+ normally uses 2× MSAA. |
 | [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
 | [Medium](captures/preset-medium.png) | 86% internal scale, temporal filtering, bloom, rain and busier traffic |
-| [High · Balanced](captures/preset-high.png) | 100% native scale, full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
+| [High · Balanced](captures/preset-high.png) | 75% scale rebuilt by MetalFX on a Mac (native elsewhere), full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
 | [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog shafts, lateral track lights and extended LOD range |
 | [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI bounce lighting, dense 64³ volumetric fog, shadowed hero spotlights, film grain and shadows out to 480 m |
 
@@ -288,7 +288,7 @@ Across each pair of races, the five rivals use all ten chassis. Each gets a diff
 |---|---|
 | ![Five rivals line up among the sequoias on the Flux route in The Preserve](captures/start-grid.png) | ![The car grips the vertical wall with glowing cyan arcs at the wheels](captures/wall.png) |
 
-On the [results screen](captures/results.png), **Bank** moves your earnings into garage credits. A podium increases the heat multiplier by 0.5 up to 3×. Finish outside the top three and the game automatically banks at 1×. You can also retry or watch a replay.
+The [results screen](captures/results.png) shows your finishing position and the full standings with gaps. Finish in the top three and you can **Collect** your prize money or race on: each podium in a row raises the bonus by 0.5, up to 3×. Finish outside the top three and the money is paid out at 1×. Target times and medals appear only in Time Trial.
 
 In a tour, choose **Next race** or wait ten seconds. Interacting with the results stops the timer. A retry replaces your current leg. Returning to the title ends the tour.
 
@@ -319,10 +319,11 @@ Open **Settings** from the title or pause menu. Display, Lighting, Surfaces, Len
 | Cycle Low, High and Ultra | Q | |
 | Toggle desktop display mode | F11 or Alt + Enter | |
 | Daily course / new course | F / N | |
-| Menu selection | Up/down, Enter, Esc | D-pad, A, B |
-| Change option | Left/right | D-pad left/right |
+| Menu selection | Up/down, Enter, Esc | D-pad or left stick, A, B |
+| Change option | Left/right | D-pad or left stick, left/right |
+| Collect prize money on the results screen | B | X |
 
-Remap driving keys under **Settings → Keys**. The arrow keys remain available. For the strongest rocket start, press the throttle within 0.15 seconds of GO. Holding it more than 0.35 seconds early stalls the car. Auto accelerate gives a standard launch.
+Any connected gamepad works, and unplugging it during a race pauses the game. Remap driving keys under **Settings → Keys**. The arrow keys remain available. For the strongest rocket start, press the throttle within 0.15 seconds of GO. Holding it more than 0.35 seconds early stalls the car. Auto accelerate gives a standard launch.
 
 **Steering assist** (Settings → Driving, T or left shoulder) has three levels. **Off** leaves steering to you. **Light** helps follow the bend and straighten the car. **Full** helps align the car with the road and pulls it towards the centre. Touch steering always uses at least Light.
 
@@ -374,7 +375,7 @@ Tap the scene to bring back hidden controls. [Photo mode preview](captures/photo
 Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/latest) for available builds. This README describes the source on `main`. To try changes that have not shipped yet, [run from source](#run-from-source).
 
 - **macOS** builds come in a ZIP archive. The release workflow does not notarise the app.
-- **iOS** builds are unsigned `.ipa` files for sideloading. They require signing before installation.
+- **iOS** builds are unsigned `.ipa` files for sideloading. They require signing before installation. With an Apple Development certificate in your keychain, `sh tools/ios_signed.sh` makes a signed build.
 - **Android** builds are debug-signed APKs when available. Play in landscape for touch controls.
 
 ## Run from source

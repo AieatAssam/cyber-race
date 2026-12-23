@@ -31,13 +31,20 @@ var _drifting: bool = false
 var _cam_up: Vector3 = Vector3.UP
 var _ai_s: Array[float] = []
 var _trace := "--trace" in OS.get_cmdline_user_args()
+var _ai_time := {} # rival index to finish time
 var _ai_v: Array[float] = []
 const PAD_KICK = 24. # m/s² while a rival is on a pad; tuned so the standard demo driver stays competitive
 var _ai_roll: Array[float] = [] # metres rolled past the line after finishing
 var _ai_lane: Array[float] = []
 var _ai_phase: Array[float] = []
+var _ai_lat: Array[float] = [] # m/s across the road
+var _ai_steer: Array[float] = []
+var _ai_brake: Array[float] = [] # seconds of brake light left
+var _ai_burn: Array[float] = [] # seconds of boost flare left
+var _over := false # flying above a rival's roof
 
 var _chase_camera: Camera3D
+var _cam_lift := 0.
 var sound
 var boosting := false
 var _manual_boosting := false
@@ -56,6 +63,7 @@ var drift_charge := 0.
 var boost_chain := 1
 var segments := 1
 var drafting := false
+var draft_slot := -1
 var draft_time := 0.
 var aero_downforce := 0.0
 var aero_mode := "NOMINAL"
@@ -102,6 +110,11 @@ var fastest := 0.
 var kick := 0.
 var zoom := 0.
 var lag := 0.
+var _surge := 0.
+var _surge_speed := 0.
+var _heave := 0.
+var _heave_speed := 0.
+var _aloft := false
 var retry := false
 var last_strip := -1
 var pad_flash := 0.0
@@ -118,6 +131,7 @@ const NAMES = ["Vega", "Kestrel", "Oni", "Rook", "Nova"]
 
 func _ready():
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	process_priority = -10 # Everything that follows the camera or the cars reads this frame's blend.
 	_demo = "--demo" in OS.get_cmdline_user_args() or "--ui-test" in OS.get_cmdline_user_args()
 	_make_cars()
 	_load_profile()
@@ -171,8 +185,66 @@ func _unhandled_input(event):
 		elif event.keycode == KEY_ESCAPE:
 			_set_paused(not paused)
 
+# The simulation stays at a fixed 60 Hz. Between ticks the cars, ghost and camera are drawn
+# part-way from the previous tick to the current one, so motion is even at any refresh rate.
+# The blend only exists while a frame is drawn: every tick starts from the exact simulated state.
+var _tick_poses := []
+var _last_poses := []
+var _tick_state := []
+var _last_state := []
+var _blended := false
+var _snap := true
+
+func _movers() -> Array:
+	return [_chase_camera,player,ghost]+opponents
+
+func _read_tick():
+	_tick_poses = _movers().map(func(n): return n.transform)
+	_tick_state = [distance,_lateral,_chase_camera.fov,_ai_s.duplicate(),_ai_lane.duplicate()]
+
+func _write_state(state):
+	distance = state[0]
+	_lateral = state[1]
+	_chase_camera.fov = state[2]
+	_ai_s.assign(state[3])
+	_ai_lane.assign(state[4])
+
+func _restore_tick():
+	if not _blended: return
+	_blended = false
+	var movers := _movers()
+	for i in movers.size(): movers[i].transform = _tick_poses[i]
+	_write_state(_tick_state)
+
+func _process(_dt):
+	if paused or not is_physics_processing(): return
+	if not _blended:
+		_read_tick()
+		_blended = true
+		if _snap or _last_poses.is_empty():
+			_last_poses = _tick_poses
+			_last_state = _tick_state
+			_snap = false
+	_draw_between(clampf(Engine.get_physics_interpolation_fraction(),0.,1.))
+
+func _draw_between(k: float):
+	var movers := _movers()
+	for i in movers.size(): movers[i].transform = _last_poses[i].interpolate_with(_tick_poses[i],k)
+	var state := []
+	for i in 3: state.append(lerpf(_last_state[i],_tick_state[i],k))
+	for i in [3,4]:
+		var row := []
+		for j in _tick_state[i].size(): row.append(lerpf(_last_state[i][j],_tick_state[i][j],k))
+		state.append(row)
+	_write_state(state)
+
 func _physics_process(dt):
 	if paused: return
+	if not calibrating:
+		if _blended: _restore_tick()
+		else: _read_tick()
+		_last_poses = _tick_poses
+		_last_state = _tick_state
 	var throttle_pressed = not _demo and controls.gas()>.1 and (countdown<=0 or not controls.options.get("Auto accelerate",0) or controls.held("Gas"))
 	if finished:
 		result_time += dt
@@ -222,6 +294,7 @@ func _physics_process(dt):
 	skill_timer = maxf(0.,skill_timer-dt)
 	if skill_timer == 0. and combo_score: _bank_skills()
 	var previous = distance
+	distance_before = distance
 	_drive_player(dt)
 	if not trial:
 		_drive_ai(dt)
@@ -252,8 +325,7 @@ func _physics_process(dt):
 		checkpoint += 1
 	if distance >= track.length_m:
 		finished = true
-		distance = track.length_m
-		_player_s = distance
+		distance = track.length_m # the car itself is drawn where it crossed, clear of the others
 		elapsed = splits.back()
 		boosting = false
 		_bank_skills()
@@ -269,20 +341,27 @@ func _finish_margin(lines = []):
 	var speeds = _ai_v.duplicate()
 	var rolls = _ai_roll.duplicate()
 	var lanes = _ai_lane.duplicate()
+	var lats = _ai_lat.duplicate()
+	var steers = _ai_steer.duplicate()
 	var old_gap = gap
-	while _ai_s.max() < track.length_m:
+	var margin := -1.
+	# The first rival home decides the margin; a race runs on until the last one has a time.
+	while true:
+		if margin < 0. and _ai_s.max() >= track.length_m: margin = elapsed-start
+		if margin >= 0. and (calibrating or _ai_s.min() >= track.length_m or elapsed-start > 60.): break
 		elapsed += 1./60.
 		_drive_ai(1./60.)
 		if not lines.is_empty() and roundi(elapsed*60.) % 6 == 1:
 			for i in AI_COUNT:
 				lines[i].append([_ai_s[i],_ai_lane[i]])
-	var margin = elapsed-start
 	elapsed = start
 	if not calibrating:
 		_ai_s = positions
 		_ai_v = speeds
 		_ai_roll = rolls
 		_ai_lane = lanes
+		_ai_lat = lats
+		_ai_steer = steers
 		gap = old_gap
 	return margin
 
@@ -296,6 +375,7 @@ func _make_cars() -> void:
 	player.set("paint", Color("#eff9ff"))
 	add_child(player)
 	opponents.clear()
+	if _demo and "--verify" in OS.get_cmdline_user_args(): roster.rng.seed = track.course_seed # repeatable benchmark field
 	roster.draw(self,false)
 	for i in AI_COUNT:
 		var rival: Node3D = car_scene.new() as Node3D
@@ -329,6 +409,11 @@ func _reset_race() -> void:
 	_ai_roll.clear()
 	_ai_lane.clear()
 	_ai_phase.clear()
+	_ai_lat.clear()
+	_ai_steer.clear()
+	_ai_brake.clear()
+	_ai_burn.clear()
+	_over = false
 	_player_s = 0.0
 	_lateral = 0.0
 	_lateral_velocity = 0.0
@@ -396,6 +481,7 @@ func _reset_race() -> void:
 	nemesis = ""
 	nemesis_index = -1
 	result_time = 0.
+	_ai_time.clear()
 	launch_hint = ""
 	pressed_at = -2.
 	stall = 0.
@@ -420,12 +506,8 @@ func _reset_race() -> void:
 		_ai_roll.append(0.0)
 		_ai_lane.append(home_lanes[i])
 		_ai_phase.append(float(i) * 1.7)
+		for row in [_ai_lat,_ai_steer,_ai_brake,_ai_burn]: row.append(0.0)
 		_ai_s[i] = 9.0 + float(i) * 8.0
-	if _ai_s.size() > opponents.size():
-		_ai_s.resize(opponents.size())
-		_ai_v.resize(opponents.size())
-		_ai_lane.resize(opponents.size())
-		_ai_phase.resize(opponents.size())
 	_set_paused(false)
 	_update_transforms()
 	if _chase_camera != null:
@@ -467,6 +549,7 @@ func begin_countdown():
 	_update_camera(0.)
 
 func _set_paused(value: bool) -> void:
+	if value: _restore_tick()
 	paused = value
 	if sound: sound.pause_intro(value)
 	get_tree().paused = value
@@ -514,6 +597,7 @@ func _drive_player(delta: float) -> void:
 	if _demo:
 		var bend_eff := lerpf(bend, bend_ahead, 0.22)
 		var desired_lat := -grav_lat * wall_t * 0.40
+		var blocked_ahead := false
 		var lane_pad := false
 		for p_idx in track.PADS.size():
 			var pad_s: float = track.PADS[p_idx][0]
@@ -537,6 +621,7 @@ func _drive_player(delta: float) -> void:
 					if absf(dl) < 4.2:
 						var push_dir := signf(dl) if absf(dl) > 0.12 else (-signf(_ai_lane[i]) if absf(_ai_lane[i]) > 0.2 else 1.0)
 						desired_lat += push_dir * (4.2 - absf(dl)) * 0.95
+						if ds_ai > 5. and ds_ai < 14. and absf(dl) < 2.8 and speed > _ai_v[i]: blocked_ahead = true
 		# Aim inside the pad rather than at the outer shoulder. Limit yaw
 		# through a lane change so the actuator has room to unwind at speed.
 		desired_lat=clampf(desired_lat,-5.2,5.2)
@@ -545,7 +630,7 @@ func _drive_player(delta: float) -> void:
 		var yaw_gain := minf(5.8, 0.42 / maxf(delta, 0.016))
 		steer_input = clampf(ff_steer + (target_yaw - _yaw) * yaw_gain, -1.0, 1.0)
 		throttle = 1.0
-		boost_input = (boost >= (0.28 if not _manual_boosting else 0.02)) and absf(_lateral) < 8.0
+		boost_input = (boost >= (0.28 if not _manual_boosting else 0.02)) and absf(_lateral) < 8.0 and not blocked_ahead
 		drift_input = not lane_pad and absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
 	else:
 		steer_input = controls.steer()
@@ -594,6 +679,8 @@ func _drive_player(delta: float) -> void:
 		hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
 		if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000. and hop_time > 0.: hop_height = sin(clampf(hop_time, 0., 1.15)*PI/1.15)*2.0
 		if hop_height > 0. and not flying: _gain(delta*.1)
+	# Stay on the roof line until the car below has been pushed clear.
+	if _over: hop_height = maxf(hop_height,ROOF)
 	pad_flash = maxf(0., pad_flash - delta * 1.6)
 	track.pad_flash(last_strip, pad_flash)
 	for p_idx in track.PADS.size():
@@ -703,7 +790,7 @@ func _drive_player(delta: float) -> void:
 					sound.speak(c[1], c[2], 2, 120.0)
 		if track.stage == "ocean":
 			# Ocean callouts, recorded as vo_oc_*.
-			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_CURTAIN - 160.0, "vo_oc_curtain", "PRESSURE CURTAIN AHEAD  //  BRACE FOR THE PLUNGE"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
+			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_PORTAL - 180.0, "vo_oc_dive", "DIVE TUNNEL AHEAD  //  GOING UNDER"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
 				if distance >= c[0] and distance < c[0] + 70.0:
 					sound.speak(c[1], c[2], 2, 120.0)
 		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
@@ -732,7 +819,7 @@ func _drive_player(delta: float) -> void:
 
 	var health_speed := 1.0 - 0.08 * clampf((0.7 - health) / 0.7, 0.0, 1.0)
 	var boost_lim := 1.15 * float(body.boost_mult) if (manual or turbo > 0.) else (1.10 if sling > 0. else (1.06 if drafting else 1.0))
-	var limit := 155.0 * float(body.speed_mult) * health_speed * boost_lim
+	var limit := 157.0 * float(body.speed_mult) * health_speed * boost_lim * _pace(distance,speed,bend)
 	if stall > 0.: throttle = 0.
 	if flying:
 		braking = false
@@ -745,7 +832,8 @@ func _drive_player(delta: float) -> void:
 		var power := base_power * float(body.accel_mult)
 		var acceleration := minf(34.0 if boosting else 28.5, power / (950.0 * maxf(1.0, speed))) * float(body.accel_mult)
 		if drafting: acceleration += 5.5
-		speed = move_toward(speed, limit, acceleration * delta * maxf(throttle, 1.0 if boosting else 0.0))
+		# Over the limit only drag slows the car, so a spent boost or a crest bleeds off instead of snapping back.
+		speed = move_toward(speed, limit, (acceleration * maxf(throttle, 1.0 if boosting else 0.0) if speed < limit else 14.) * delta)
 	else:
 		var aero_drag := 2.6 if vac else (4.0 + speed * 0.055 * (1.0 + 0.28 * aero_downforce)) * (0.72 if drafting else 1.0)
 		speed = maxf(0.0, speed - aero_drag * delta)
@@ -784,6 +872,7 @@ func _drive_player(delta: float) -> void:
 				_skill("Reconnection" if track.stage == "orbit" else "Touchdown")
 				air_bonus = roundi(_gap_air*500.)*multiplier
 				combo_score += air_bonus
+				_gap_air = 0.
 				landing_timer = 2.
 				kick = .15
 				_rumble(.82,.18)
@@ -880,8 +969,8 @@ func _bank_skills():
 
 func _rumble(strength,duration):
 	if controls.touch and not _demo and strength>=.55: Input.vibrate_handheld(roundi(90*strength))
-	if not _demo and not Input.get_connected_joypads().is_empty():
-		Input.start_joy_vibration(0,strength,strength*.72,duration)
+	if not _demo:
+		for id in Input.get_connected_joypads(): Input.start_joy_vibration(id,strength,strength*.72,duration)
 
 func _crash():
 	landing_timer = 0.
@@ -908,12 +997,28 @@ func _bend(a: Transform3D, b: Transform3D) -> float:
 	return atan2(z.x, z.z)
 
 func _roll_out(i,dt):
-	_ai_v[i] = maxf(0.,_ai_v[i]-dt*(108.-12.*_ai_roll.count(0.)))
+	_ai_v[i] = maxf(0.,minf(_ai_v[i]-dt*(108.-12.*_ai_roll.count(0.)),_clear_speed(i)))
 	_ai_roll[i] += _ai_v[i]*dt+.001
+	_ai_brake[i] = .1
+
+# Highest speed that does not run into the car ahead.
+func _clear_speed(i: int) -> float:
+	var top := INF
+	var me := _box(i+1)
+	for j in range(1 if finished else 0,AI_COUNT+1):
+		var ds := _along(j)-_along(i+1)
+		if ds < 3. or ds > 30.: continue
+		var other := _box(j)
+		var room: float = ds-me[1]-other[2]
+		if absf(_across(j)-_ai_lane[i]) < me[0]+other[0]-.2:
+			top = minf(top,(speed if j == 0 else _ai_v[j-1])+(room-.5)*1.8)
+	return top
 
 func _drive_ai(dt):
 	var progress = distance/track.length_m
 	for i in AI_COUNT:
+		_ai_brake[i] = maxf(0.,_ai_brake[i]-dt)
+		_ai_burn[i] = maxf(0.,_ai_burn[i]-dt)
 		if _ai_s[i] >= track.length_m:
 			_roll_out(i,dt)
 			continue
@@ -930,53 +1035,220 @@ func _drive_ai(dt):
 			if ahead > 0. and ahead < 150. and absf(_ai_lane[i]-pad[1]) < 3.5:
 				lane = pad[1]
 				seeking = true
-		# Leave a full car width on the outside. Once alongside, hold the
-		# line instead of pushing the player through a barrier each tick.
-		if i == nemesis_index and absf(_ai_s[i]-distance) < 22.:
-			lane = clampf(_lateral,-5.8,5.8) if not touched[i] else _ai_lane[i]
-		for j in AI_COUNT:
-			if i == j or absf(_ai_s[i]-_ai_s[j]) > 15.: continue
-			var delta_lane = _ai_lane[i]-_ai_lane[j]
-			if delta_lane > 0.:
-				lane = maxf(lane,_ai_lane[j]+2.54)
+		# A rare, seeded error: brakes locked, off line for a second. Never right in front of the player.
+		var sector := int(_ai_s[i]/MISTAKE_SPAN)
+		var into: float = _ai_s[i]-sector*MISTAKE_SPAN
+		var slip: bool = sector > 0 and progress < .94 and into < 170. and posmod(hash([track.course_seed,i,sector]),100) < 7 and not (_ai_s[i] > distance and _ai_s[i]-distance < 25.)
+		if slip: lane += 1.8*signf(sin(sector*2.3+i))
+		# The nemesis leans on a player alongside, then holds its line instead of
+		# pushing the player through a barrier each tick.
+		var hunting: bool = i == nemesis_index and _ai_s[i]-distance > -22. and _ai_s[i]-distance < 5. and not touched[i]
+		if hunting: lane = clampf(_lateral,-5.8,5.8)
+		var me := _box(i+1)
+		for j in range(1 if finished else 0,AI_COUNT+1):
+			if j == i+1: continue
+			# Rivals give way to a player alongside or ahead, and to one closing fast from behind.
+			var ds := _along(j)-_along(i+1)
+			if absf(ds) > 15. or (j == 0 and (hunting or (ds < -7. and speed < _ai_v[i]+4.))): continue
+			var room: float = me[0]+_box(j)[0]+.3
+			var beside := _across(j)
+			if _ai_lane[i] > beside:
+				lane = maxf(lane,beside+room)
 			else:
-				lane = minf(lane,_ai_lane[j]-2.54)
-		lane = clampf(lane,-7.12,7.12)
-		_ai_lane[i] = move_toward(_ai_lane[i],lane,dt*(5. if i == nemesis_index else (4. if seeking else 2.))*(1.+correction))
-		var top = 158.0+(level-1)*2.6 + sin(phase)*3.
+				lane = minf(lane,beside-room)
+		lane = clampf(lane,-RIVAL_EDGE,RIVAL_EDGE)
+		var rate: float = (5. if i == nemesis_index else (4. if seeking else 2.))*(1.+correction)
+		_ai_lat[i] = move_toward(_ai_lat[i],clampf((lane-_ai_lane[i])*3.5,-rate,rate),dt*18.)
+		_ai_lane[i] = clampf(_ai_lane[i]+_ai_lat[i]*dt,-RIVAL_EDGE,RIVAL_EDGE)
+		var bend := _bend(track.frame(_ai_s[i]),track.frame(_ai_s[i]+8.))/8.
+		_ai_steer[i] = lerpf(_ai_steer[i],clampf(_ai_lat[i]*.12-bend*_ai_v[i]*.55,-1.,1.),1.-exp(-dt*9.))
+		var top = 159.5+(level-1)*2.6 + sin(phase)*3.
+		# Last kilometre: whoever is still in the fight burns everything left.
+		if _ai_s[i] > track.length_m-1000. and absf(_ai_s[i]-distance) < 150. and not finished:
+			top += 2.5
+			_ai_burn[i] = maxf(_ai_burn[i],.1)
+		top *= _pace(_ai_s[i],_ai_v[i],bend)
 		var torque = 29.0+(level-1)*.60
 		# Gap control affects traction and drag equilibrium, never teleports cars.
-		var force = torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.52)),8.))
+		var force = maxf(-14.,torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.52)),8.)))
 		for pad in track.PADS:
-			if _ai_s[i] >= pad[0] and _ai_s[i] < pad[0]+track.PAD_LEN and absf(_ai_lane[i]-pad[1]) < track.PAD_HALF: force += PAD_KICK
+			if _ai_s[i] >= pad[0] and _ai_s[i] < pad[0]+track.PAD_LEN and absf(_ai_lane[i]-pad[1]) < track.PAD_HALF:
+				force += PAD_KICK
+				_ai_burn[i] = .65
+		if slip and into > 40.:
+			force -= 26.
+			_ai_brake[i] = .1
+		var clear := _clear_speed(i)
+		if _ai_v[i] > clear:
+			force = maxf(-45.,(clear-_ai_v[i])/dt)
+			if force < -12.: _ai_brake[i] = .15
 		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
-		_ai_s[i] = minf(track.length_m,_ai_s[i]+_ai_v[i]*dt)
+		_ai_s[i] += _ai_v[i]*dt
+		if _ai_s[i] >= track.length_m:
+			if not _ai_time.has(i): _ai_time[i] = elapsed-(_ai_s[i]-track.length_m)/maxf(1.,_ai_v[i])
+			_ai_s[i] = track.length_m
+	_separate()
+	for i in AI_COUNT: # a shunt can carry a car over the line too
+		if _ai_s[i] >= track.length_m and not _ai_time.has(i): _ai_time[i] = elapsed
 	if nemesis_index >= 0: gap = _ai_s[nemesis_index]-distance
+
+const MISTAKE_SPAN := 650.
+
+# Share of top speed left by the grade under the car and the tyres' work in a bend.
+# Climbs cost up to 6%, descents give it back, a corner at the limit of grip scrubs off 3%.
+func _pace(s: float, v: float, bend: float) -> float:
+	if track.airborne(s): return 1.
+	var grade: float = -track.frame(s).basis.z.y
+	var load_ratio := minf(absf(bend)*v*v/170.,1.)
+	return 1.-.2*clampf(grade,-.3,.3)-.03*load_ratio*load_ratio
+
+# Car 0 is the player, 1 to 5 the rivals.
+const RIVAL_EDGE := 7.12
+const ROOF := 1.4 # clears the tallest body, so a 1.25 m hop still makes contact
+func _along(i: int) -> float: return _player_s if i == 0 else _ai_s[i-1]+_ai_roll[i-1]
+func _across(i: int) -> float: return _lateral if i == 0 else _ai_lane[i-1]
+func _velocity(i: int) -> Vector2: return Vector2(_lateral_velocity,speed) if i == 0 else Vector2(_ai_lat[i-1],_ai_v[i-1])
+# Yaw of the drawn body, positive to the right.
+func _heading() -> float: return _yaw+_steer*(.14 if _drifting else .04)
+func _ai_heading(i: int) -> float: return atan2(_ai_lat[i]*2.2,maxf(_ai_v[i],70.))+_ai_steer[i]*.04
+
+# Medal calibration must not depend on the chassis drawn for this race.
+func _box(i: int) -> Array:
+	if i == 0: return active_body_data().box
+	return BODIES[i-1 if calibrating else roster.models[i-1]].box
+
+# Shortest push, in car a's road plane, that takes box a out of box b. Zero when clear.
+func _overlap(a: int, b: int) -> Vector2:
+	var sa := _along(a)
+	var sb := _along(b)
+	if absf(sa-sb) > 8.: return Vector2.ZERO
+	var rel: Transform3D = track.frame(sa).affine_inverse()*track.frame(sb)
+	var at: Vector3 = rel*Vector3(_across(b),0.,0.)
+	var ha := _heading() if a == 0 else _ai_heading(a-1)
+	var hb := _ai_heading(b-1)-atan2(rel.basis.z.x,rel.basis.z.z)
+	var ka := _box(a)
+	var kb := _box(b)
+	var fa := Vector2(sin(ha),cos(ha))
+	var fb := Vector2(sin(hb),cos(hb))
+	var ra := Vector2(fa.y,-fa.x)
+	var rb := Vector2(fb.y,-fb.x)
+	var apart: Vector2 = Vector2(_across(a),0.)+fa*(ka[1]-ka[2])*.5-Vector2(at.x,-at.z)-fb*(kb[1]-kb[2])*.5
+	var pushes := [Vector2.ZERO,Vector2.ZERO] # out sideways, out along the road
+	var least := [INF,INF]
+	for k in 4:
+		var axis: Vector2 = [ra,rb,fa,fb][k]
+		var reach: float = ka[0]*absf(ra.dot(axis))+(ka[1]+ka[2])*.5*absf(fa.dot(axis))+kb[0]*absf(rb.dot(axis))+(kb[1]+kb[2])*.5*absf(fb.dot(axis))
+		var d: float = apart.dot(axis)
+		var depth: float = reach+.03-absf(d)
+		if depth <= 0.: return Vector2.ZERO
+		if depth < least[k>>1]:
+			least[k>>1] = depth
+			pushes[k>>1] = axis*(depth if d >= 0. else -depth)
+	if least[1] <= least[0]: return pushes[1]
+	if least[0] < .3: return pushes[0]
+	# Deep on both: leave by the face that was crossed last.
+	var closing := _velocity(b)-_velocity(a)
+	var side_time: float = least[0]/maxf(1.,closing.dot(pushes[0].normalized()))
+	var road_time: float = least[1]/maxf(1.,closing.dot(pushes[1].normalized()))
+	return pushes[0] if side_time <= road_time else pushes[1]
+
+func _shift(i: int, by: Vector2):
+	if i == 0:
+		_lateral = clampf(_lateral+by.x,-9.55,9.55)
+		_player_s = maxf(distance_before,_player_s+by.y)
+		distance = _player_s
+	else:
+		_ai_lane[i-1] = clampf(_ai_lane[i-1]+by.x,-RIVAL_EDGE,RIVAL_EDGE)
+		if _ai_s[i-1] >= track.length_m: _ai_roll[i-1] = maxf(.001,_ai_roll[i-1]+by.y)
+		else: _ai_s[i-1] = minf(track.length_m,_ai_s[i-1]+by.y)
+
+# Both cars give up half of the overlap they drove into this tick and trade momentum along
+# the contact normal. What follows, a slide apart or a nudge forward, plays out over the next ticks.
+var distance_before := 0.
+func _separate():
+	var was_over := _over
+	_over = false
+	for pass_index in 6:
+		var clear := true
+		for a in range(1 if finished else 0,AI_COUNT):
+			for b in range(a+1,AI_COUNT+1):
+				var push := _overlap(a,b)
+				if push == Vector2.ZERO: continue
+				if a == 0 and hop_height >= (ROOF-.05 if was_over else ROOF):
+					# Above the roof: ease the cars apart before the player can land.
+					_over = true
+					if pass_index == 0:
+						var away := 1. if _lateral >= _ai_lane[b-1] else -1.
+						_shift(0,Vector2(away*.03,0.))
+						_shift(b,Vector2(-away*.03,0.))
+					continue
+				clear = false
+				if pass_index == 0: _trade(a,b,push.normalized())
+				# A car against its limit passes the whole correction to the other one.
+				var from := Vector2(_across(a),_along(a))
+				_shift(a,push*.5)
+				var rest := Vector2(_across(a),_along(a))-from-push
+				from = Vector2(_across(b),_along(b))
+				_shift(b,rest)
+				_shift(a,Vector2(_across(b),_along(b))-from-rest)
+		if clear: break
+
+func _trade(a: int, b: int, n: Vector2):
+	var va := _velocity(a)
+	var vb := _velocity(b)
+	var closing := (vb-va).dot(n)
+	var side := absf(n.x) > .7
+	if closing > 0.:
+		var kick_v := n*closing*(.62 if side else .58)
+		va += kick_v
+		vb -= kick_v
+	if side: # Paint against paint drags the two speeds together.
+		var drag := (vb.y-va.y)*.012
+		va.y += drag
+		vb.y -= drag
+	_ai_lat[b-1] = clampf(vb.x,-7.,7.)
+	_ai_v[b-1] = maxf(0.,vb.y)
+	if a > 0:
+		_ai_lat[a-1] = clampf(va.x,-7.,7.)
+		_ai_v[a-1] = maxf(0.,va.y)
+		return
+	_lateral_velocity = va.x
+	speed = maxf(0.,va.y)
+	if side and _yaw*n.x < 0.: _yaw *= .8
+	_touch(b-1,n,maxf(0.,closing),side)
+	if calibrating: return
+	var mine := _box(0)
+	player.scrape = maxf(player.scrape,.06+.02*minf(closing,8.))
+	player.scrape_at = Vector3(-signf(n.x)*mine[0],.5,-clampf((_along(b)-_player_s)*.5,-2.4,2.4)) if side else Vector3((_ai_lane[b-1]-_lateral)*.5,.45,mine[2] if n.y > 0. else -mine[1])
+	if closing > 1.:
+		player.jolt = signf(n.x)*minf(.012*closing,.05)
+		opponents[b-1].jolt = -player.jolt*1.4
+
+# The player and rival i meet. Rubbing costs nothing but paint; a real hit costs hull and boost,
+# unless the rival ran into the back of the player.
+func _touch(i: int, n: Vector2, closing: float, side: bool):
+	if not touched[i]:
+		touched[i] = true
+		contact[i] += 1
+		if contact[i] >= 2 and nemesis_index < 0:
+			nemesis_index = i
+			nemesis = NAMES[i]
+	if closing > (3. if side else 9.) and impact <= 0. and (side or n.y < 0.):
+		_apply_damage(clampf(closing*(.02 if side else .009),.05,.15), 1 if n.x < 0. else -1, .5 if n.y < 0. else -.5)
+		_crash()
+
+func _wet() -> bool:
+	return [distance<4300.,false,true][controls.options.get("Weather",0)]
 
 func _resolve_contacts(dt):
 	drafting = false
+	draft_slot = -1
 	for i in AI_COUNT:
 		var ds = _ai_s[i]-distance
 		var dl = _ai_lane[i]-_lateral
-		if ds > 0. and ds < 12. and absf(dl)<ds*.268 and not (track.stage == "moon" and track.vacuum(distance) > 0.):
+		if ds > 0. and ds < 26. and absf(dl)<1.1+ds*.075 and not (track.stage == "moon" and track.vacuum(distance) > 0.):
 			drafting = true
-		if absf(ds) < 4.8 and absf(dl) < 2.36 and hop_height < 1. and not track.airborne(distance):
-			if not touched[i]:
-				touched[i] = true
-				contact[i] += 1
-				if contact[i] >= 2 and nemesis_index < 0:
-					nemesis_index = i
-					nemesis = NAMES[i]
-				if impact <= 0.:
-					var rel_v := absf(speed - _ai_v[i])
-					var sev := clampf(0.55 + rel_v / 35.0, 0.55, 1.25)
-					_apply_damage(sev * 0.12, 1 if dl > 0.0 else -1, 0.5 if ds > 0.0 else -0.5)
-					_crash()
-					speed *= .95
-			var direction = -1. if dl >= 0. else 1.
-			_lateral = clampf(_ai_lane[i]+direction*2.4,-9.75,9.75)
-			_lateral_velocity = direction*4.
-			_yaw = lerpf(_yaw, direction * 0.14, 0.45)
+			draft_slot = i
 		if ds > 7.:
 			passing[i] = true
 			touched[i] = false
@@ -994,24 +1266,45 @@ func _resolve_contacts(dt):
 	else: draft_time = 0.
 
 func _update_transforms():
-	player.global_transform = _car_transform(_player_s,_lateral,-_yaw-_steer*(.14 if _drifting else .04)).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.058)
+	player.global_transform = _car_transform(_player_s,_lateral,-_heading()).translated_local(Vector3(0,hop_height,0)).rotated_local(Vector3.BACK,-_steer*.058)
 	for i in AI_COUNT:
-		opponents[i].global_transform = _car_transform(_ai_s[i]+_ai_roll[i],_ai_lane[i],sin(elapsed*2.+_ai_phase[i])*.018)
+		opponents[i].global_transform = _car_transform(_ai_s[i]+_ai_roll[i],_ai_lane[i],-_ai_heading(i)).rotated_local(Vector3.BACK,-_ai_steer[i]*.058)
 
 func _update_camera(dt):
+	if not dt: # A cut, not motion.
+		_snap = true
+		_blended = false
 	var road: Transform3D = track.frame(_player_s)
 	var v = speed/178.
 	zoom = lerpf(zoom,1. if boosting else 0.,1.-exp(-dt*13.))
 	lag = lerpf(lag,_lateral,1.-exp(-dt*9.))
 	var intro = smoothstep(.45,3.,countdown) if not retry and not controls.options.get("Reduced motion",0) else 0.
 	var photo = smoothstep(0.,2.4,result_time)
-	var amplitude = (.018*v*v + impact*.48 + kick*.48)*(1-controls.options.get("Reduced motion",0))
+	var amplitude = (.018*v*v + impact*.48 + kick*.48 + float(drafting)*.007)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
-	var height: float = track.air_height(_player_s)
+	var height: float = track.air_height(_player_s)+track.ramp_lift(_player_s)
 	var wall_t: float = track.adhesion(_player_s)
 	var reduced := float(controls.options.get("Reduced motion", 0))
 	var grav_lat: float = Vector3.DOWN.dot(road.basis.x)
-	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25,6.33+v*.63+zoom*.69)
+	# The camera rides on the chassis: it trails under thrust, closes up under braking and dips on landing.
+	if dt:
+		_surge = lerpf(_surge,clampf((speed-_surge_speed)/dt/30.,-1.4,1.),1.-exp(-dt*7.))
+		var up: bool = track.airborne(_player_s) or hop_height > .05
+		if _aloft and not up:
+			_heave_speed = -2.6
+			player.scrape = .16
+			player.scrape_at = Vector3(0.,.12,2.2)
+		_aloft = up
+		_heave_speed += (-190.*_heave-15.*_heave_speed)*dt
+		_heave += _heave_speed*dt
+	else:
+		_surge = 0.
+		_heave = 0.
+		_heave_speed = 0.
+		_aloft = false
+	_surge_speed = speed
+	var ride := 1.-reduced
+	var offset = Vector3(lerpf(_lateral,lag,.68),2.04+height+hop_height*.42-zoom*.25+_heave*ride,6.33+v*.63+zoom*.69+_surge*.55*ride)
 	if wall_t > 0.001 and not bonnet and not finished:
 		offset.x += -signf(grav_lat) * 0.95 * wall_t * (1.0 - 0.6 * reduced)
 		offset.y += 0.38 * wall_t
@@ -1070,14 +1363,27 @@ func _update_camera(dt):
 			d = flat.normalized()*cos(pk) + Vector3.UP*sin(pk)
 			target = cam_pos + d*20.
 		target_up = target_up.lerp(Vector3.UP, cl).normalized()
+	if not bonnet and not finished:
+		# Ramps, steep climbs and hard hits can sink the camera into the deck behind the car: ease it off a soft floor.
+		var back: float = _player_s-offset.z
+		for i in 2:
+			var bed: Transform3D = track.frame(back)
+			back -= clampf((cam_pos-bed.origin).dot(bed.basis.z),-20.,20.)
+		var lift := 0.
+		var deck: Transform3D = track.frame(back)
+		if not track.airborne(back):
+			var clear: float = (cam_pos-deck.origin).dot(deck.basis.y)-track.ramp_lift(back)
+			if clear < 1.8: lift = 1.2+.6*exp((clear-1.8)/.6)-clear
+		_cam_lift = lerpf(_cam_lift,lift,1.-exp(-dt*(18. if lift > _cam_lift else 5.))) if dt > 0. else lift
+		cam_pos += deck.basis.y*_cam_lift
 	_cam_up = _cam_up.lerp(target_up, 1.0 - exp(-dt * 4.5)).normalized() if dt > 0.0 else target_up
 	_chase_camera.global_position = cam_pos
 	_chase_camera.look_at(target, _cam_up)
-	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*13.+zoom*7.+wall_t*4.+cl*8.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
+	_chase_camera.fov = lerpf(_chase_camera.fov,52.+5.*controls.options.get("FOV",2)+(v*13.+zoom*7.+wall_t*4.+cl*8.+maxf(_surge,0.)*3.)*(1.-.85*controls.options.get("Reduced motion",0))-photo*25.,1.-exp(-dt*13.)) if dt else 62.
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)
-	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
+	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)+atan(track.ramp_lift(s+.5)-track.ramp_lift(s-.5))), Vector3(lane, track.air_height(s)+track.ramp_lift(s), 0.0))
 	if track.stage == "orbit" and s > 3170.:
 		var lift := smoothstep(3170.,3700.,s)
 		# A slow, shallow float: anything faster or tied to the lane reads as a fake bob.
@@ -1101,6 +1407,15 @@ func _update_place() -> void:
 	for rival_s in _ai_s:
 		if rival_s > _player_s or rival_s >= track.length_m: ahead += 1
 	place = ahead + 1
+
+# The finishing order: {name, car, paint, time, you}, the winner first.
+func standings() -> Array:
+	var rows := []
+	for i in AI_COUNT:
+		rows.append({"name":NAMES[i],"car":BODIES[roster.models[i]].name,"paint":Color(LIVERY[roster.paints[i]]),"time":_ai_time.get(i,INF),"you":false})
+	rows.sort_custom(func(a,b): return a.time < b.time)
+	rows.insert(clampi(place-1,0,AI_COUNT),{"name":"You","car":active_body_data().name,"paint":player.paint,"time":elapsed,"you":true})
+	return rows
 
 # Adaptive projector headlights (headlights.gd) on the player and every rival. Off by
 # default; a stage turns them on and sets each one's `level` (0..1 darkness) per frame.

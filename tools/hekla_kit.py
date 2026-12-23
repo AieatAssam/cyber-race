@@ -228,17 +228,28 @@ def rect(w, h, c=0):
     w /= 2; h /= 2
     if not c: return [(-w, -h), (w, -h), (w, h), (-w, h)]
     return [(-w + c, -h), (w - c, -h), (w, -h + c), (w, h - c), (w - c, h), (-w + c, h), (-w, h - c), (-w, -h + c)]
+def rounds(r): return 28 if r > 1.2 else 20 if r > .5 else 14 if r > .2 else 0    # fewest segments that still look round
 def tube(a, b, r, m, n=8, r2=None, up=Y, caps=(1, 1), **kw):
+    n = max(n, rounds(max(r, r2 or 0)))
     sweep([a, b], circ(1, n), m, up, scale=[r, r if r2 is None else r2], caps=caps, **kw)
-def beam(a, b, w, h, m, up=Y, c=0, caps=(1, 1), **kw): sweep([a, b], rect(w, h, c), m, up, caps=caps, **kw)
+def beam(a, b, w, h, m, up=Y, c=0, caps=(1, 1), **kw):
+    if not c and min(w, h) > .45: c = min(.3, min(w, h) * .16)
+    sweep([a, b], rect(w, h, c), m, up, caps=caps, **kw)
 def box(cx, cy, cz, w, h, d, m, ry=0.0):
+    b = min(w, h, d) * .16
+    if b > .075:                                                              # chamfered, so edges catch light
+        b = min(b, .3); c, s = cos(ry), sin(ry)
+        ring = lambda y, k: [(cx + x * c + z * s, y, cz - x * s + z * c) for x, z in rect(w - 2 * k, d - 2 * k, b - k * .5)]
+        return grid([ring(cy - h / 2, b), ring(cy - h / 2 + b, 0), ring(cy + h / 2 - b, 0), ring(cy + h / 2, b)], m)
     c, s = cos(ry), sin(ry); pid = newpid()
     P = [Vector((cx + a * w / 2 * c + b * d / 2 * s, cy + e * h / 2, cz - a * w / 2 * s + b * d / 2 * c))
          for e in (-1, 1) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
     for q in ((0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)):
         face([P[i] for i in q], m, None, pid)
 def lathe(prof, m, n=24, cx=0.0, cz=0.0, caps=(1, 1), a0=0.0, a1=tau, **kw):
-    full = abs(a1 - a0 - tau) < 1e-6; k = n if full else n + 1
+    full = abs(a1 - a0 - tau) < 1e-6
+    if full: n = max(n, rounds(max(q[0] for q in prof)))
+    k = n if full else n + 1
     grid([[(cx + r * cos(a0 + (a1 - a0) * i / n), y, cz + r * sin(a0 + (a1 - a0) * i / n)) for i in range(k)] for r, y in prof], m, full, caps, **kw)
 def cr(pts, k=4):
     """Catmull-Rom resample of tuples of any dimension."""
@@ -336,6 +347,7 @@ def disc(c, r, m, n=16, axis='Y', h=.1, caps=(1, 1)):
     tube(c - d, c + d, r, m, n, up=Z if axis == 'Y' else Y, caps=caps)
 
 def sphere(c, r, m, n=16, k=8):
+    k = max(k, rounds(r) // 2)
     lathe([(r * sin(pi * i / k) + 1e-4 * (i in (0, k)), c[1] - r * cos(pi * i / k)) for i in range(k + 1)], m, n, cx=c[0], cz=c[2])
 
 def collar(y, r0, r1, h, m, n=24, cx=0.0, cz=0.0):
@@ -491,6 +503,7 @@ def RadioMast():
     return emit('RadioMast')
 
 # ---------------------------------------------------------------- ice
+from mathutils import noise as mnoise
 def pressure_ridge(name, seed, n, length, depth, height, material):
     """A broken slab field. Neighbouring blocks share a fault direction,
     but each shears, tapers and fractures at a different elevation."""
@@ -509,19 +522,33 @@ def pressure_ridge(name, seed, n, length, depth, height, material):
         slope = g.uniform(-.24,.24)
         profile = [(a*g.uniform(.9,1.1), b*g.uniform(.9,1.1),
                     .92+slope*a+.09*b+g.uniform(-.07,.07)) for a,b in rim]
-        rows = []
-        for t,r in [(-.23,1.12),(.12,1),(.46,.95),(.8,.86),(.95,.79),(1,.62)]:
+        profile = [tuple((1-f)*p+f*q for p,q in zip(profile[k],profile[(k+1)%11])) for k in range(11) for f in (0,.5)]
+        off = Vector((seed*3.1, i*7.7, 0)); rows = []
+        for t,r in [(-.23,1.12),(-.05,1.06),(.12,1),(.24,.985),(.36,.965),(.46,.95),(.58,.92),(.7,.885),(.8,.86),(.89,.83),(.95,.79),(.985,.71),(1,.6)]:
             ring = []
             for a,b,cap in profile:
-                q = r*g.uniform(.92,1.06)
+                q = r*(1+.16*mnoise.noise(Vector((a*1.3,t*3.2,b*1.3))+off)+.07*mnoise.noise(Vector((a*4,t*9,b*4))+off)+.03*mnoise.noise(Vector((a*9,t*24,b*9))+off))
                 ring.append((x+w*a*q+lean*t, h*t*cap, z+d*b*q-.34*lean*t))
             rows.append(ring)
         grid(rows,material)
     for i in range(n*2):
         r = g.uniform(.09,.25)*depth
         blob((length*g.uniform(-.5,.5),.08,depth*g.uniform(-.65,.65)),
-             r,material,8,4,.38,seed+i,(1,.78,1.24))
+             r,material,14,9,.12,seed+i,(1,.78,1.24))
     return emit(name,32)
+
+def crag(name, seed, r, sq, material, n=34, k=22):
+    """A fractured boulder: a sphere cut by random planes, then roughened by coherent noise at three scales."""
+    g = np.random.default_rng(seed); cuts = [(Vector(g.normal(size=3)).normalized(), g.uniform(.42, .74)) for _ in range(11)]; o = Vector(g.uniform(0, 90, 3)); rows = []
+    for j in range(k + 1):
+        th = pi * j / k; row = []
+        for i in range(n):
+            d = Vector((sin(th) * cos(tau * i / n), -cos(th), sin(th) * sin(tau * i / n))) if 0 < j < k else Vector((1e-3 * cos(tau * i / n), -cos(th), 1e-3 * sin(tau * i / n)))
+            q = d.normalized(); s = min([1.] + [h / max(q.dot(a), 1e-3) for a, h in cuts if q.dot(a) > h])
+            s *= 1 + .13 * mnoise.noise(q * 1.7 + o) + .06 * mnoise.noise(q * 4.6 + o) + .028 * mnoise.noise(q * 11 + o)
+            row.append((d.x * s * r * sq[0], d.y * s * r * sq[1] + r * .3, d.z * s * r * sq[2]))
+        rows.append(row)
+    grid(rows, material); return emit(name, 24)
 
 @obj
 def IceSpire_A(): return pressure_ridge('IceSpire_A',3,6,12,6,15,IF)
@@ -548,12 +575,19 @@ def IceBridge():
 
 @obj
 def Icicles():
+    # A cluster grown out of the roof: roots flare and run 5 m up into the ice, so a sloping ceiling still covers them.
     g = np.random.default_rng(5)
-    for k in range(16):
-        x, z = g.normal() * 2.4, g.normal() * 2.4; L = 2 + g.random() ** 2 * 8
-        tube((x, .5, z), (x + g.normal() * .1, -L, z + g.normal() * .1), .22 + .05 * L, IC, 5, r2=.015)
-    blob((0, .8, 0), 4.2, IF, 9, 4, .3, 6, (1, .3, 1))
-    return emit('Icicles', 30)
+    for k in range(13):
+        a, d = g.uniform(0, tau), 3.6 * g.random() ** .7; x, z = d * cos(a), d * sin(a) * .8
+        L = 1.4 + 7.6 * g.random() ** 2.2 * (1.15 - d / 5); r0 = .15 + .05 * L; bx, bz = g.normal(size=2) * .03; n = 10; rows = []
+        lobe = g.uniform(0, tau, 3)
+        for t in [-1, -.35, -.12, -.03, .04, .12, .21, .31, .42, .54, .66, .78, .89, .97, 1]:
+            y = 5 * -t if t < 0 else -L * t
+            r = r0 * (1 + 2.2 * max(0, -t) ** .6) if t < 0 else r0 * (1 - t) ** .72 * (1 + .10 * sin(t * 31 + k)) + .008
+            rows.append([(x + bx * L * max(t, 0) ** 2 * 3 + r * (1 + .16 * sin(2 * u + lobe[0]) + .10 * sin(3 * u + lobe[1] + 2 * t)) * cos(u), y,
+                          z + bz * L * max(t, 0) ** 2 * 3 + r * (1 + .16 * sin(2 * u + lobe[0]) + .10 * sin(3 * u + lobe[1] + 2 * t)) * sin(u)) for u in [tau * i / n for i in range(n)]])
+        grid(rows, IC)
+    return emit('Icicles', 60)
 
 @obj
 def Crystal_A(): return pressure_ridge('Crystal_A',21,4,5.8,3.5,8,IF)
@@ -883,7 +917,7 @@ def Stalactite():
     for k in range(9):
         x, z = g.normal() * 2., g.normal() * 2.; L = 1.5 + g.random() ** 2 * 6
         shard((x, .6, z), (x + g.normal() * .2, -L, z + g.normal() * .2), .5 + .12 * L, BA, 5, 50 + k, 3)
-        sphere((x, -L - .05, z), .16, EL, 6, 3)
+        sphere((x, -L + .02, z), .07, EL, 10, 7)
     blob((0, .9, 0), 4, BA, 9, 4, .3, 42, (1, .3, 1))
     return emit('Stalactite', 30)
 
@@ -924,16 +958,6 @@ def Observatory():
     return emit('Observatory', 30)
 
 @obj
-def Dish():
-    lathe([(2.2, 0), (1.2, 2), (1.2, 8)], MS, 10)
-    mk = mark()
-    lathe([(.4, 0), (6, 1.6), (10, 4.6)], MW, 22, caps=(0, 0), orient=False)
-    for a in range(3): beam((6 * cos(tau * a / 3), 1.6, 6 * sin(tau * a / 3)), (0, 8.5, 0), .14, .14, MD)
-    sphere((0, 8.6, 0), .5, EC, 8, 4)
-    xform(mk, TR(0, 9, 0) @ RX(-.7))
-    return emit('Dish', 30)
-
-@obj
 def SteamVent():
     lathe([(4.6, -1), (3.6, .4), (1.9, 1.5), (1.1, 1.9), (.7, 1.2)], BA, 9, caps=(0, 0))
     lathe([(2.2, 1.3), (1.2, 1.95), (.8, 1.3)], 'sulphur', 9, caps=(0, 0))
@@ -941,10 +965,13 @@ def SteamVent():
 
 @obj
 def Boulder_A():
-    blob((0, .8, 0), 2.6, BA, 9, 6, .5, 61, (1.2, .7, 1)); return emit('Boulder_A', 40)
+    return crag('Boulder_A', 61, 2.7, (1.2, .8, 1), BA)
+@obj
+def CraterRock():
+    return crag('CraterRock', 61, 2.7, (1.2, .8, 1), BA, 18, 12)   # hundreds of them
 @obj
 def Boulder_B():
-    blob((0, .9, 0), 2.2, BA, 8, 5, .6, 62, (.9, 1., 1.1)); blob((1.9, .4, .6), 1.2, BA, 7, 4, .5, 63); return emit('Boulder_B', 40)
+    return crag('Boulder_B', 62, 2.4, (.95, 1.05, 1.15), BA)
 
 @obj
 def FinishArch():

@@ -22,14 +22,14 @@ const KIT_RANGE={"TubeRib":[900.,false],"Kerb":[300.,false],"Beacon":[500.,false
 
 var track
 var mats={}
-var models={}
+var models:={}
 var road_material:ShaderMaterial
 var glass_deck=ShaderMaterial.new()
 var tier=1
-var _noise=FastNoiseLite.new()
-var _hills=FastNoiseLite.new()
-var _ridge=FastNoiseLite.new()
-var _patch=FastNoiseLite.new()
+var _noise:=FastNoiseLite.new()
+var _hills:=FastNoiseLite.new()
+var _ridge:=FastNoiseLite.new()
+var _patch:=FastNoiseLite.new()
 var _n:int
 var _start:=60.
 var _o:=PackedVector3Array()
@@ -58,9 +58,7 @@ var _lander
 var _lander_dust
 var _time=0.
 var _look=[]
-var _sat0:=-1.
 var dome_materials: Array[ShaderMaterial]=[]
-var _farm_glass:ShaderMaterial
 var _look_wait=0
 
 static func curve(points:Array,s:float)->float:
@@ -86,21 +84,39 @@ func load_assets():
 			_adopt(item.mesh)
 			_split(str(item.name),item.mesh)
 		root.free()
-	# Crops, people, stands and hab towers from tools/moon_farm.py, all on two shaders.
+	# Crops, people and dome architecture from tools/moon_farm.py, on two shaders.
 	if ResourceLoader.exists("res://moon/moon_farm.glb"):
 		var farm_root=load("res://moon/moon_farm.glb").instantiate()
 		var crop=_smat("moon_crop.gdshader")
-		crop.set_shader_parameter("sat",1.45)
-		var hab=_smat("moon_crop.gdshader")
-		hab.set_shader_parameter("night",1.)
+		crop.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
+		var home=crop.duplicate()
+		home.set_shader_parameter("wash",.75)
 		var folk=_smat("people.gdshader")
 		_crowd_mats.append(folk)
 		for item in farm_root.find_children("*","MeshInstance3D",true,false):
 			var id:=str(item.name)
 			var m:Mesh=item.mesh
-			for i in m.get_surface_count(): m.surface_set_material(i,folk if id.begins_with("Person_") else hab if id.begins_with("HabTower") else crop)
+			for i in m.get_surface_count(): m.surface_set_material(i,folk if id.begins_with("Person_") else home if id.begins_with("Habitat") else crop)
 			models[id]=m
 		farm_root.free()
+	# Plants cut out of the Preserve's flora by tools/moon_flora.py; cutout cards on the same leaf shader.
+	if ResourceLoader.exists("res://moon/moon_flora.glb"):
+		var flora=load("res://moon/moon_flora.glb").instantiate()
+		for item in flora.find_children("*","MeshInstance3D",true,false):
+			var m:Mesh=item.mesh
+			for i in m.get_surface_count():
+				var src=m.surface_get_material(i)
+				if src.resource_name.begins_with("bark_"): continue
+				var leaf=_smat("flora.gdshader")
+				leaf.set_shader_parameter("albedo_tex",src.albedo_texture)
+				if src.normal_texture: leaf.set_shader_parameter("normal_tex",src.normal_texture)
+				leaf.set_shader_parameter("tint",src.albedo_color)
+				leaf.set_shader_parameter("tall",maxf(.2,m.get_aabb().end.y))
+				leaf.set_shader_parameter("sway",.04)
+				leaf.set_shader_parameter("cut",src.alpha_scissor_threshold)
+				m.surface_set_material(i,leaf)
+			models[str(item.name)]=m
+		flora.free()
 	var kit=load("res://kits.glb").instantiate()
 	var cabin={"carbon":_panel("262d39","carbon"),"alloy":_panel("8798a8","panel"),"dark":_panel("283344","cladding"),"ice":ShaderMaterial.new()}
 	cabin.carbon.set_shader_parameter("carbon",true)
@@ -125,15 +141,20 @@ func _panel(hex,surface):
 # Glass goes into its own mesh "<id>_glass" that casts no shadow, so the frames
 # stripe the road with hard shadows while the panes stay clear.
 func _split(id:String,m:Mesh):
-	var solid=ArrayMesh.new()
-	var glass=ArrayMesh.new()
-	for i in m.get_surface_count():
+	var panes=range(m.get_surface_count()).filter(func(i):
 		var mat=m.surface_get_material(i)
-		var into=glass if mat and mat.resource_name.begins_with("glass_") else solid
-		into.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,m.surface_get_arrays(i))
-		into.surface_set_material(into.get_surface_count()-1,mat)
-	models[id]=solid if solid.get_surface_count() else m
-	if glass.get_surface_count() and solid.get_surface_count(): models[id+"_glass"]=glass
+		return mat and mat.resource_name.begins_with("glass_"))
+	models[id]=m
+	if panes.is_empty() or panes.size()==m.get_surface_count(): return
+	# Drop surfaces from copies: building a mesh from raw arrays loses its distance levels,
+	# and a shadow mesh that still counts the dropped surfaces crashes the renderer.
+	var solid:ArrayMesh=m.duplicate()
+	var glass:ArrayMesh=m.duplicate()
+	solid.shadow_mesh=null
+	glass.shadow_mesh=null
+	for i in range(m.get_surface_count()-1,-1,-1): (solid if i in panes else glass).surface_remove(i)
+	models[id]=solid
+	models[id+"_glass"]=glass
 
 func _adopt(m:Mesh):
 	for i in m.get_surface_count():
@@ -147,12 +168,15 @@ func _adopt(m:Mesh):
 			src.metallic_specular=.35
 			src.cull_mode=BaseMaterial3D.CULL_DISABLED
 			src.disable_ambient_light=id=="glass_tube"
+			# Clear glass takes no daylight and no shadow: only glints and edge reflections.
+			if id=="glass_tube": src.albedo_color=Color(0,0,0,.1)
 		elif id.begins_with("emit_") and not src.emission_enabled:
 			src.emission_enabled=true
 			src.emission=src.albedo_color
 			src.emission_energy_multiplier=5.
 		elif id.begins_with("emit_"):
-			src.emission_energy_multiplier=maxf(src.emission_energy_multiplier,5.)
+			# The portal panel stays dim enough for its dark lettering.
+			src.emission_energy_multiplier=1.1 if id=="emit_banner" else maxf(src.emission_energy_multiplier,5.)
 
 func mesh(id:String)->Mesh:
 	if not models.has(id):
@@ -246,14 +270,16 @@ func height(x:float,z:float)->float:
 	var l:=locate(x,z)
 	return height_at(x,z,l.x,l.y)
 
+# Everything _chunk calls runs on several threads at once. GDScript patches untyped operators in place
+# the first time they run, which crashes when two threads do it together, so operands here are typed.
 # Returns crater relief and a rim/ejecta weight for the shader.
 func _crater(x:float,z:float)->Vector3:
 	var h:=0.
 	var rim:=0.
 	var bowl:=0.
 	for i in _bucket.get(Vector2i(floori(x/256.),floori(z/256.)),[]):
-		var c=_craters[i]
-		var r:float=Vector2(x-c[0],z-c[1]).length()/c[2]
+		var c:Array=_craters[i]
+		var r:float=Vector2(x-float(c[0]),z-float(c[1])).length()/float(c[2])
 		if r>1.8: continue
 		var depth:float=c[3]
 		var lip:float=c[4]
@@ -284,10 +310,11 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	var deck:=lerpf(_deck[j],_deck[j+1],f)
 	for dm in _domes:
 		# Colony domes stand on a levelled pad, with a berm round the wall.
-		var r:float=Vector2(x-dm[0],z-dm[1]).length()
-		if r<dm[3]+90.:
-			h=lerpf(dm[2]-1.4+2.9*smoothstep(dm[3]+1.,dm[3]+9.,r)*smoothstep(16.,32.,ad),h,smoothstep(dm[3]+6.,dm[3]+90.,r))
-			if r<dm[3]+6.: return h
+		var r:float=Vector2(x-float(dm[0]),z-float(dm[1])).length()
+		var wall:float=dm[3]
+		if r<wall+90.:
+			h=lerpf(float(dm[2])-1.4+2.9*smoothstep(wall+1.,wall+9.,r)*smoothstep(16.,32.,ad),h,smoothstep(wall+6.,wall+90.,r))
+			if r<wall+6.: return h
 	var vac:=lerpf(_vac[j],_vac[j+1],f)
 	# Pressurised: keep clear of the tube, with a bank no steeper than about 1:1.
 	var lim:=deck-6.5+maxf(0.,ad-19.)*1.05
@@ -298,15 +325,18 @@ func height_at(x:float,z:float,fi:float,d:float)->float:
 	var graded:=lerpf(deck-.3,h,smoothstep(14.,60.,ad))
 	var out:=lerpf(capped,graded,vac)
 	# Rilles: sinuous trenches crossing the road under each hop of the Mare chain.
-	if not track.HOPS.is_empty():
-		var sp:float=(fi-_start)*track.STEP
-		for hp in track.HOPS:
-			if sp<hp[0]-60. or sp>hp[1]+60.: continue
-			var c:float=(hp[0]+hp[1])*.5+sin(d*.011+hp[0])*9.+sin(d*.037)*3.
-			var half:float=(hp[1]-hp[0])*.5-14.
-			# Sloped walls (not cliffs) so the sun reaches the far face, with stepped strata terraces.
-			var w:=1.-smoothstep(half-16.,half+6.,absf(sp-c))
-			out-=(13.*w+1.2*sin(w*18.))*(1.-smoothstep(700.,1100.,ad))
+	var sp:float=(fi-float(_start))*float(track.STEP)
+	for hp in track.HOPS:
+		var h0:float=hp[0]
+		var h1:float=hp[1]
+		if sp<h0-60. or sp>h1+60.: continue
+		var c:float=(h0+h1)*.5+sin(d*.011+h0)*9.+sin(d*.037)*3.
+		# Slumped rims: a clean curve read as a painted panel from the road.
+		c+=_ridge.get_noise_2d(x*9.,z*9.)*7.+_ridge.get_noise_2d(x*31.,z*31.)*3.
+		var half:float=(h1-h0)*.5-14.
+		# Sloped walls (not cliffs) so the sun reaches the far face, with stepped strata terraces.
+		var w:=1.-smoothstep(half-16.,half+6.,absf(sp-c))
+		out-=(13.*w+1.2*sin(w*18.))*(1.-smoothstep(700.,1100.,ad))
 	return out
 
 func _plan_chunks():
@@ -341,8 +371,8 @@ func _chunk(index:int):
 	var is_far:=size>CELL
 	var n:int=int(float(int(size))/step)
 	var m:=n+3
-	var x0:float=c[0]*size-step
-	var z0:float=c[1]*size-step
+	var x0:float=float(c[0])*size-step
+	var z0:float=float(c[1])*size-step
 	var hs:=PackedFloat32Array()
 	var fis:=PackedFloat32Array()
 	var ds:=PackedFloat32Array()
@@ -393,35 +423,36 @@ func _chunk(index:int):
 			indices[q+3]=a+1; indices[q+4]=a+m+1; indices[q+5]=a+m
 			q+=6
 	var out={"verts":verts,"normals":normals,"colors":colors,"indices":indices,"scatter":{}}
-	if not is_far and c[3]<900.: _scatter(c,m,step,x0,z0,hs,fis,ds,rims,out.scatter)
+	if not is_far and float(c[3])<900.: _scatter(c,m,step,x0,z0,hs,fis,ds,rims,out.scatter)
 	_results[index]=out
 
-func _scatter(c,m:int,step:int,x0:float,z0:float,hs,fis,ds,rims,out:Dictionary):
-	var rng=RandomNumberGenerator.new()
+func _scatter(c,m:int,step:int,x0:float,z0:float,hs:PackedFloat32Array,fis:PackedFloat32Array,ds:PackedFloat32Array,rims:PackedFloat32Array,out:Dictionary):
+	var rng:=RandomNumberGenerator.new()
 	rng.seed=hash([c[0],c[1],track.course_seed])
 	for rule in [[ROCKS,6.,10.,240.,.35,1.6],[["MoonBoulder_A","MoonBoulder_B"],38.,24.,700.,.6,1.5],[["Ejecta_A"],30.,20.,600.,.8,2.2]]:
 		var spacing:float=rule[1]
 		var count:=int(CELL/spacing)
 		for gz in count:
 			for gx in count:
-				var px:float=c[0]*CELL+(gx+rng.randf())*spacing
-				var pz:float=c[1]*CELL+(gz+rng.randf())*spacing
+				var px:float=float(c[0])*CELL+(gx+rng.randf())*spacing
+				var pz:float=float(c[1])*CELL+(gz+rng.randf())*spacing
 				var roll:=rng.randf()
 				var ix:=int((px-x0)/step)
 				var iz:=int((pz-z0)/step)
 				var k:=iz*m+ix
 				var ad:=absf(ds[k])
-				if ad>rule[3] or ad<rule[2]: continue
+				# Rocks keep off the road, but a crater floor far beneath it gets them too.
+				if ad>float(rule[3]) or (ad<float(rule[2]) and hs[k]>_deck[int(fis[k])]-14.): continue
 				var rocky:float=.25+.75*rims[k]+.3*maxf(0.,_patch.get_noise_2d(px*1.5,pz*1.5))
-				if rule[0][0]=="Ejecta_A": rocky=rims[k]*1.4-.15
+				if str(rule[0][0])=="Ejecta_A": rocky=rims[k]*1.4-.15
 				if roll>rocky or _domed(px,pz): continue
-				var id:String=rule[0][rng.randi()%rule[0].size()]
+				var id:String=rule[0][rng.randi()%int(rule[0].size())]
 				var sc:=rng.randf_range(rule[4],rule[5])
 				var j:=int(fis[k])
 				var tall:=mesh(id).get_aabb().end.y*sc
 				var reach:=mesh(id).get_aabb().size.length()*.5*sc
 				if hs[k]+tall>_deck[j]-2.5 and ad<14.+reach: continue
-				var orientation:=Basis(Vector3(rng.randf()-.5,2.,rng.randf()-.5).normalized(),rng.randf()*TAU).scaled(Vector3.ONE*sc)
+				var orientation:=Basis(Vector3(rng.randf()-.5,2.,rng.randf()-.5).normalized(),rng.randf()*TAU).scaled_local(Vector3.ONE*sc)
 				var key:=id+"|"+str(floori(px/96.))+"|"+str(floori(pz/96.))
 				if not out.has(key): out[key]=[]
 				out[key].append(Transform3D(orientation,Vector3(px,hs[k]-tall*.15,pz)))
@@ -429,7 +460,7 @@ func _scatter(c,m:int,step:int,x0:float,z0:float,hs,fis,ds,rims,out:Dictionary):
 # Inside (or on the footing of) a colony dome: no regolith scatter there.
 func _domed(x:float,z:float)->bool:
 	for dm in _domes:
-		if Vector2(x-dm[0],z-dm[1]).length()<dm[3]+6.: return true
+		if Vector2(x-float(dm[0]),z-float(dm[1])).length()<float(dm[3])+6.: return true
 	return false
 
 # ---- assembly ---------------------------------------------------------------
@@ -598,7 +629,7 @@ func tubes():
 				place("TubePylon",top)
 				var y0=top.origin.y-8.5
 				var length=y0-g+1.5
-				place("TubePylonShaft",Transform3D(top.basis.scaled(Vector3(1,length/shaft.size.y,1)),Vector3(top.origin.x,y0,top.origin.z)))
+				place("TubePylonShaft",Transform3D(top.basis.scaled_local(Vector3(1,length/shaft.size.y,1)),Vector3(top.origin.x,y0,top.origin.z)))
 				place("TubeFoot",Transform3D(top.basis,Vector3(top.origin.x,g,top.origin.z)))
 			else:
 				for side in [-1,1]:
@@ -670,7 +701,7 @@ func structures():
 	for side in [-1,1]:
 		var pier=upright(7200.,Vector3(side*24.,0,0))
 		var g=height(pier.origin.x,pier.origin.z)
-		place("TubePylonShaft",Transform3D(Basis.IDENTITY.scaled(Vector3(2,md.origin.y-g+.5,2)),Vector3(pier.origin.x,md.origin.y,pier.origin.z)))
+		place("TubePylonShaft",Transform3D(Basis.IDENTITY.scaled_local(Vector3(2,md.origin.y-g+.5,2)),Vector3(pier.origin.x,md.origin.y,pier.origin.z)))
 	stand("Radiator",7050,-60,0.)
 	stand("SolarField",7350,70,0.)
 	stand("SolarField",7380,90,0.)
@@ -696,7 +727,13 @@ func structures():
 		var c=track.frame(3600.).origin
 		var p=c+Vector3(sin(a),0,cos(a))*450.
 		if absf(locate(p.x,p.z).y)<60.: continue
-		place("CraterRim_A",Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*1.4),Vector3(p.x,height(p.x,p.z)-3.,p.z)))
+		place("CraterRim_A",Transform3D(Basis(Vector3.UP,a).scaled_local(Vector3.ONE*1.4),Vector3(p.x,height(p.x,p.z)-3.,p.z)))
+	# A survey camp in the far shadow gives the long jump a floor, a wall and a scale.
+	for c in [["HabModule",11990,46,.3],["HabModule",12012,58,1.2],["Greenhouse",11975,66,.8],["Hauler",12040,34,2.4],["Rover",11950,-34,.9],["Rover",12065,-28,2.7],["Printer",12020,-52,.4],["Radiator",11955,58,0.]]: stand(c[0],c[1],c[2],c[3])
+	for c in [[11905,-30],[11935,38],[11995,-40],[12030,42],[12085,-36],[12100,34]]:
+		stand("LightMast",c[0],c[1],0.)
+		var p:=_at(c[0],c[1]*.8)
+		_omni(Vector3(p.x,height(p.x,p.z)+9.,p.z),Color(1.,.88,.7),70.,75.).distance_fade_begin=900.
 	stand("Rover",12280,40,.4)
 	stand("Lander",11000,-80,1.)
 	# Vault approach: the monument vitrine before the finish.
@@ -714,7 +751,6 @@ func build(route_node):
 	var game=get_parent()
 	var sky=ShaderMaterial.new()
 	sky.shader=load("res://sky_moon.gdshader")
-	sky.set_shader_parameter("stars",load("res://surfaces/moon/stars.png"))
 	sky.set_shader_parameter("earth",load("res://surfaces/moon/earth_albedo.png"))
 	game.env.sky.sky_material=sky
 	game.env.sky.process_mode=Sky.PROCESS_MODE_QUALITY
@@ -752,15 +788,13 @@ func atmosphere(game,s:float):
 	var inside:=0. if vacuum(s) else 1.
 	var hab:float=track.habitat(s)
 	var farm:float=hab if s>4000. else 0.
-	env.ambient_light_energy=lerpf(.09,.42,inside)+(.6 if farm>0. else .35)*hab
-	env.ambient_light_color=Color(.42,.48,.6).lerp(Color(1.,.9,.76) if farm>0. else Color(.95,.85,.7),hab)
-	# Air inside the domes: a faint warm haze; the farm is a bright sunlit greenhouse.
-	if _sat0<0.: _sat0=env.adjustment_saturation
-	env.adjustment_saturation=_sat0*lerpf(1.,1.3,farm)
+	env.ambient_light_energy=lerpf(lerpf(.09,.42,inside),.44,hab)
+	env.ambient_light_color=Color(.42,.48,.6).lerp(Color(.5,.4,.62) if farm>0. else Color(.4,.5,.68),hab)
+	# Humid air inside the domes: enough to show the shafts between the ribs, dark enough to keep the lamps strong.
 	env.fog_enabled=hab>0.01
-	env.fog_density=(.0009 if farm>0. else .0007)*hab
-	env.tonemap_exposure=lerpf(.92,1.0 if farm>0. else .8,hab)
-	env.fog_light_color=Color(.86,.9,.95) if farm>0. else Color(.95,.86,.74)
+	env.fog_density=.0011*hab
+	env.tonemap_exposure=lerpf(.92,1.06,hab)
+	env.fog_light_color=Color(.3,.2,.36) if farm>0. else Color(.2,.23,.3)
 	env.fog_sky_affect=0.
 	env.fog_aerial_perspective=0.
 	env.glow_hdr_threshold=1.4
@@ -772,7 +806,6 @@ func atmosphere(game,s:float):
 	game.sun.light_energy=3.4
 	game.sun.light_angular_distance=.53
 	if mats.has("terrain"): mats.terrain.set_shader_parameter("sun_dir",-game.sun.global_basis.z)
-	if _farm_glass: _farm_glass.set_shader_parameter("sun_dir",game.sun.global_basis.z)
 	if game.verify and game.race and game.race.countdown<=0.:
 		var here=zone(s) if not game.race.finished else "finish"
 		if _fps[0]=="": _fps=[here,0,Time.get_ticks_usec()]
@@ -806,6 +839,14 @@ func _make_dust()->CPUParticles3D:
 	q.size=Vector2(.22,.22)
 	var m=StandardMaterial3D.new()
 	m.albedo_color=Color(.62,.6,.57,.85)
+	m.albedo_texture=GradientTexture2D.new()
+	m.albedo_texture.fill=GradientTexture2D.FILL_RADIAL
+	m.albedo_texture.fill_from=Vector2(.5,.5)
+	m.albedo_texture.fill_to=Vector2(1.,.5)
+	m.albedo_texture.width=32
+	m.albedo_texture.height=32
+	m.albedo_texture.gradient=Gradient.new()
+	m.albedo_texture.gradient.colors=PackedColorArray([Color.WHITE,Color(1,1,1,0)])
 	m.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode=BaseMaterial3D.BILLBOARD_ENABLED
 	m.vertex_color_use_as_albedo=true
@@ -920,13 +961,13 @@ func _cells(m:Mesh,items:Array,colors:=[],range_end:=700.,shadow:=false,size:=48
 		if not colors.is_empty(): groups[k][1].append(colors[i])
 	for k in groups: _multi(m,groups[k][0],groups[k][1],range_end,shadow)
 
-const CLOTHES=["e8453c","f2a93b","3b82f2","2fbf71","b04be0","f2f2f2","ffd23f","1a1a2e","ff6fb5","20c4d8"]
+const CLOTHES=["1d2430","2b2f36","3a3f47","4a2b28","27405f","5b5348","2f3d33","6d6a66","15171c","7a3b2a","1d2430","2b2f36","c9c6bd","a62a24","2f62a0","c9a23a"]
 func _crowd(items:Array,rng:RandomNumberGenerator):
 	var poses={"Person_Stand":[[],[]],"Person_Cheer":[[],[]],"Person_Wave":[[],[]]}
 	for t in items:
 		var key=poses.keys()[rng.randi()%3]
 		poses[key][0].append(t)
-		poses[key][1].append(Color(CLOTHES[rng.randi()%CLOTHES.size()]).lerp(Color.WHITE,rng.randf()*.15))
+		poses[key][1].append(Color(CLOTHES[rng.randi()%CLOTHES.size()]).srgb_to_linear())
 	for key in poses: _cells(mesh(key),poses[key][0],poses[key][1],320.,false,96.)
 
 # Point in a dome's frame: d right of the road, ahead along the road at entry s.
@@ -952,12 +993,12 @@ func habitats():
 		sphere.radial_segments=96
 		sphere.rings=32
 		shell.mesh=sphere
-		shell.scale=Vector3(1,.42,1)
+		shell.scale=Vector3(1,.6,1)
 		shell.position=centre-Vector3(0,.8,0)
 		var glass=_smat("dome_glass.gdshader")
 		dome_materials.append(glass)
-		glass.set_shader_parameter("farm",1. if farm else 0.)
-		if farm: _farm_glass=glass
+		glass.render_priority=-1
+		if farm: glass.set_shader_parameter("glow",Color(1.,.3,.75))
 		# Where the road actually crosses the wall circle.
 		var ends=[]
 		for dir in [-1,1]:
@@ -966,10 +1007,10 @@ func habitats():
 				var o=track.frame(at).origin
 				if Vector2(o.x-centre.x,o.z-centre.z).length()>=R: break
 				at+=dir*2.
-			ends.append(track.frame(at).origin+Vector3(0,6,0))
+			ends.append(track.frame(at).origin+Vector3(0,2,0))
 		glass.set_shader_parameter("portal_a",ends[0])
 		glass.set_shader_parameter("portal_b",ends[1])
-		glass.set_shader_parameter("portal_r",24.)
+		glass.set_shader_parameter("portal_r",18.)
 		shell.material_override=glass
 		shell.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(shell)
@@ -981,12 +1022,13 @@ func habitats():
 		for i in n:
 			var a:=TAU*i/n
 			var p:Vector3=centre+Vector3(sin(a)*R,-.45,cos(a)*R)
-			if p.distance_to(ends[0])<26. or p.distance_to(ends[1])<26.: continue
+			if p.distance_to(ends[0])<20. or p.distance_to(ends[1])<20.: continue
 			var b:=Basis(Vector3.UP,a)
-			feet.append(Transform3D(b.scaled(Vector3(4.3,1.1,3.4)),p))
-			lights.append(Transform3D(b.scaled(Vector3(4.3,.12,.12)),p+Vector3(sin(a),0,cos(a))*1.75+Vector3(0,.5,0)))
+			feet.append(Transform3D(b.scaled_local(Vector3(4.3,1.1,3.4)),p))
+			lights.append(Transform3D(b.scaled_local(Vector3(4.3,.12,.12)),p+Vector3(sin(a),0,cos(a))*1.75+Vector3(0,.5,0)))
 		var foot=BoxMesh.new()
-		foot.material=_lit(Color(.72,.71,.68),.75)
+		foot.material=_panel("5f6369","concrete")
+		foot.material.set_shader_parameter("concrete",true)
 		_multi(foot,feet,[],900.)
 		var strip=BoxMesh.new()
 		strip.material=_emit(Color(.45,.85,1.),3.)
@@ -1004,169 +1046,221 @@ func habitats():
 		pm.set_shader_parameter("farm",1. if farm else 0.)
 		pm.set_shader_parameter("centre",centre)
 		pm.set_shader_parameter("radius",R)
+		pm.set_shader_parameter("stone",load("res://surfaces/concrete.png"))
+		pm.set_shader_parameter("moss",load("res://surfaces/nature/meadow_albedo.png"))
+		pm.set_shader_parameter("soil",load("res://surfaces/nature/mud_albedo.png"))
 		fl.material_override=pm
 		add_child(fl)
-		# Lamps.
-		for i in 8:
-			var a=i*TAU/8.
-			var l=OmniLight3D.new()
-			l.position=centre+Vector3(sin(a)*R*.55,R*.18,cos(a)*R*.55)
-			l.light_color=Color(1.,.88,.72)
-			l.light_energy=3.
-			l.omni_range=R*.6
-			l.shadow_enabled=false
-			add_child(l)
+		_dome_frame(R,centre,ends)
 		_grandstands(c_s,R,rng,farm)
 		if farm: _farm(c_s,R,centre,rng)
 		else: _colony(c_s,R,centre,rng)
 
-# Tiered stands either side of the road and a gallery bridge over it, full of spectators.
+# Structure shared by both domes: arches every 20 degrees clear of the portals, hoops, and a cliff of
+# terraced homes round the wall. The arches cast the shadows that sweep the road; the cliff casts none, or
+# the 9 degree sun would never reach the floor.
+func _dome_frame(R:float,centre:Vector3,ends:Array):
+	var base:=Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*R/250.),centre-Vector3(0,.8,0))
+	var gates=[]
+	for e in ends: gates.append(atan2(e.x-centre.x,e.z-centre.z))
+	var ribs=[]
+	for i in 18:
+		var a:float=gates[0]+deg_to_rad(10.+20.*i)
+		if absf(angle_difference(a,gates[1]))>deg_to_rad(6.5): ribs.append(base*Transform3D(Basis(Vector3.UP,a),Vector3.ZERO))
+	_multi(mesh("DomeRib"),ribs,[],1500.,true)
+	_multi(mesh("DomeNet"),[base],[],1500.)
+	var homes={"Habitat_A":[],"Habitat_B":[],"Habitat_C":[]}
+	for i in 50:
+		var a:=TAU*i/50.
+		var clear:=true
+		# The whole depth of the bay stays 34 m from the road.
+		for r in [178.,205.,232.]:
+			var p:Vector3=base*(Vector3(sin(a),0,cos(a))*r)
+			clear=clear and absf(locate(p.x,p.z).y)>46.
+		if clear: homes[homes.keys()[[0,1,0,2,0][i%5]]].append(base*Transform3D(Basis(Vector3.UP,a),Vector3(0,.5,0)))
+	for id in homes: _cells(mesh(id),homes[id],[],1100.,false,1.)
+
+func _omni(p:Vector3,c:Color,e:float,r:float)->OmniLight3D:
+	var l:=OmniLight3D.new()
+	l.position=p
+	l.light_color=c
+	l.light_energy=e
+	l.omni_range=r
+	l.omni_attenuation=1.3
+	l.distance_fade_enabled=true
+	l.distance_fade_begin=260.
+	l.distance_fade_length=60.
+	add_child(l)
+	return l
+
+func _pools(items:Array,tint:Color,energy:float):
+	var pool=QuadMesh.new()
+	pool.material=_smat("light_pool.gdshader")
+	pool.material.set_shader_parameter("tint",tint)
+	pool.material.set_shader_parameter("energy",energy)
+	_multi(pool,items,[],400.)
+
+# Loose planting: n plants from ids between lateral d0 and d1 either side, inside the dome.
+func _plant(ids:Array,n:int,d0:float,d1:float,sc:Vector2,ctx:Array,reach:float,shadow:=false):
+	var rng:RandomNumberGenerator=ctx[2]
+	var centre:Vector3=ctx[1]
+	var sets={}
+	for i in n:
+		var s:float=ctx[0]+rng.randf_range(-1.,1.)*ctx[3]
+		var side:=1. if i%2 else -1.
+		var d:=rng.randf_range(d0,d1)
+		if d<28. and _stand_at(ctx,s,side): continue
+		var p:=upright(s,Vector3(side*d,0,0)).origin
+		if Vector2(p.x-centre.x,p.z-centre.z).length()>ctx[3]*.96 or absf(locate(p.x,p.z).y)<d0-1.: continue
+		p.y=centre.y-.28
+		var id:String=ids[rng.randi()%ids.size()]
+		if not sets.has(id): sets[id]=[]
+		sets[id].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3.ONE*rng.randf_range(sc.x,sc.y)),p))
+	for id in sets: _cells(mesh(id),sets[id],[],reach,shadow,48.)
+
+# One stand of three bays each side, staggered, so one side of the dome is always open to view.
+func _stand_at(ctx:Array,s:float,side:float,pad:=4.)->bool:
+	var off:float=(s-ctx[0])*side
+	return off>52.-pad and off<124.+pad
+
 func _grandstands(c_s:float,R:float,rng:RandomNumberGenerator,farm:bool):
 	var steps=[]
 	var people=[]
-	var span:float=R*(.45 if farm else .7)
-	for side in [-1,1]:
-		for s in range(int(c_s-span),int(c_s+span),24):
-			if absf(s-c_s)<30.: continue
-			var t=upright(s+12.)
-			steps.append(Transform3D(t.basis if side>0 else t.basis*Basis(Vector3.UP,PI),t.origin+t.basis.x*side*18.))
+	for side in [-1.,1.]:
+		for k in 3:
+			var t=upright(c_s+side*(64.+k*24.))
+			steps.append(Transform3D(t.basis if side>0. else t.basis*Basis(Vector3.UP,PI),t.origin+t.basis.x*side*18.))
 			for row in 5:
 				var d:float=side*(18.+row*1.6)
-				for n in 16:
-					if rng.randf()<.22: continue
-					var at=t.origin+t.basis.x*d+t.basis.z*(n*1.35-10.)+Vector3(0,.6+row*.6-.3,0)
-					people.append(Transform3D(Basis(Vector3.UP,(PI*.5 if side>0 else -PI*.5)+PI+rng.randf_range(-.3,.3)).scaled(Vector3.ONE*rng.randf_range(.9,1.1)),at))
+				for n in 20:
+					if rng.randf()<.25: continue
+					var at=t.origin+t.basis.x*(d+rng.randf_range(-.2,.2))+t.basis.z*(n*1.12-11.+rng.randf_range(-.3,.3))+Vector3(0,.3+row*.6,0)
+					people.append(Transform3D(Basis(Vector3.UP,(-PI*.5 if side>0. else PI*.5)+t.basis.get_euler().y+rng.randf_range(-.4,.4)).scaled_local(Vector3.ONE*rng.randf_range(.88,1.04)),at))
 	_cells(mesh("Grandstand"),steps,[],600.,true,96.)
-	# Gallery over the road at the dome centre: a deck on two legs with a glass rail.
-	var g=upright(c_s)
-	var bridge=MeshInstance3D.new()
-	bridge.mesh=mesh("GalleryBridge")
-	bridge.transform=g
-	add_child(bridge)
-	for n in 60:
+	# Gallery over the road between the portal and the centre.
+	var g=upright(c_s-R*.6)
+	_multi(mesh("GalleryBridge"),[g],[],900.,true)
+	for n in 40:
 		var x=rng.randf_range(-25.,25.)
-		if absf(x)<.1: continue
 		people.append(Transform3D(Basis(Vector3.UP,PI+rng.randf_range(-.4,.4)),g.origin+g.basis.x*x+g.basis.z*rng.randf_range(-2.8,2.)+Vector3(0,17.6,0)))
 	_crowd(people,rng)
-	print("Moon spectators ",people.size())
 
+# Tranquility: the Arbor over the road at the centre, falls from its lowest garden, trams round the terraces.
 func _colony(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
-	# Hab towers in two rings, tall inside and low near the wall, with balconies, lit window bands and roof gardens.
-	var towers={"HabTower_A":[],"HabTower_B":[],"HabTower_C":[]}
-	for i in 46:
-		var a=rng.randf()*TAU
-		var r=rng.randf_range(R*.42,R*.88)
-		var p=centre+Vector3(sin(a)*r,-.26,cos(a)*r)
-		var l=locate(p.x,p.z)
-		if absf(l.y)<40.: continue
-		var outer:=smoothstep(R*.55,R*.85,r)
-		var id:String="HabTower_A" if outer<.3 and rng.randf()<.6 else ("HabTower_B" if rng.randf()>outer*.7 else "HabTower_C")
-		var sc:=rng.randf_range(.85,1.15)
-		towers[id].append(Transform3D(Basis(Vector3.UP,a).scaled(Vector3.ONE*sc),p))
-	for id in towers: _cells(mesh(id),towers[id],[],1200.,true,128.)
-	# Glass skybridges between neighbouring towers, with people crossing.
-	var all_t=towers.HabTower_A+towers.HabTower_B+towers.HabTower_C
-	var decks=[]
-	var walkers=[]
-	for i in all_t.size():
-		for j in range(i+1,all_t.size()):
-			var p0:Vector3=all_t[i].origin
-			var p1:Vector3=all_t[j].origin
-			var dd:=p0.distance_to(p1)
-			if dd<16. or dd>60. or rng.randf()<.3: continue
-			var mid:=(p0+p1)*.5+Vector3(0,rng.randf_range(14.,22.),0)
-			var b:=Basis.looking_at((p1-p0).normalized())
-			decks.append(Transform3D(b.scaled(Vector3(3.,2.6,dd-12.)),mid))
-			for k in 3: walkers.append(Transform3D(b.rotated(Vector3.UP,PI*float(k%2)),mid+b.z*rng.randf_range(-(dd-14.)*.5,(dd-14.)*.5)+Vector3(0,-1.3,0)))
-	# Three skybridges span the road itself, so the walkways read from the car, on lit piers.
-	var piers=[]
-	for k in [-1,0,1]:
-		var f:Transform3D=upright(c_s+k*R*.38+30.,Vector3.ZERO)
-		var b:=f.basis.rotated(f.basis.y,PI*.5)
-		var y:float=24.+k*4.
-		decks.append(Transform3D(b.scaled(Vector3(3.4,2.8,96.)),f.origin+Vector3(0,y,0)))
-		for k2 in 4: walkers.append(Transform3D(b.rotated(Vector3.UP,PI*float(k2%2)),f.origin+b.z*rng.randf_range(-40.,40.)+Vector3(0,y-1.4,0)))
-		for side in [-1.,1.]:
-			var o:Vector3=f.origin+f.basis.x*48.*side
-			piers.append(Transform3D(Basis.IDENTITY.scaled(Vector3(4.,y+6.,4.)),Vector3(o.x,height(o.x,o.z)+(y+6.)*.5-1.,o.z)))
-	var pier=BoxMesh.new()
-	var pm_:=StandardMaterial3D.new()
-	pm_.albedo_color=Color(.9,.89,.86)
-	pier.material=pm_
-	_multi(pier,piers,[],900.)
-	var deck=BoxMesh.new()
-	var dg=StandardMaterial3D.new()
-	dg.albedo_color=Color(.32,.4,.48)
-	dg.emission_enabled=true
-	dg.emission=Color(.45,.8,1.)
-	dg.emission_energy_multiplier=.55
-	deck.material=dg
-	_multi(deck,decks,[],900.)
-	_crowd(walkers,rng)
-	for i in 6: stand("HabModule",c_s-R*.6+i*R*.22,(48. if i%2==0 else -52.),rng.randf()*TAU)
-	for i in 4: stand("Greenhouse",c_s-R*.4+i*R*.25,(-80. if i%2==0 else 86.),PI*.5)
-	for i in 8: stand("LightMast",c_s-R*.7+i*R*.2,(28. if i%2==0 else -28.),0.)
-	# Street lighting: lamp posts along the road and through the plaza, each with a warm pool on the ground.
-	var posts=[]
-	var heads=[]
+	var floor_y:=centre.y-.26
+	var mid:=upright(c_s)
+	mid.origin.y=floor_y
+	_multi(mesh("Spire"),[mid],[],1500.,true)
+	_falls(mid)
+	for x in [-20.,20.]:
+		_omni(mid*Vector3(x,34,0),Color(1.,.68,.38),26.,64.).light_cull_mask=1
+		_omni(mid*Vector3(0,64.,x*1.1),Color(1.,.7,.4),20.,46.)
+		_omni(mid*Vector3(x*1.35,12,0),Color(.4,.78,1.),40.,48.)
+	var ctx=[c_s,centre,rng,R]
+	_plant(["Fern_A","GrassPatch_A","Bush_B","FlowerPatch_A","GrassPatch_A"],1500,14.2,24.,Vector2(.9,1.7),ctx,150.)
+	_plant(["Bush_A","Bush_B"],420,18.,46.,Vector2(1.2,2.2),ctx,240.)
+	_plant(["Birch_A_mid","Willow_A_mid","Oak_A_mid"],130,23.,60.,Vector2(.5,.85),ctx,600.,true)
+	_plant(["Birch_A_mid","Oak_A_mid"],90,60.,150.,Vector2(.6,1.),ctx,700.)
+	var kerbs=[]
+	var lamps=[]
 	var pools=[]
-	var spots=[]
-	var at:=c_s-R*.95
-	while at<c_s+R*.95:
-		for side in [-29.,29.]: spots.append(upright(at,Vector3(side,0,0)).origin)
-		at+=26.
-	for i in 70:
-		var a=rng.randf()*TAU
-		var r=rng.randf_range(R*.15,R*.9)
-		var p=centre+Vector3(sin(a)*r,0,cos(a)*r)
-		if absf(locate(p.x,p.z).y)>40.: spots.append(p)
-	for p in spots:
-		if Vector2(p.x-centre.x,p.z-centre.z).length()>R*.95: continue
-		var g:float=centre.y-.26
-		posts.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.25,7.,.25)),Vector3(p.x,g+3.5,p.z)))
-		heads.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.2,.3,1.2)),Vector3(p.x,g+7.1,p.z)))
-		pools.append(Transform3D(Basis(Vector3.RIGHT,-PI*.5).scaled(Vector3(22,22,1)),Vector3(p.x,g+.08,p.z)))
-	var post=BoxMesh.new()
-	post.material=_lit(Color(.3,.32,.35),.5)
-	_multi(post,posts,[],500.)
-	var head=BoxMesh.new()
-	head.material=_emit(Color(1.,.8,.55),6.)
-	_multi(head,heads,[],900.)
-	var pool=QuadMesh.new()
-	var pm=ShaderMaterial.new()
-	pm.shader=load("res://light_pool.gdshader")
-	pool.material=pm
-	_multi(pool,pools,[],600.)
-	# An elevated tram ring with four cars running round it.
-	var ring=TorusMesh.new()
-	ring.inner_radius=R*.62-.8
-	ring.outer_radius=R*.62+.8
-	ring.rings=128
-	var rn=MeshInstance3D.new()
-	rn.mesh=ring
-	rn.position=centre+Vector3(0,24,0)
-	rn.material_override=_lit(Color(.85,.85,.85),.4)
-	add_child(rn)
-	for i in 4:
-		var car=MeshInstance3D.new()
-		var cm=BoxMesh.new()
-		cm.size=Vector3(3.2,3.,14.)
-		cm.material=_emit(Color(.55,.9,1.),1.2)
-		car.mesh=cm
-		add_child(car)
-		_movers.append({"kind":"tram","node":car,"centre":centre+Vector3(0,26.2,0),"r":R*.62,"phase":i*TAU/4.,"speed":.09})
-	for i in 10:
-		var dr=MeshInstance3D.new()
-		dr.mesh=mesh("Drone_Hopper")
-		add_child(dr)
-		_movers.append({"kind":"orbit","node":dr,"centre":centre+Vector3(0,rng.randf_range(30.,70.),0),"r":rng.randf_range(R*.2,R*.8),"phase":rng.randf()*TAU,"speed":rng.randf_range(.15,.35)})
+	var s:=c_s-R*.95
+	var n:=0
+	while s<c_s+R*.95:
+		for side in [-1.,1.]:
+			var t:=upright(s,Vector3(side*13.6,0,0))
+			t.origin.y=floor_y
+			if side<0.: t.basis=t.basis*Basis(Vector3.UP,PI)
+			if not _stand_at(ctx,s,side,0.): kerbs.append(t)
+			if n%4==(0 if side>0. else 2):
+				var l:=t.translated_local(Vector3(.9,0,0))
+				l.basis=l.basis*Basis(Vector3.UP,PI)
+				lamps.append(l)
+				pools.append(Transform3D(Basis(Vector3.RIGHT,-PI*.5).scaled_local(Vector3(24,24,1)),t*Vector3(-.8,.42,0)))
+		s+=8.
+		n+=1
+	_cells(mesh("Planter"),kerbs,[],320.,false,96.)
+	_multi(mesh("Lamp"),lamps,[],420.)
+	_pools(pools,Color(1.,.68,.36),.32)
+	# Tram beam in front of the terraces on slim piers, two trams each way.
+	var ring:=Transform3D(Basis.IDENTITY,centre+Vector3(0,22,0))
+	_multi(mesh("Guideway"),[ring],[],1200.,true)
+	var piers=[]
+	for i in 36:
+		var p:=centre+Vector3(sin(i*TAU/36.),0,cos(i*TAU/36.))*164.
+		if absf(locate(p.x,p.z).y)>18.: piers.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.6,20.2,1.6)),Vector3(p.x,centre.y+9.9,p.z)))
+	var pier=CylinderMesh.new()
+	pier.height=1.
+	pier.top_radius=.5
+	pier.bottom_radius=.7
+	pier.radial_segments=10
+	pier.rings=1
+	pier.material=_panel("5f6369","concrete")
+	pier.material.set_shader_parameter("concrete",true)
+	_multi(pier,piers,[],900.)
+	for i in 4: _mover("Tram",{"kind":"tram","centre":centre+Vector3(0,22,0),"r":164.,"phase":i*TAU/4.,"speed":.11})
+	_drones(8,R,centre,rng,26.,80.)
+
+func _mover(id:String,mv:Dictionary):
+	mv.node=MeshInstance3D.new()
+	mv.node.mesh=mesh(id)
+	add_child(mv.node)
+	_movers.append(mv)
+
+func _drones(n:int,R:float,centre:Vector3,rng:RandomNumberGenerator,low:float,high:float):
+	for i in n: _mover("Drone_Hopper",{"kind":"orbit","centre":centre+Vector3(0,rng.randf_range(low,high),0),"r":rng.randf_range(R*.15,R*.6),"phase":rng.randf()*TAU,"speed":rng.randf_range(.1,.3)})
+
+# Two curved sheets off the rim of the Arbor's 46 m garden, either side of the road, into misted pools.
+func _falls(mid:Transform3D):
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for side in [-1.,1.]:
+		for i in 10:
+			for j in 12:
+				for c in [[0,0],[1,0],[1,1],[0,0],[1,1],[0,1]]:
+					var u:float=(i+c[0])/10.
+					var v:float=(j+c[1])/12.
+					var a:float=side*PI*.5+(u-.5)*.62
+					var r:=33.4+1.8*sqrt(v)
+					st.set_uv(Vector2(side*30.+u*21.,u*2.-1.))
+					st.set_uv2(Vector2(v,44.6))
+					st.set_normal(Vector3(sin(a),0,cos(a)))
+					st.add_vertex(Vector3(sin(a)*r,45.-44.6*v,cos(a)*r))
+	var noise:=NoiseTexture2D.new()
+	noise.seamless=true
+	noise.generate_mipmaps=true
+	noise.noise=FastNoiseLite.new()
+	noise.noise.frequency=.02
+	var water:=_smat("falls.gdshader")
+	water.set_shader_parameter("streaks",noise)
+	water.set_shader_parameter("water",load("res://surfaces/fall.png"))
+	st.set_material(water)
+	# On its own layer, so the warm lamps under the garden leave the water white.
+	_multi(st.commit(),[mid],[],900.).layers=16
+	var spray:=_smat("falls.gdshader")
+	spray.set_shader_parameter("streaks",noise)
+	spray.set_shader_parameter("spray",true)
+	var q:=QuadMesh.new()
+	q.material=spray
+	var items=[]
+	var tones=[]
+	for i in 16:
+		var side:=1. if i%2 else -1.
+		items.append(mid*Transform3D(Basis.IDENTITY.scaled(Vector3.ONE*(10.+i%5*2.)),Vector3(side*(35.+i%3),2.+i%4,(i-7.5)*1.5)))
+		tones.append(Color(1,1,1,.3))
+	_multi(q,items,tones,500.)
+	var pool:=CylinderMesh.new()
+	pool.top_radius=12.
+	pool.bottom_radius=12.
+	pool.height=.5
+	pool.material=_lit(Color(.02,.05,.06),.06)
+	_multi(pool,[mid.translated_local(Vector3(-38,.2,0)),mid.translated_local(Vector3(38,.2,0))],[],700.)
 
 # One crop band: rows every step metres from d0 to d1 either side, segments every seg metres along the road.
-func _band(rows:Dictionary,ctx:Array,ids:Array,d0:float,d1:float,step:float,seg:float,clear_stands:=false,yaw:=0.,sc:=1.):
+func _band(rows:Dictionary,ctx:Array,ids:Array,d0:float,d1:float,step:float,seg:float):
 	var c_s:float=ctx[0]
 	var R:float=ctx[1]
 	var centre:Vector3=ctx[2]
-	var rng:RandomNumberGenerator=ctx[5]
 	var k:=0
 	for side in [-1,1]:
 		var d:=d0
@@ -1176,109 +1270,69 @@ func _band(rows:Dictionary,ctx:Array,ids:Array,d0:float,d1:float,step:float,seg:
 			var s0:=c_s-R+fposmod(d*1.7,seg)
 			while s0<c_s+R:
 				var t=upright(s0,Vector3(side*d,0,0))
-				var off:=absf(s0-c_s)
+				var here:=s0
 				s0+=seg
 				var p:Vector3=t.origin
 				if Vector2(p.x-centre.x,p.z-centre.z).length()>R-8.: continue
-				# Stands fill 18-26 m except within 30 m of the centre, where the bridge pylons stand at 26 m.
-				if clear_stands and off<ctx[4]+26. and (off>=24. or d>22.): continue
+				if d<28. and _stand_at(ctx,here,side): continue
 				p.y=ctx[3]
-				var b:Basis=t.basis
-				if yaw>0.: b=b*Basis(Vector3.UP,rng.randf()*yaw)
-				if sc!=1.: b=b.scaled(Vector3.ONE*sc*rng.randf_range(.9,1.1))
 				if not rows.has(id): rows[id]=[]
-				rows[id].append(Transform3D(b,p))
+				rows[id].append(Transform3D(t.basis if side>0 else t.basis*Basis(Vector3.UP,PI),p))
 			d+=step
 
-# Crop rows parallel to the road, banded by distance from it: flower borders on the kerbs, strawberry and
-# salad beds, tomato and pepper rows, vertical hydroponic racks, then a dwarf citrus orchard to the wall.
+# Highland farm: tomatoes and salad along the kerb, an avenue of grow towers behind them, the Helix winding
+# round the road at the centre and a harvest crane working over it.
 func _farm(c_s:float,R:float,centre:Vector3,rng:RandomNumberGenerator):
 	var floor_y:=centre.y-.26
-	var stands:=R*.45
 	var rows={}
-	var ctx=[c_s,R,centre,floor_y,stands,rng]
-	_band(rows,ctx,["FlowerBed"],13.6,14.,1.,4.)
-	_band(rows,ctx,["FlowerBed"],15.6,16.,1.,4.)
-	# Terraced beds between the kerb and the flower borders: an irrigation channel, then three
-	# planted steps behind low concrete retaining walls.
-	var walls=[]
-	var beds=[]
-	var water=[]
-	var ta:=c_s-R*.97
-	while ta<c_s+R*.97:
-		for side in [-1.,1.]:
-			var t:=upright(ta)
-			var g:=func(off:float,y:float)->Vector3:
-				var o:Vector3=t.origin+t.basis.x*side*off
-				return Vector3(o.x,floor_y+y,o.z)
-			water.append(Transform3D(t.basis.scaled(Vector3(.6,.06,4.3)),g.call(10.5,.03)))
-			# A planted verge from the kerb to the channel, so no bare floor shows at the road edge.
-			beds.append(Transform3D(t.basis.scaled(Vector3(1.3,.12,4.3)),g.call(9.55,.06)))
-			for k in 3:
-				var h:=.45*(k+1)
-				walls.append(Transform3D(t.basis.scaled(Vector3(.22,h,4.3)),g.call(10.9+k*.9,h*.5)))
-				beds.append(Transform3D(t.basis.scaled(Vector3(.7,.18,4.1)),g.call(11.35+k*.9,h+.05)))
-		ta+=4.
-	var wm=BoxMesh.new()
-	wm.material=_lit(Color(.78,.77,.74),.7)
-	_multi(wm,walls,[],500.)
-	var bdm=BoxMesh.new()
-	bdm.material=_lit(Color(.24,.48,.18),.85)
-	var bcols=[]
-	for i in beds.size(): bcols.append([Color(.22,.45,.16),Color(.34,.52,.18),Color(.28,.42,.14),Color(.4,.5,.2)][i%4])
-	bdm.material.vertex_color_use_as_albedo=true
-	bdm.material.albedo_color=Color.WHITE
-	_multi(bdm,beds,bcols,500.)
-	var chm=BoxMesh.new()
-	chm.material=_emit(Color(.3,.65,.85),.6)
-	chm.material.roughness=.05
-	_multi(chm,water,[],500.)
-	# Hanging planters: a post between the flower beds, an arm out toward the road and a trailing basket.
-	var hp=[[],[],[]]
-	var at:=c_s-R*.92
-	while at<c_s+R*.92:
-		for side in [-1.,1.]:
-			var t:=upright(at,Vector3(side*17.6,0,0))
-			var x:Vector3=t.basis.x*side
-			var g:=Vector3(t.origin.x,floor_y,t.origin.z)
-			hp[0].append(Transform3D(Basis.IDENTITY.scaled(Vector3(.22,6.,.22)),g+Vector3(0,3.,0)))
-			hp[0].append(Transform3D(t.basis.scaled(Vector3(3.,.16,.16)),g-x*1.4+Vector3(0,5.9,0)))
-			hp[1].append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.3,.7,1.3)),g-x*2.6+Vector3(0,5.,0)))
-			hp[2].append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.1,2.4,1.1)),g-x*2.6+Vector3(0,3.7,0)))
-		at+=14.
-	var hm=BoxMesh.new()
-	hm.material=_lit(Color(.85,.86,.88),.4)
-	_multi(hm,hp[0],[],400.)
-	var bm=SphereMesh.new()
-	bm.radial_segments=10
-	bm.rings=5
-	bm.material=_lit(Color(.72,.42,.28),.7)
-	_multi(bm,hp[1],[],400.)
-	var vm=SphereMesh.new()
-	vm.radial_segments=8
-	vm.rings=6
-	vm.material=_lit(Color(.22,.48,.16),.8)
-	_multi(vm,hp[2],[],400.)
-	# Roadside: full-size orange and lemon trees, then tall trellised tomato rows, so the planting has height in frame.
-	_band(rows,ctx,["Citrus_Orange","Citrus_Lemon"],19.,19.5,1.,4.4,true,TAU,1.75)
-	_band(rows,ctx,["TomatoRow","TomatoRow","PepperRow"],22.,28.,2.4,6.2,true,0.,1.4)
-	_band(rows,ctx,["StrawberryBed","GreensBed","StrawberryBed"],29.,41.,2.4,6.2)
-	_band(rows,ctx,["TomatoRow","TomatoRow","PepperRow"],42.,66.,3.,6.2)
-	_band(rows,ctx,["HydroRack"],70.,86.,3.6,5.)
-	_band(rows,ctx,["Citrus_Orange","Citrus_Lemon"],92.,R,8.,7.,false,TAU)
-	var ranges={"FlowerBed":180.,"StrawberryBed":200.,"GreensBed":200.,"TomatoRow":220.,"PepperRow":200.,"HydroRack":260.,"Citrus_Orange":280.,"Citrus_Lemon":280.}
-	var total:=0
-	for id in rows:
-		_cells(mesh(id),rows[id],[],ranges[id],false,48.)
-		total+=rows[id].size()
-	for i in 8:
-		var dr=MeshInstance3D.new()
-		dr.mesh=mesh("Drone_Hopper")
-		add_child(dr)
-		_movers.append({"kind":"orbit","node":dr,"centre":centre+Vector3(0,rng.randf_range(8.,30.),0),"r":rng.randf_range(R*.2,R*.8),"phase":rng.randf()*TAU,"speed":rng.randf_range(.1,.3)})
-	var counts=[]
-	for id in rows: counts.append("%s %d"%[id,rows[id].size()])
-	print("Moon farm rows ",total," (",", ".join(counts),")")
+	var ctx=[c_s,R,centre,floor_y,rng]
+	_band(rows,ctx,["Planter"],13.4,14.,1.,8.)
+	_band(rows,ctx,["GreensBed"],15.,16.,2.,6.2)
+	_band(rows,ctx,["TomatoRow","TomatoRow","PepperRow"],17.4,23.,1.9,6.2)
+	_band(rows,ctx,["TomatoRow","PepperRow","TomatoRow"],35.,48.,3.2,6.2)
+	var ranges={"Planter":320.,"GreensBed":150.,"TomatoRow":190.,"PepperRow":170.}
+	for id in rows: _cells(mesh(id),rows[id],[],ranges[id],false,48.)
+	# The Helix: two strands of planted trays, 34 m radius, one turn in 150 m: three whole arches,
+	# foot to foot, one every 75 m.
+	var trays=[]
+	for i in 220:
+		for strand in 2:
+			var a:=TAU*i/110.+PI*strand
+			# Strand 0 begins and ends at the crown: keep only its middle arch.
+			if strand==0 and (i<55 or i>165): continue
+			var s:=c_s-150.+i*1.37
+			var y:=16.+cos(a)*34.
+			if y<1.: continue
+			var t:=upright(s)
+			t.origin.y=floor_y
+			var up:=t.basis*Vector3(-sin(a),-cos(a),0)
+			var fwd:=(t.basis*Vector3(cos(a)*34.*TAU/150.,-sin(a)*34.*TAU/150.,-1.)).normalized()
+			trays.append(Transform3D(Basis(fwd,up,fwd.cross(up).normalized()),t*Vector3(sin(a)*34.,y,0)))
+	var towers={"GrowTower_A":[],"GrowTower_B":[],"GrowTower_C":[]}
+	var pools=[]
+	for line in [[28.,24.,1.],[58.,36.,1.1],[96.,48.,1.2]]:
+		var s:float=c_s-R*.9
+		var n:=0
+		while s<c_s+R*.9:
+			for side in [-1.,1.]:
+				var p:=upright(s,Vector3(side*line[0],0,0)).origin
+				if Vector2(p.x-centre.x,p.z-centre.z).length()>172. and line[0]>40. or _stand_at(ctx,s,side) and line[0]<40.: continue
+				p.y=floor_y
+				if trays.any(func(q): return Vector2(q.origin.x-p.x,q.origin.z-p.z).length()<8.): continue
+				towers[towers.keys()[(n+int(side>0.))%3]].append(Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled_local(Vector3.ONE*line[2]*rng.randf_range(.92,1.05)),p))
+				if line[0]<40.: pools.append(Transform3D(Basis(Vector3.RIGHT,-PI*.5).scaled_local(Vector3(30,30,1)),p+Vector3(0,.5,0)))
+			s+=line[1]
+			n+=1
+	for id in towers: _cells(mesh(id),towers[id],[],700.,true,64.)
+	_pools(pools,Color(1.,.22,.62),.28)
+	_multi(mesh("HelixTray"),trays,[],900.,true)
+	for i in 6:
+		var p:=upright(c_s-200.+i*80.,Vector3((22. if i%2 else -22.),0,0)).origin
+		_omni(p+Vector3(0,14,0),Color(1.,.28,.7) if i%3 else Color(1.,.9,.76),14.,44.)
+	_plant(["Oak_A_mid","Willow_A_mid","Birch_A_mid"],110,64.,160.,Vector2(.5,.8),[c_s,centre,rng,R],600.)
+	_mover("Gantry",{"kind":"gantry","s":c_s-60.,"y":floor_y})
+	_drones(8,R,centre,rng,14.,50.)
+	print("Moon farm towers ",towers.GrowTower_A.size()*3," trays ",trays.size())
 
 # ---- forcefields --------------------------------------------------------------
 func _arch_mesh()->ArrayMesh:
@@ -1362,20 +1416,21 @@ func life():
 		var t=upright(site[0],Vector3(site[1],0,0))
 		t.origin.y=height(t.origin.x,t.origin.z)+3.
 		var plume=GPUParticles3D.new()
-		plume.amount=260
+		plume.amount=420
 		plume.lifetime=7.
 		plume.preprocess=7.
 		plume.fixed_fps=30
 		var pm=ParticleProcessMaterial.new()
 		pm.emission_shape=ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-		pm.emission_sphere_radius=1.5
+		pm.emission_sphere_radius=.5
+		pm.particle_flag_align_y=true
 		pm.direction=Vector3(0,.8,-1.)
-		pm.spread=9.
-		pm.initial_velocity_min=7.
-		pm.initial_velocity_max=8.5
+		pm.spread=2.5
+		pm.initial_velocity_min=7.4
+		pm.initial_velocity_max=8.3
 		pm.gravity=Vector3(0,-1.62,0)
-		pm.scale_min=.5
-		pm.scale_max=1.3
+		pm.scale_min=.9
+		pm.scale_max=1.7
 		var g=Gradient.new()
 		g.offsets=PackedFloat32Array([0.,.05,.85,1.])
 		g.colors=PackedColorArray([Color(1,1,1,0),Color(1,1,1,1),Color(1,1,1,.8),Color(1,1,1,0)])
@@ -1479,6 +1534,8 @@ func life():
 	var bulb=SphereMesh.new()
 	bulb.radius=.35
 	bulb.height=.7
+	bulb.radial_segments=12
+	bulb.rings=6
 	var blink=ShaderMaterial.new()
 	blink.shader=Shader.new()
 	blink.shader.code="shader_type spatial;render_mode unshaded;void fragment(){vec3 w=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;float on=step(.82,fract(TIME*.7+fract(w.z*.013)));ALBEDO=vec3(1.,.15,.1)*(.15+on*6.);}"
@@ -1514,17 +1571,25 @@ func signs():
 		board.material_override=_lit(Color(.03,.05,.08),.4)
 		board.transform=track.frame(s).translated_local(Vector3(0,12.2,.15))
 		add_child(board)
-	for c in track.HABITATS:
-		for end in [-1]:
-			var at=c[0]+end*(c[1]-30.)
-			var label=Label3D.new()
-			label.text="TRANQUILITY COLONY" if c[0]<4000. else "HIGHLAND FARM DOME"
-			label.font_size=160
-			label.pixel_size=.04
-			label.modulate=Color(1.,.75,.9) if c[0]>4000. else Color(.6,.95,1.)
-			label.shaded=false
-			label.transform=track.frame(at).translated_local(Vector3(0,19.5,0)).rotated_local(Vector3.UP,0. if end<0 else PI)
-			add_child(label)
+	# Names on the lit panel over each portal.
+	var portals:={60.:.9,13000.:.9}
+	for b in track.barriers():
+		if not vacuum(b-20.) and not vacuum(b+20.): portals[b]=.95
+	for s in portals:
+		var near=dests.filter(func(d): return d[0]>=s)
+		if near.is_empty(): continue
+		var label=Label3D.new()
+		label.text=near[0][1] if s!=60. else "TRANQUILITY COLONY"
+		label.font_size=160
+		label.pixel_size=.0092*minf(1.,20./label.text.length())
+		label.modulate=Color(.02,.03,.05)
+		label.outline_modulate=Color(.02,.03,.05)
+		label.outline_size=14
+		label.shaded=false
+		label.double_sided=false
+		label.visibility_range_end=700.
+		label.transform=track.frame(s).translated_local(Vector3(0,15.,.95)*portals[s])
+		add_child(label)
 
 func _animate(dt:float,race):
 	_time+=dt
@@ -1546,6 +1611,10 @@ func _animate(dt:float,race):
 				var a:float=mv.phase+_time*mv.speed
 				var p:Vector3=mv.centre+Vector3(sin(a),0,cos(a))*mv.r
 				n.global_transform=Transform3D(Basis(Vector3.UP,a+PI*.5),p)
+			"gantry":
+				var t=upright(mv.s+sin(_time*.12)*70.)
+				t.origin.y=mv.y
+				n.global_transform=t
 			"drive":
 				var s:float=mv.s+fposmod(_time*mv.v,mv.range)
 				var t=upright(s,Vector3(mv.d,0,0))
@@ -1575,12 +1644,12 @@ func _climb_rails():
 		var at:float=w[0]-40.
 		while at<w[1]+30.:
 			var f:Transform3D=track.frame(at)
-			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
-			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
+			for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled_local(Vector3(.4,.22,2.3)),f*Vector3(side*10.6,.15,0)))
+			if int(at)%12==0: rails.append(Transform3D(f.basis.scaled_local(Vector3(19.,.04,.35)),f*Vector3(0,.03,0)))
 			# Rail gantries over the climb: two posts and a lit crossbar every 24 m.
 			if int(at)%24==0:
-				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
-				rails.append(Transform3D(f.basis.scaled(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
+				for side in [-1.,1.]: rails.append(Transform3D(f.basis.scaled_local(Vector3(.5,7.,.5)),f*Vector3(side*11.4,3.5,0)))
+				rails.append(Transform3D(f.basis.scaled_local(Vector3(23.,.45,.5)),f*Vector3(0,7.,0)))
 			at+=2.
 	if rails.is_empty(): return
 	# Floodlights up the crater wall so the climb, the strata and the floor below are lit.
@@ -1598,7 +1667,7 @@ func _climb_rails():
 	_multi(m,rails,[],900.)
 
 # Rille chain: boulders down the walls and on the floor, survey masts and beacons on both rims,
-# and a cold Earthshine fill in each trench so the floor reads instead of going black.
+# and work lamps in each trench so the floor reads instead of going black.
 func _rille_dressing():
 	var rng=RandomNumberGenerator.new()
 	rng.seed=track.course_seed+77
@@ -1615,15 +1684,18 @@ func _rille_dressing():
 				stand("LightMast",rim,side*24.,0.)
 				for k in 6:
 					var o:Vector3=upright(rim,Vector3(side*(30.+k*14.),0,0)).origin
-					marks.append(Transform3D(Basis.IDENTITY.scaled(Vector3(.7,.7,.7)),Vector3(o.x,height(o.x,o.z)+.6,o.z)))
-		var f:=upright(c)
-		var l=OmniLight3D.new()
-		l.light_color=Color(.62,.72,1.)
-		l.light_energy=3.
-		l.omni_range=95.
-		l.omni_attenuation=.6
-		l.position=f.origin+Vector3(0,-2.,0)
-		add_child(l)
+					marks.append(Transform3D(Basis.IDENTITY.scaled_local(Vector3(.7,.7,.7)),Vector3(o.x,height(o.x,o.z)+.6,o.z)))
+		# Work lamps down on the floor: light raking across it shows the rubble, light from above hid it.
+		for lamp in [[c+4.,-24.,Color(1.,.90,.77),38.],[c+26.,30.,Color(.80,.87,1.),20.]]:
+			stand("LightMast",lamp[0],lamp[1],0.)
+			var l=OmniLight3D.new()
+			l.light_color=lamp[2]
+			l.light_energy=lamp[3]
+			l.omni_range=110.
+			l.omni_attenuation=1.
+			var o:Vector3=upright(lamp[0],Vector3(lamp[1],0,0)).origin
+			l.position=Vector3(o.x,height(o.x,o.z)+7.,o.z)
+			add_child(l)
 	var m=BoxMesh.new()
 	m.material=_emit(Color(1.,.55,.15),6.)
 	_multi(m,marks,[],900.)

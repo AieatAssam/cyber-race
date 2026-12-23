@@ -15,12 +15,18 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Rustic Stone Wall 02 | `stone_drystone` | https://polyhaven.com/a/rustic_stone_wall_02 | CC0 |
 | Grey Roof Tiles 02 | `stone_slate` | https://polyhaven.com/a/grey_roof_tiles_02 | CC0 |
 
+## Fallen blocks (`tools/preserve_rock.py` → `nature/preserve_rock.glb`)
+
+| Asset | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| Boulder 01 | `Block_A` (decimated, re-graded grey) | https://polyhaven.com/a/boulder_01 | CC0 |
+
 ## Flora and terrain (`tools/flora.py` → `nature/flora.glb`, `surfaces/nature/`)
 
 | Asset | Used for | Source | Licence |
 | --- | --- | --- | --- |
-| Fir Sapling Medium | whole real branches rendered to `leaf_sequoia` cards (albedo + normal), regraded blue-green | https://polyhaven.com/a/fir_sapling_medium | CC0 |
-| Pine Sapling Medium | whole real branches rendered to `leaf_pine` cards (albedo + normal) | https://polyhaven.com/a/pine_sapling_medium | CC0 |
+| Fir Sapling Medium | whole scanned limbs composed into forest-size branches, rendered to `leaf_sequoia` cards (albedo + normal): redwoods, fir, hemlock | https://polyhaven.com/a/fir_sapling_medium | CC0 |
+| Pine Sapling Medium | whole scanned limbs composed into branches, rendered to `leaf_pine` cards (albedo + normal) | https://polyhaven.com/a/pine_sapling_medium | CC0 |
 | Island Tree 02 | leaf sprites for `leaf_birch`, `leaf_oak`, `leaf_willow`, bushes | https://polyhaven.com/a/island_tree_02 | CC0 |
 | Fern 02 | `Fern_A/B` mesh, `leaf_fern` | https://polyhaven.com/a/fern_02 | CC0 |
 | Grass Medium 01 | grass tufts in `leaf_understory` | https://polyhaven.com/a/grass_medium_01 | CC0 |
@@ -33,7 +39,7 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Namaqualand Boulder 04 | `Boulder_A`, `rock_boulder_a` (graded to grey granite) | https://polyhaven.com/a/namaqualand_boulder_04 | CC0 |
 | Namaqualand Boulder 03 | `Boulder_B`, `rock_boulder_b` (graded to grey granite) | https://polyhaven.com/a/namaqualand_boulder_03 | CC0 |
 | Metasequoia Bark | `bark_sequoia`, `bark_sequoia_moss` | https://polyhaven.com/a/metasequoia_bark | CC0 |
-| Pine Bark | `bark_pine` | https://polyhaven.com/a/pine_bark | CC0 |
+| Pine Bark | `bark_pine`, dead wood | https://polyhaven.com/a/pine_bark | CC0 |
 | Jolcham Oak Bark 01 | `bark_oak` | https://polyhaven.com/a/jolcham_oak_bark_01 | CC0 |
 | Bark Willow | bark detail | https://polyhaven.com/a/bark_willow | CC0 |
 | Japanese Sycamore | `bark_birch` base (whitened) | https://polyhaven.com/a/japanese_sycamore | CC0 |
@@ -43,8 +49,8 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Forrest Ground 01 | terrain `meadow` | https://polyhaven.com/a/forrest_ground_01 | CC0 |
 | Sparse Grass | terrain `meadow` | https://polyhaven.com/a/sparse_grass | CC0 |
 | Mossy Rock | `rock_mossy`, moss on bark | https://polyhaven.com/a/mossy_rock | CC0 |
-| Cliff Side | `rock_cliff` (Cliff_A) | https://polyhaven.com/a/cliff_side | CC0 |
-| Marble Cliff 01 | `rock_cliff_alpine` (Cliff_B) | https://polyhaven.com/a/marble_cliff_01 | CC0 |
+| Cliff Side | terrain `cliff` (ledged beds, re-graded grey) | https://polyhaven.com/a/cliff_side | CC0 |
+| Marble Cliff 01 | terrain `cliff` (jointed buttresses, re-graded grey) | https://polyhaven.com/a/marble_cliff_01 | CC0 |
 | Marble Cliff 04 | terrain `rock` | https://polyhaven.com/a/marble_cliff_04 | CC0 |
 | Ganges River Pebbles | terrain `gravel` | https://polyhaven.com/a/ganges_river_pebbles | CC0 |
 | River Small Rocks | terrain `gravel` | https://polyhaven.com/a/river_small_rocks | CC0 |
@@ -61,5 +67,14 @@ Scanned source assets are from [Poly Haven](https://polyhaven.com), licensed [CC
 | Moon 04 | `mare_basalt` | https://polyhaven.com/a/moon_04 | CC0 |
 | Moon Dusted 03 | `highland`, kit `ceramic_sinter` (print layers added) | https://polyhaven.com/a/moon_dusted_03 | CC0 |
 | Rock Boulder Dry | `rock_crater` (re-graded grey) | https://polyhaven.com/a/rock_boulder_dry | CC0 |
+
+## Drowned Coast (`tools/ocean_kit.py` → `ocean/ocean_kit.glb`)
+
+| Asset | Used for | Source | Licence |
+| --- | --- | --- | --- |
+| Concrete Layers 02 | concrete | https://polyhaven.com/a/concrete_layers_02 | CC0 |
+| Rust Coarse 01 | rusted steel | https://polyhaven.com/a/rust_coarse_01 | CC0 |
+| Rock Boulder Dry | rock | https://polyhaven.com/a/rock_boulder_dry | CC0 |
+| Island Tree 02 | leaves on the terraced towers | https://polyhaven.com/a/island_tree_02 | CC0 |
 
 Earth map, star field, crater stamp and all other kit textures are procedural.
