@@ -422,4 +422,12 @@ AI coding agents built the game from the written briefs in [BRIEF.md](BRIEF.md) 
 
 ## Licence
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE) covers the code and the project's own art. It does **not** cover audio: the music, voices and sound effects in `tools/audio_assets/` may not be reused or redistributed apart from the game.
+
+## Credits
+
+- **Music, voices and sound effects:** created in collaboration with [ElevenLabs](https://elevenlabs.io), with music by Eleven Music.
+- **Scanned plants, rocks and materials:** [Poly Haven](https://polyhaven.com), CC0 1.0. See [nature/CREDITS.md](nature/CREDITS.md) and [hekla/CREDITS.md](hekla/CREDITS.md).
+- **Engine:** [Godot Engine](https://godotengine.org/license), MIT licence.
+
+The same credits are in the game under **Settings → Credits**.

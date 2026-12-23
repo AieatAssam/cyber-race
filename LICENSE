@@ -200,3 +200,13 @@
    See the License for the specific language governing permissions and
    limitations under the License.
 
+   ---------------------------------------------------------------------------
+
+   SCOPE: AUDIO IS NOT COVERED
+
+   The License above does not apply to the audio in this repository or in
+   builds of the game: every file in tools/audio_assets/ (music, voices and
+   sound effects) and any copy or edit of those files. No permission is given
+   to reuse, redistribute, sublicense or sell them apart from the game. Audio
+   made with ElevenLabs (https://elevenlabs.io) is also subject to
+   ElevenLabs' terms.
