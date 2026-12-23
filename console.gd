@@ -18,7 +18,8 @@ var binding=""
 var pages={
 	"Title":["Race","Location","Campaign","Flux Tour","Time Trial","Daily","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
-	"Settings":["Driving","Units","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Back"],
+	"Settings":["Driving","Units","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Credits","Back"],
+	"Credits":["Back"],
 	"Driving":["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout","Steering Assist","Auto brake","Racing line","Difficulty","Cockpit","Back"],
 	"Accessibility":["Reduced motion","Reduced flash","Safe colours","Subtitles","Back"],
 	"Audio":["Race intro","Copilot","Master","Music","Engine","SFX","Back"],
@@ -31,7 +32,7 @@ var pages={
 	"World":["Weather","Particles","View range","Traffic","Animation","Back"]}
 # What the player reads, where the setting's own name is engine shorthand.
 const NAMES={"Race intro":"Race announcer","Daily":"Daily race","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD"}
-const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
+const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
 const CYAN=Color("4ff5fc")
 const INK=Color("050e20ed")
@@ -464,7 +465,7 @@ func symbol(a,p,c):
 		"Time Trial","Restart":
 			draw_circle(p,15,c,false,3,true)
 			draw_polyline([p+Vector2.UP*10,p,p+Vector2(8,4)],c,3,true)
-		"Settings","Driving","Display","Lighting","Audio","Accessibility","World","Surfaces","Lens","Keys":
+		"Settings","Driving","Display","Lighting","Audio","Accessibility","World","Surfaces","Lens","Keys","Credits":
 			for j in 3:
 				var q=p+Vector2(0,(j-1)*11)
 				draw_line(q-Vector2(16,0),q+Vector2(16,0),c,2,true)
@@ -541,6 +542,7 @@ func _draw():
 	var y0=area.get_center().y-416
 	var cols=2 if phone and page in ["Title","Pause","Garage"] else 1
 	var b=636 if (page in ["Title","Garage","Pause"] and cols==1) or page=="Career" else (720 if page=="Garage" else 780)
+	if page=="Credits": b=minf(1120.,area.end.x-x-34.)
 	if page=="Garage":
 		draw_rect(Rect2(Vector2.ZERO,size/k),INK)
 		var left=x+b+16.
@@ -573,7 +575,7 @@ func _draw():
 	var row_h=101. if phone else (step-8. if compact_menu or page=="Garage" else 80.)
 	var lines=ceili(list.size()/float(cols))
 	limit=maxf(0,lines*step-(648. if compact_menu else 637.))
-	var card_h: float = 832. if limit>0 else (826. if page=="Garage" else 190.+step*lines+(130. if page=="Career" else 0.))
+	var card_h: float = 832. if limit>0 or page=="Credits" else (826. if page=="Garage" else 190.+step*lines+(130. if page=="Career" else 0.))
 	card(self,Rect2(x-28,y0,b+56,card_h),Color("051329dc"),42)
 	draw_texture_rect(preload("res://brand/strata.png"),Rect2(x+18,y0+27,435,63),false)
 	var place_name: String=game.LOCATIONS[selected_stage]
@@ -645,6 +647,7 @@ func _draw():
 		hits.append([Rect2(rect.position*k,rect.size*k),a,1])
 	if index<list.size() and page!="Garage": help(list[index],x+b+60.)
 	if page=="Career": ladder(x,y0+190.+step*lines,b)
+	if page=="Credits": credits(x+30.,y0+196.+step*lines,b-60.)
 	if page=="Pause" and not mobile and not pad.touch and not phone and w >= 1180.0:
 		hud.draw_controls_card(self, Rect2(x + b + 60.0, y0 + 167.0, minf(560.0, w - (x + b + 96.0)), 520.0))
 	if page=="Garage":
@@ -665,6 +668,18 @@ func _draw():
 		card(self, Rect2(x + 170, y0 + 752, sw_w, 18), Color(r.LIVERY[r.selection]), 9)
 		text("TRAIL", x + 170 + sw_w + 18, y0 + 768, 14, Color(CYAN, 0.85))
 		card(self, Rect2(x + 170 + sw_w + 78, y0 + 756, b - 170 - sw_w - 88, 10), Color(r.TRAIL[r.selection]), 5)
+const CREDITS=[["STRATA 2062","© 2026 AieatAssam"],
+	["MUSIC, VOICES AND SOUND EFFECTS","Created in collaboration with ElevenLabs (elevenlabs.io). Music by Eleven Music."],
+	["SCANNED PLANTS, ROCKS AND MATERIALS","Poly Haven (polyhaven.com), CC0 1.0"],
+	["GAME ENGINE","Godot Engine (godotengine.org/license), under the licence below."]]
+func credits(x,y,wide):
+	for entry in CREDITS:
+		text(entry[0],x,y,18,CYAN)
+		draw_string(hud.body,Vector2(x,y+31),entry[1],HORIZONTAL_ALIGNMENT_LEFT,wide,25)
+		y+=76.
+	# Godot's licence asks for its full text wherever the engine ships. Unwrap its lines so they refill the card.
+	var licence=Engine.get_license_text().strip_edges().replace("\n\n","\r").replace("\n"," ").replace("\r","\n")
+	draw_multiline_string(hud.body,Vector2(x,y+4),licence,HORIZONTAL_ALIGNMENT_LEFT,wide,15,-1,Color(1,1,1,.78))
 # The five courses of the ladder at this location and the stars taken on each.
 func ladder(x,y,b):
 	var current=stage()
