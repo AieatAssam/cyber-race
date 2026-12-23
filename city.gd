@@ -444,12 +444,20 @@ func road():
 		var b=track.frame(s+4)
 		var clear=s>=track.GLASS_START and s<track.GLASS_END
 		var surface=deck if clear else st
-		for j in [0,2,1,2,3,1]:
-			var t=a if j<2 else b
-			var x=-11.4 if j%2==0 else 11.4
-			surface.set_uv(Vector2(x,s if j<2 else s+4))
-			surface.set_normal(t.basis.y)
-			surface.add_vertex(t*Vector3(x,0,0))
+		# Two triangles to a stretch crease the lane lines wherever the road rolls: cut it across, and along too on the wall ride.
+		var cuts:=4 if s>=track.WALL_START-8. and s<track.WALL_END+8. else 1
+		for i in cuts:
+			var u:=s+4.*i/cuts
+			var v:=s+4.*(i+1)/cuts
+			var near_:Transform3D=track.frame(u)
+			var far_:Transform3D=track.frame(v)
+			for k in 8:
+				for j in [0,2,1,2,3,1]:
+					var t=near_ if j<2 else far_
+					var x=-11.4+(k+j%2)*2.85
+					surface.set_uv(Vector2(x,u if j<2 else v))
+					surface.set_normal(t.basis.y)
+					surface.add_vertex(t*Vector3(x,0,0))
 		var mid=track.frame(s+2)
 		if not clear: box("Subdeck",mid,Vector3(0,-1.1,0),Vector3(22.6,2,4.6))
 		for d in [-1,1]:
