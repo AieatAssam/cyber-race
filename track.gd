@@ -330,6 +330,19 @@ func climb(s: float) -> float:
 	for w in CLIMBS: c = maxf(c, smoothstep(w[0]-30., w[0], s)*(1.-smoothstep(w[1], w[1]+30., s)))
 	return c
 
+# Moon: how far the launch ramps moon.gd stands on the deck lift a car above its line. The pose and the camera only;
+# the race runs on distance and lane. Same curve as JumpRamp in tools/moon_kit.py: 1.2 m over its length, to the power 1.7.
+func ramp_lift(s: float) -> float:
+	if stage != "moon": return 0.
+	if s > GAP_START-30. and s < GAP_START+120.:
+		if s < GAP_START: return 1.2*pow((s-GAP_START+30.)/30.,1.7)
+		# Leaves the lip at the ramp's own slope and eases into the leap.
+		var u: float = (s-GAP_START)/120.
+		return 1.2*(1.+u*u*(2.*u-3.)) + 1.2*1.7/30.*120.*u*(1.-u)*(1.-u)
+	for h in HOPS:
+		if s > h[0]-14.5 and s < h[0]+6.5: return maxf(0.,1.2*pow((s-h[0]+14.5)/21.,1.7)-_hop_height(s))
+	return 0.
+
 func air_height(s: float) -> float:
 	if not HOPS.is_empty() and not (s >= GAP_START and s < GAP_END): return _hop_height(s)
 	var t := clampf(inverse_lerp(GAP_START,GAP_END,s),0.,1.)

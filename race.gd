@@ -44,6 +44,7 @@ var _ai_burn: Array[float] = [] # seconds of boost flare left
 var _over := false # flying above a rival's roof
 
 var _chase_camera: Camera3D
+var _cam_lift := 0.
 var sound
 var boosting := false
 var _manual_boosting := false
@@ -1281,7 +1282,7 @@ func _update_camera(dt):
 	var photo = smoothstep(0.,2.4,result_time)
 	var amplitude = (.018*v*v + impact*.48 + kick*.48 + float(drafting)*.007)*(1-controls.options.get("Reduced motion",0))
 	var shake = Vector3(sin(elapsed*57.),sin(elapsed*83.),0.)*amplitude
-	var height: float = track.air_height(_player_s)
+	var height: float = track.air_height(_player_s)+track.ramp_lift(_player_s)
 	var wall_t: float = track.adhesion(_player_s)
 	var reduced := float(controls.options.get("Reduced motion", 0))
 	var grav_lat: float = Vector3.DOWN.dot(road.basis.x)
@@ -1362,6 +1363,19 @@ func _update_camera(dt):
 			d = flat.normalized()*cos(pk) + Vector3.UP*sin(pk)
 			target = cam_pos + d*20.
 		target_up = target_up.lerp(Vector3.UP, cl).normalized()
+	if not bonnet and not finished:
+		# Ramps, steep climbs and hard hits can sink the camera into the deck behind the car: ease it off a soft floor.
+		var back: float = _player_s-offset.z
+		for i in 2:
+			var bed: Transform3D = track.frame(back)
+			back -= clampf((cam_pos-bed.origin).dot(bed.basis.z),-20.,20.)
+		var lift := 0.
+		var deck: Transform3D = track.frame(back)
+		if not track.airborne(back):
+			var clear: float = (cam_pos-deck.origin).dot(deck.basis.y)-track.ramp_lift(back)
+			if clear < 1.8: lift = 1.2+.6*exp((clear-1.8)/.6)-clear
+		_cam_lift = lerpf(_cam_lift,lift,1.-exp(-dt*(18. if lift > _cam_lift else 5.))) if dt > 0. else lift
+		cam_pos += deck.basis.y*_cam_lift
 	_cam_up = _cam_up.lerp(target_up, 1.0 - exp(-dt * 4.5)).normalized() if dt > 0.0 else target_up
 	_chase_camera.global_position = cam_pos
 	_chase_camera.look_at(target, _cam_up)
@@ -1369,7 +1383,7 @@ func _update_camera(dt):
 
 func _car_transform(s: float, lane: float, yaw: float) -> Transform3D:
 	var road: Transform3D = track.frame(s)
-	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)), Vector3(lane, track.air_height(s), 0.0))
+	var pose := road * Transform3D(Basis(Vector3.UP, yaw)*Basis(Vector3.RIGHT,track.air_pitch(s)+atan(track.ramp_lift(s+.5)-track.ramp_lift(s-.5))), Vector3(lane, track.air_height(s)+track.ramp_lift(s), 0.0))
 	if track.stage == "orbit" and s > 3170.:
 		var lift := smoothstep(3170.,3700.,s)
 		# A slow, shallow float: anything faster or tied to the lane reads as a fake bob.

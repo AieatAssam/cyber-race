@@ -1007,3 +1007,5 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - Splitting glass from a kit mesh must copy the mesh and remove surfaces, with `shadow_mesh` cleared. Rebuilding from raw arrays drops the distance levels (the moon drew 14.9M triangles a frame); a stale shadow mesh crashes Metal.
 - Tower shadow boxes (`Shade`) have no view range: the sun is low enough that any range makes shadows switch on mid-road.
 - Thin lines far away need a minimum pixel width, or they break into dashes below native scale: `handrail.gdshader`, `thread` in `far.gdshader`.
+- **Moon launch ramps** stand on a deck that already rises, so `track.ramp_lift()` raises car and camera over them (pose only, the race runs on distance and lane). `tools/drive_through.gd` now also lists slabs the car would sink into ("sunk").
+- The chase camera has a soft floor 1.2 m over the deck behind the car (`_cam_lift` in `race.gd`): steep climbs used to drop it to 0.2 m.

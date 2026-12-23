@@ -2,6 +2,7 @@ extends SceneTree
 # godot --audio-driver Dummy -s tools/drive_through.gd -- --demo --stage=preserve
 # Flies the driving line and the chase camera's line through the real triangles of the built stage and
 # lists every surface that crosses them: a wall, cap or bulkhead the player would drive through.
+# It also drops a line from the roof to just above the tyres' contact: a ramp or slab the car would sink into.
 # Needs a window: headless Godot keeps no MultiMesh transforms, so batched scenery would go untested.
 const STEP := 4.
 const CELL := 48.
@@ -15,6 +16,8 @@ var tested := 0
 
 func _initialize():
 	call_deferred("check")
+
+func up(track,s: float) -> float: return track.air_height(s)+track.ramp_lift(s)
 
 func key(p: Vector3) -> Vector3i: return Vector3i((p/CELL).floor())
 
@@ -30,13 +33,18 @@ func check():
 		var b: Transform3D=track.frame(s+STEP)
 		for x in [-7.,0.,7.]:
 			for y in [1.3,3.2]:
-				var from: Vector3=a*Vector3(x,y+track.air_height(s),0)
-				var to: Vector3=b*Vector3(x,y+track.air_height(s+STEP),0)
+				var from: Vector3=a*Vector3(x,y+up(track,s),0)
+				var to: Vector3=b*Vector3(x,y+up(track,s+STEP),0)
 				var i := lines.size()
-				lines.append([s,from,to])
+				lines.append([s,from,to,"%.0f m across, %.1f m up"%[x,y]])
 				var k := key(from)
 				if not grid.has(k): grid[k]=[]
 				grid[k].append(i)
+			var i := lines.size()
+			lines.append([s,a*Vector3(x,1.2+up(track,s),0),a*Vector3(x,.2+up(track,s),0),"sunk %.0f m across"%x])
+			var k := key(lines[i][1])
+			if not grid.has(k): grid[k]=[]
+			grid[k].append(i)
 	var skip: Array=[race.player]+race.opponents
 	walk(game,skip)
 	var names := hits.keys()
@@ -94,4 +102,4 @@ func solid(mesh: Mesh,t: Transform3D,what: String):
 		if faces[mesh].intersect_segment(from,to).is_empty(): continue
 		if not hits.has(what): hits[what]=[]
 		hits[what].append(lines[i][0])
-		where[what]="%.0f m across, %.1f m up, piece at %s sized %s"%[[-7,0,7][(i/2)%3],[1.3,3.2][i%2],t.origin.round(),(box.size*t.basis.get_scale()).snappedf(.1)]
+		where[what]="%s, piece at %s sized %s"%[lines[i][3],t.origin.round(),(box.size*t.basis.get_scale()).snappedf(.1)]

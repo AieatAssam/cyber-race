@@ -371,8 +371,10 @@ func structures():
 		elif k%3==0:
 			var top=upright(s)
 			var g=seabed(s,0.)
-			var y0=top.origin.y-1.2
-			var length=y0-g+1.
+			# Bears under the lower edge of a banked deck: standing any taller pokes its cradle through the road.
+			var bank=track.frame(s)
+			var y0=minf((bank*Vector3(-9,0,0)).y,(bank*Vector3(9,0,0)).y)-.6
+			var length=(y0-g+.5)*10./mesh("TubeSaddle").get_aabb().end.y
 			if length>1.5:
 				place("TubeSaddle",Transform3D(top.basis.scaled(Vector3(1,length/10.,1)),Vector3(top.origin.x,g-.5,top.origin.z)))
 	# The deep: kelp, reef, drowned city, trench vents.
