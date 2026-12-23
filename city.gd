@@ -288,7 +288,8 @@ func flush_batches():
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		if key=="Shade":
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-			node.visibility_range_end=650
+			# The sun is low enough for a tower to shade the road from kilometres off: any range here pops.
+			node.visibility_range_end=0.
 		if key=="Barrier": node.visibility_range_end=220
 		if key in ["Mast","Portal","Duct","Shuttle","Drone","Beacon","alloy","dark","Kiosk","Train","Seats","Orchard","Spire","Mirror","water","Bell","Frame","Guide","Saddle"]:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

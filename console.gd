@@ -774,7 +774,8 @@ func preset(p):
 	var n=0 if p==5 else p
 	# Keep cost increases cumulative. Medium used to turn on contact shadows,
 	# SSAO, a longer view and more shadow taps than High.
-	opt.Resolution=[1,4,5,5,5,1][p]
+	# On a Mac, High draws at 75% and MetalFX rebuilds the rest: about a fifth faster and hard to tell from native.
+	opt.Resolution=[1,4,3 if forward and _metalfx() else 5,5,5,1][p]
 	# At native scale MetalFX is the sharpest temporal resolve on a Mac: thin beams and leaves hold together.
 	opt.Upscaler=2 if forward and n>=2 and _metalfx() else 0
 	# With temporal resolve and MSAA, a third full-screen AA pass blurs

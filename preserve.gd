@@ -187,7 +187,7 @@ func load_assets():
 		var root=scene.instantiate()
 		for item in root.find_children("*","MeshInstance3D",true,false):
 			if not item.mesh: continue
-			_adopt(item.mesh)
+			_adopt(item.mesh,item.name=="Baffle")
 			models[str(item.name)]=item.mesh
 			if str(item.name) in ["Grass_A","Grass_B"]: # taller tufts of the same sward, not a paler plant
 				for i in item.mesh.get_surface_count():
@@ -226,7 +226,7 @@ func _panel(hex,surface):
 	return m
 
 # Material classes are chosen by name prefix in the GLBs.
-func _adopt(m:Mesh):
+func _adopt(m:Mesh,rail:=false):
 	var tall=maxf(.2,m.get_aabb().end.y)
 	for i in m.get_surface_count():
 		var src=m.surface_get_material(i)
@@ -270,6 +270,13 @@ func _adopt(m:Mesh):
 				rock.set_shader_parameter("sand",.85 if id.ends_with("_red") else 0.)
 				_mat_cache[id]=rock
 			m.surface_set_material(i,_mat_cache[id])
+		elif id=="steel_alloy" and rail:
+			var hand=ShaderMaterial.new()
+			hand.shader=load("res://handrail.gdshader")
+			hand.set_shader_parameter("albedo_tex",src.albedo_texture)
+			hand.set_shader_parameter("normal_tex",src.normal_texture)
+			hand.set_shader_parameter("orm_tex",src.roughness_texture)
+			m.surface_set_material(i,hand)
 		elif id.begins_with("glass_"):
 			if src.transparency==BaseMaterial3D.TRANSPARENCY_DISABLED:
 				src.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -2069,7 +2076,11 @@ func tech():
 	# Space elevator ground station on its plateau past the glacier; the painted tether rises out of it.
 	_anchor=Transform3D(Basis(Vector3.UP,.3).scaled(Vector3.ONE*1.8),_ground(ELEVATOR)+Vector3(0,14,0))
 	_far_add("ElevatorAnchor",_anchor)
-	_far_add("Tether3D",_anchor)
+	var tether=_far_add("Tether3D",_anchor)
+	var lit:ShaderMaterial=tether.get_surface_override_material(0).duplicate()
+	lit.set_shader_parameter("thread",2.2)
+	tether.set_surface_override_material(0,lit)
+	_far_mats.append(lit)
 	for i in 3: _climbers.append(_far_add("Climber",_anchor))
 	# Spaceport on the western shelf: tower, mount and rocket, a sister pad, tank farm and landing pads.
 	var port=Transform3D(Basis(Vector3.UP,.9).scaled(Vector3.ONE*1.5),_ground(PORT))

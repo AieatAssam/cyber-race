@@ -248,7 +248,7 @@ Compare the chase camera just past 510 m in Strata City on seed 2062. All five p
 | Mobile | 55% internal scale, light traffic and no temporal filtering. Forward+ normally uses 2× MSAA. |
 | [Low](captures/preset-low.png) | 55% internal scale, simplified towers and light traffic |
 | [Medium](captures/preset-medium.png) | 86% internal scale, temporal filtering, bloom, rain and busier traffic |
-| [High · Balanced](captures/preset-high.png) | 100% native scale, full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
+| [High · Balanced](captures/preset-high.png) | 75% scale rebuilt by MetalFX on a Mac (native elsewhere), full traffic, contact shadows, ambient occlusion, planar reflections and 32-step half-resolution SSR |
 | [Ultra](captures/preset-ultra.png) | 2× MSAA, screen-space indirect light, full probes, 64-step full-resolution SSR, soft shadows, volumetric fog shafts, lateral track lights and extended LOD range |
 | [Cinematic · Photo/Replay](captures/preset-cinematic.png) | 4× MSAA, 96-step SSR, SDFGI bounce lighting, dense 64³ volumetric fog, shadowed hero spotlights, film grain and shadows out to 480 m |
 
