@@ -70,6 +70,10 @@ func load_models():
 	mats.airframe.roughness=.26
 	mats.airframe.emission_enabled=true
 	mats.airframe.emission=Color("354654")
+	mats.trim=StandardMaterial3D.new()
+	mats.trim.albedo_color=Color("1b2129")
+	mats.trim.metallic=.35
+	mats.trim.roughness=.42
 	mats.disc=ShaderMaterial.new()
 	mats.disc.shader=preload("res://impeller.gdshader")
 	mats.Ribbon=ShaderMaterial.new()

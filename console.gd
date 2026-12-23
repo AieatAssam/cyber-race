@@ -81,7 +81,7 @@ func open(next):
 		advance_in=0.
 	if next=="Results" and page=="" and has_next_leg():
 		advance_in=10.
-	if page!=next: shown=0.
+	if page!=next: shown=float(testing) # a fade would leave the test's captured pages half drawn
 	stick_wait=INF # a stick held into a page must return to centre before it navigates
 	page=next
 	scroll=0.
@@ -961,6 +961,7 @@ func camera_ui():
 	if saved>0.: text("PHOTO SAVED",inset,205,26,CYAN)
 	if page=="Replay": return
 	for i in 7: tile(["F−","F+","EV−","EV+","DoF","Hide","PNG"][i],w-inset-1080+156*i,32,148,86,["ZOOM +","ZOOM −","DARKER","BRIGHTER","FOCUS","HIDE UI","SAVE"][i])
+	card(self,Rect2(inset-14,134,660,44),Color("112941df"),18)
 	text("FIELD OF VIEW %d°    EXPOSURE ×%.2f    BLUR %d%%"%[cam.fov,exposure,roundi(focus/.6*100.)],inset,165)
 	if pad.touch:
 		for i in 4: tile(["Left","Right","Forward","Reverse"][i],inset+172*i,740,164,110)

@@ -116,6 +116,33 @@ def tube(a,b,r,m,n=10,end=None):
     solid([[Vector(p)+radius*(v*cos(t)+w*sin(t)) for t in angles(n)] for p,radius in [(a,r),(b,end or r)]],m,1.1 if n>=6 else 0)
 def ball(x,y,z,a,b,c,m,n=10):
     solid([[(x+a*cos(t)*cos(h),y+b*sin(h),z+c*sin(t)*cos(h)) for t in angles(n)] for h in [-1.55,-1,-.5,0,.5,1,1.55]],m,1.1)
+# Aircraft, nose to -Z. `st` rows are (z, half width, depth, height); `tag(z, angle)` names a
+# panel's material, angle in degrees above the waist, so glazing and seams sit flush in the skin.
+def craft(st,tag=lambda z,a:None,n=40,steps=5,p=.8,rake=0,at=(0,0,0)):
+    st=[st[0]]+list(st)+[st[-1]]; rows=[]
+    for a,b,c,d in zip(st,st[1:],st[2:],st[3:]):
+        for i in range(steps):
+            t=i/steps
+            rows.append([.5*(2*b[q]+(c[q]-a[q])*t+(2*a[q]-5*b[q]+4*c[q]-d[q])*t*t+(3*b[q]-a[q]-3*c[q]+d[q])*t**3) for q in range(4)])
+    rows.append(st[-1]); z0,z1=rows[0][0],rows[-1][0]
+    def pt(r,t):
+        c,q=cos(t),sin(t)
+        return (at[0]+r[1]*copysign(abs(c)**p,c),at[1]+(r[3] if q>0 else r[2])*copysign(abs(q)**p,q),at[2]+r[0]+rake*max(0,q)*sin(pi*(r[0]-z0)/(z1-z0)))
+    k=len(faces)+1
+    solid([[pt(r,tau*(i+.5)/n) for i in range(n)] for r in rows],'airframe',1.1)
+    for j in range(len(rows)-1):
+        for i in range(n): tags[k+j*n+i]=tag((rows[j][0]+rows[j+1][0])/2,degrees(asin(sin(tau*(i+1)/n)))) or 'airframe'
+def fan(x,y,z,r,h=.3,n=36,m='airframe',spokes=4):
+    # Ducted rotor: a flared lip, a dark throat, the blurred disc, stators and a spinner.
+    w=r*.17; prof=[(0,h*.4),(w*.25,h*.62),(w*.7,h*.66),(w,h*.42),(w*.9,0),(w*.45,-h*.5),(w*.1,-h*.5),(0,-h*.2)]
+    k=len(verts); q=len(prof)
+    for t in angles(n): verts.extend((x+(r+a)*cos(t),y+b,z+(r+a)*sin(t)) for a,b in prof)
+    for i in range(n):
+        for j in range(q):
+            soft[len(faces)]=1.1; faces.append((k+i*q+j,k+(i+1)%n*q+j,k+(i+1)%n*q+(j+1)%q,k+i*q+(j+1)%q)); tags.append('trim' if j>5 else m)
+    tube((x,y+h*.1,z),(x,y+h*.13,z),r*.985,'disc',n)
+    for t in angles(spokes): tube((x,y-h*.22,z),(x+r*1.03*cos(t+.4),y-h*.22,z+r*1.03*sin(t+.4)),r*.035,'trim',6)
+    solid([[(x+r*a*cos(t),y+h*b,z+r*a*sin(t)) for t in angles(16)] for a,b in ((.1,-.45),(.17,-.3),(.18,.12),(.14,.3),(.06,.4))],'trim',1.1)
 def ring(r,y,w,h,m,n=48):
     c=.3*min(w,h); k=len(verts)
     for t in angles(n):
@@ -591,59 +618,62 @@ for x in [-1,1]:
     box(2.14*x,-.58,0,.22,.14,13,W)
     box(1.56*x,-1.3,0,.39,.5,13,D)
 emit('Train',.09)
-ball(0,0,0,1.8,1.6,4,'airframe',18)
-ball(0,.58,-1,1.7,1.27,3.2,'windscreen',18)
+# Tiltrotor shuttle: pressurised hull, wraparound flight deck, cabin windows and a V tail.
+def seam(z,*at): return any(abs(z-q)<.11 for q in at)
+def skin_(z,a):
+    if z<-1.95 and z>-3.75 and 18<a<78: return 'windscreen'
+    if -1.7<z<2.7 and 8<a<42: return 'trim' if seam(z,-.85,.05,.95,1.85) else 'windscreen'
+    if a<-62 and z>-4.1 or seam(z,3.35): return 'trim'
+craft([(-4.55,.1,.14,.08),(-4.42,.5,.45,.3),(-3.7,1.15,.95,.75),(-2.4,1.62,1.35,1.42),(-.9,1.8,1.52,1.78),(1.2,1.8,1.5,1.78),(3.,1.42,1.12,1.55),(4.6,.72,.42,1.15),(5.7,.2,.02,.78)],skin_,48,8,.74,.55)
 for d in [-1,1]:
-    tube((d,0,0),(6*d,0,0),.47,A)
-    tube((d,0,2),(2*d,2.4,3.3),.49,A,6,.14)
-    # Weld the two cycles before subdivision. Separate capped segments
-    # pinch down to a string of bright beads at the joins.
+    # Tapered wing to the nacelle, then the shroud's own light ring.
+    solid([[(x*d,y+.5*th*sin(t),z+ch*cos(t)) for t in angles(20)] for x,y,z,ch,th in ((1.2,.62,.35,1.35,.62),(2.2,.5,.25,1.05,.44),(3.75,.12,.05,.72,.3))],'airframe',1.1)
     def hub(a): return (6*d+2.2*cos(a),0,2.2*sin(a))
     start=len(verts)
-    for a in angles(40):
+    for a in angles(48):
         for b in angles(8):
-            r=2.2+.21*cos(b)
-            verts.append((6*d+r*cos(a),.21*sin(b),r*sin(a)))
-    for j in range(40):
+            r=2.23+.13*cos(b)
+            verts.append((6*d+r*cos(a),.13*sin(b),r*sin(a)))
+    for j in range(48):
         for k in range(8):
-            faces.append(tuple(start+(row%40)*8+col%8 for row,col in
-                               [(j,k),(j+1,k),(j+1,k+1),(j,k+1)]))
+            soft[len(faces)]=1.5
+            faces.append(tuple(start+(row%48)*8+col%8 for row,col in [(j,k),(j+1,k),(j+1,k+1),(j,k+1)]))
             tags.append('rotorLamp')
-    for t in angles(4): tube((6*d,0,0),hub(t),.12,D)
-    ball(d*6,.05,0,.52,.43,.52,A)
-    tube((d*6,-.05,0),(d*6,.045,0),2.21,'disc',40)
-    ball(8.36*d,0,0,.23,.15,.24,'red' if d<0 else I)
-    for j in range(-2,3):
-        ball(1.69*d,.31,j*.93,.19,.48,.39,'windscreen')
-        ball(1.759*d,.38,j*.93,.13,.32,.29,'cabinLight')
-    tube((1.66*d,-.37,-2.34),(1.66*d,-.37,2.33),.059,I,8)
-    tube((1.56*d,-.69,-2.58),(1.56*d,-.69,2.74),.134,'airframe',10)
-    tube((.39*d,-.62,-3.36),(1.41*d,-.52,-2.32),.108,'airframe',10)
-    tube((.32*d,1.19,-3.16),(1.5*d,1.14,-.67),.086,'airframe',10)
-    tube((d*1.63,.12,-2),(d*.52,1.81,-1.8),.072,A)
-    ball(d*.73,-.48,-3.37,.29,.18,.33,'white')
-    for k in range(3):
-        tube((d*(.16+.47*k),1.36,-3.7+.15*k),(d*(.24+.52*k),.09,-4.29+.28*k),.052,'airframe',8)
-    tube((d*1.49,.33,-2.7),(d*.17,.14,-4.33),.068,'airframe',10)
-ball(0,.74,-2.11,1.57,1.04,2.23,'windscreen',16)
-emit('Shuttle',0,1)
-ball(0,0,0,.49,.26,.4,'airframe',12)
-ball(0,0,.37,.16,.105,.08,I)
+    fan(d*6,0,0,1.99,.62,48,'airframe',5)
+    ball(8.5*d,0,0,.16,.11,.24,'red' if d<0 else I)
+    solid([[(d*(.35+q*1.75)+.07*sin(t)*(1.2-q),.95+q*1.7,4.55+q*.95+(.78-.36*q)*cos(t)) for t in angles(16)] for q in (0,.5,.96,1)],'airframe',1.1)
+    ball(d*.62,-.36,-4.02,.24,.1,.3,'white',14); ball(d*.42,.52,5.42,.12,.07,.14,'red',10)
+    tube((1.835*d,-.42,-1.9),(1.835*d,-.42,2.2),.035,I,8)
+    for z in (-2.1,1.9): tube((d*.7,-1.2,z),(d*1.25,-1.78,z),.075,'trim',10)
+    tube((d*1.25,-1.8,-2.75),(d*1.25,-1.8,2.6),.085,'trim',12)
+emit('Shuttle')
+# Courier quadcopter: four ducted rotors on moulded arms, a camera ball under the nose.
+def skin_(z,a):
+    if z<-.12 and a>24: return 'windscreen'
+    if a<-45 and z>-.34 or abs(z-.215)<.02: return 'trim'
+craft([(-.47,.02,.02,.02),(-.44,.1,.07,.05),(-.3,.2,.13,.13),(-.05,.25,.15,.18),(.2,.225,.13,.155),(.36,.16,.09,.1),(.44,.085,.05,.05),(.465,.03,.02,.02)],skin_,28,4,.78,.08)
+ball(0,0,.44,.07,.03,.035,I,20)
+ball(0,-.15,-.27,.075,.075,.075,'windscreen',14)
 for d in [-1,1]:
-    tube((d*.52,-.12,0),(d*.52,.08,0),.29,D,16)
-    tube((d*.52,.079,0),(d*.52,.12,0),.19,A,16)
-    ball(d*.71,0,.12,.068,.032,.048,'red' if d<0 else I)
-ball(0,.09,-.19,.4,.23,.31,'windscreen')
-emit('Drone',0,1)
-ball(0,0,0,.42,.26,1.18,'airframe',14)
-ball(0,.128,.23,.36,.29,.71,'windscreen',14)
-for x in [-1,1]:
-    tube((x*.37,0,-.74),(x*.37,0,.74),.046,W,10)
+    for z in [-.32,.32]:
+        solid([[(d*x,y+th*sin(t),z*q+th*1.7*cos(t)) for t in angles(12)] for x,y,q,th in ((.12,.02,.6,.05),(.24,.03,.82,.034),(.3,.02,1,.028))],'airframe',1.1)
+        fan(d*.52,.03,z,.2,.11,24)
+    ball(d*.765,.03,-.31,.022,.022,.04,'red' if d<0 else I,8)
+emit('Drone')
+# Express escort pod: long glazed hull between four ducted rotors, a light blade on each flank.
+def skin_(z,a):
+    if -.86<z<.5 and a>24: return 'trim' if abs(z+.1)<.03 else 'windscreen'
+    if a<-48 and z>-1.05 or abs(z-.72)<.03: return 'trim'
+craft([(-1.3,.03,.03,.02),(-1.24,.16,.12,.08),(-.9,.32,.22,.22),(-.3,.41,.27,.4),(.3,.4,.26,.41),(.85,.28,.18,.29),(1.2,.13,.06,.16),(1.3,.04,.02,.1)],skin_,36,6,.78,.2)
+for d in [-1,1]:
+    tube((d*.425,-.03,-.55),(d*.425,-.03,.6),.018,W,8)
     for z in [-.87,.87]:
-        tube((0,0,z),(x*.49,0,z),.081,A)
-        tube((x*.49,-.09,z),(x*.49,.08,z),.22,A,12)
-        tube((x*.49,-.12,z),(x*.49,-.1,z),.18,I,12)
-emit('Beacon',.018)
+        solid([[(d*x,y+th*sin(t),z*q+th*2*cos(t)) for t in angles(12)] for x,y,q,th in ((.2,.0,.82,.06),(.36,.02,.95,.042),(.505,.02,1,.036))],'airframe',1.1)
+        fan(d*.83,.03,z,.29,.15,24)
+        ball(d*1.185,.03,z,.024,.024,.06,'red' if d<0 else I,8)
+    ball(d*.12,-.03,-1.2,.05,.022,.05,'white',10)
+solid([[(.016*sin(t)*(1.2-q),.22+q*.42,.98+q*.24+(.2-.08*q)*cos(t)) for t in angles(12)] for q in (0,.5,.95,1)],'airframe',1.1)
+emit('Beacon')
 box(0,.52,0,.72,1.2,4.28,D)
 box(0,1.19,0,.87,.17,4.23,A)
 for d in [-1,1]:
@@ -1202,27 +1232,34 @@ emit('ExpressPod')
 ball(0,0,0,.5,.5,.5,D,10)
 emit('Commuter',0,1)
 # Air taxi, nose to -Z: lofted shell, bubble canopy, four lift pods.
-solid([[(w*cos(t)*(1-.12*max(0,sin(t))),(hi if sin(t)>0 else lo)*abs(sin(t))**.8,z) for t in angles(14)] for z,w,lo,hi in
-       [(-2.42,.2,-.1,.02),(-2.2,.55,-.26,.12),(-1.4,.84,-.4,.3),(-.2,.95,-.46,.44),(1.2,.92,-.44,.46),(2,.76,-.32,.4),(2.4,.52,-.16,.3)]],'airframe')
-ball(0,.36,-.35,.7,.5,1.45,'windscreen',14)
+def skin_(z,a):
+    if -1.72<z<1.42 and 22<a<76: return 'trim' if abs(z+.42)<.06 or abs(z-.72)<.06 else 'windscreen'
+    if -1.72<z<1.42 and a>=76: return 'windscreen' if z<-.42 else 'trim'
+    if a<-52 and z>-2.1 or abs(z-1.72)<.05: return 'trim'
+craft([(-2.48,.06,.06,.03),(-2.4,.4,.2,.12),(-2.,.72,.36,.28),(-1.2,.92,.46,.62),(-.2,.97,.48,.84),(.9,.94,.46,.8),(1.8,.76,.36,.55),(2.35,.48,.2,.34),(2.45,.36,.12,.26)],skin_,44,7,.74,.42)
 for d in (-1,1):
     for z in (-1.45,1.35):
-        tube((d*.7,-.16,z),(d*1.2,-.2,z),.13,D,8,.09)
-        ball(d*1.24,-.2,z,.27,.23,.62,D); tube((d*1.24,-.47,z),(d*1.24,-.43,z),.19,I,12)
-    ball(d*.42,-.02,-2.2,.17,.06,.12,'white'); ball(d*.86,.02,-.3,.05,.035,1.3,W)
-    solid([[(d*.55+q*.05,.3+y,z) for q,z in ((-1,1.5+y*.8),(1,1.5+y*.8),(1,2.3+y*.5),(-1,2.3+y*.5))] for y in (0,.55)],D)
-ball(0,.16,2.36,.52,.045,.06,'red'); box(0,.86,2.35,1.3,.05,.3,D)
-emit('Taxi',0,1)
+        solid([[(d*x,y+th*sin(t),z*q+th*2*cos(t)) for t in angles(14)] for x,y,q,th in ((.5,-.16,.86,.12),(.86,-.14,.97,.085),(1.,-.12,1,.07))],'airframe',1.1)
+        fan(d*1.46,-.1,z,.42,.24,28)
+    ball(d*.42,-.03,-2.27,.15,.045,.12,'white',12); tube((d*.985,-.04,-1.),(d*.985,-.04,1.1),.022,W,8)
+    solid([[(d*(.42+q*.3)+.035*sin(t)*(1.2-q),.28+q*.72,2.02+q*.36+(.42-.18*q)*cos(t)) for t in angles(14)] for q in (0,.5,.95,1)],'airframe',1.1)
+ball(0,.1,2.46,.32,.03,.04,'red',12)
+emit('Taxi')
 # Parcel hauler: cab, ribbed container on a skid frame.
-solid([[(w*cos(t),(hi if sin(t)>0 else lo)*abs(sin(t))**.6,z) for t in angles(16)] for z,w,lo,hi in [(-2.5,.5,-.3,.1),(-2.2,.85,-.42,.5),(-1.6,.98,-.45,.86),(-1,1,-.45,.92)]],'airframe',1.1)
-ball(0,.42,-1.95,.72,.34,.5,'windscreen',14)
-box(0,.35,.75,1.9,1.5,3.3,'carbon')
-for z in range(8): box(0,.35,-.8+z*.44,1.98,1.56,.1,D)
+def skin_(z,a):
+    if z<-1.28 and 16<a<80: return 'windscreen'
+    if a<-40 and z>-2.3 or z>-1.: return 'trim'
+craft([(-2.62,.2,.2,.05),(-2.52,.62,.36,.2),(-2.2,.88,.44,.52),(-1.7,.98,.46,.9),(-1.1,1.,.46,1.06),(-.9,.99,.46,1.06)],skin_,44,6,.62,.1)
+def crate(z,g=0): return [((.95+g)*copysign(abs(cos(t))**.22,cos(t)),.35+(.75+g)*copysign(abs(sin(t))**.22,sin(t)),z) for t in angles(32)]
+solid([crate(-.86,-.04),crate(-.82),crate(2.36),crate(2.4,-.04)],'airframe',.8)
+for j in range(8):
+    z=-.8+j*.44; solid([crate(z-.05,.005),crate(z-.035,.035),crate(z+.035,.035),crate(z+.05,.005)],'trim',.8)
 for d in (-1,1):
-    box(d*.8,-.52,.2,.2,.2,4.4,A)
-    for z in (-1.3,0,1.6): ball(d*1.18,-.42,z,.24,.24,.55,A); tube((d*1.18,-.7,z),(d*1.18,-.66,z),.17,I,12)
-    box(d*.6,-.05,-2.38,.3,.09,.12,'white'); box(d*.7,.2,2.43,.4,.12,.05,'red'); box(d*.965,.95,.75,.03,.06,3.1,W)
-emit('Hauler',.03)
+    box(d*.8,-.52,.2,.16,.16,4.4,'trim')
+    for z in (-1.35,.1,1.6):
+        tube((d*.8,-.5,z),(d*1.08,-.42,z),.07,'trim',10); fan(d*1.44,-.4,z,.36,.22,24)
+    ball(d*.55,-.08,-2.55,.17,.05,.1,'white',12); box(d*.7,.2,2.43,.4,.06,.04,'red'); tube((d*.7,1.13,-.6),(d*.7,1.13,2.2),.025,W,8)
+emit('Hauler')
 # Nine moulded stand seats along Z, facing -X.
 for i in range(9):
     z=i*.88-3.52

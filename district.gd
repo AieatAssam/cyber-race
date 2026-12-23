@@ -85,10 +85,13 @@ func build(city,driver):
 				block(n,"amber",Vector3(0,-.25,0),Vector3(.57,.19,.43))
 				for side in [-1,1]:
 					block(n,"dark",Vector3(.29*side,-.29,0),Vector3(.045,.34,.47))
-			mesh(n,halo,"",Vector3(0,0,.4),Vector3.ONE)
+			mesh(n,halo,"",Vector3(0,0,.44),Vector3.ONE*.42) # just off the tail, or the card cuts the hull
 		else:
 			mesh(n,c.models[["Shuttle","Taxi","Train","Hauler"][kind]],"",Vector3.ZERO,Vector3.ONE*[.41,1.,.48,.9][kind])
-			for d in [-1,1] if kind%2==0 else []:
+			for d in [-1,1] if kind==0 else []:
+				block(n,"white",Vector3(d*.25,-.15,-1.7),Vector3(.2,.08,.16))
+				block(n,"red",Vector3(d*.17,.21,2.24),Vector3(.12,.07,.12))
+			for d in [-1,1] if kind==2 else []:
 				block(n,"white",Vector3(d*.39,0,-2.5),Vector3(.32,.18,.63))
 				block(n,"red",Vector3(d*.39,0,2.5),Vector3(.22,.14,1.1))
 			if kind==2: block(n,"amber",Vector3(0,.8,0),Vector3(1.5,.32,5))
@@ -583,7 +586,7 @@ func quays():
 		for d in [-1,1]:
 			var t=track.frame(at).translated_local(Vector3(d*17,0,0))
 			c.box("dark",t,Vector3(0,-1,0),Vector3(10,3,38))
-			c.batch("Shuttle",t.translated_local(Vector3(0,2,9)).scaled_local(Vector3.ONE*.61))
+			c.batch("Shuttle",t.translated_local(Vector3(-.3*d,1.36,9)).scaled_local(Vector3.ONE*.45))
 			for j in 5:
 				var unit=t.translated_local(Vector3(0,2,j*-2))
 				c.box("alloy",unit,Vector3.ZERO,Vector3(2,3,1.9))
