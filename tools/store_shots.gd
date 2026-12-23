@@ -3,7 +3,9 @@ extends SceneTree
 #   godot --path . --audio-driver Dummy --fixed-fps 30 -s tools/store_shots.gd -- --demo --balanced --verify --stage=hekla --out=DIR --at=800,7600 [--garage]
 # Each moment is drawn three times within about 20 m of road: with the graphics settings an iPhone and an iPad start on (at full
 # render resolution, which the player can also choose) plus touch controls, and as High on a Mac.
-const FORMATS={"iphone":Vector2i(2868,1320),"ipad":Vector2i(2752,2064),"mac":Vector2i(2880,1800)}
+# With --art it draws the scene alone, with no race display, at the App Store's header (21:9) and search results (3:2) sizes.
+const ART={"header":Vector2i(3840,1646),"search":Vector2i(3840,2560)}
+var FORMATS={"iphone":Vector2i(2868,1320),"ipad":Vector2i(2752,2064),"mac":Vector2i(2880,1800)}
 var dir=""
 var at=[]
 var c
@@ -11,6 +13,7 @@ func _initialize():
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--out="): dir=a.get_slice("=",1)
 		if a.begins_with("--at="): at=Array(a.get_slice("=",1).split(",")).map(func(v): return int(v))
+	if "--art" in OS.get_cmdline_user_args(): FORMATS=ART
 	change_scene_to_file("res://main.tscn")
 	run.call_deferred()
 func frames(n):
@@ -24,9 +27,13 @@ func dress(format):
 	# The Dynamic Island and home indicator, in the units the console expects from a device.
 	if format=="iphone": c.set_meta("safe",Rect2i(Rect2(Vector2(186,0)*screen/Vector2(size),Vector2(2496,1257)*screen/Vector2(size))))
 	else: c.remove_meta("safe")
-	c.pad.touch=format!="mac"
-	c.preset(2 if format=="mac" else 5)
+	c.pad.touch=format in ["iphone","ipad"]
+	c.preset(4 if format in ART else 2 if format=="mac" else 5)
 	if format!="mac": c.opt.Resolution=5
+	if format in ART:
+		c.opt.Grain=0
+		c.visibility_layer=0
+		c.hud.visibility_layer=0
 	if format=="ipad":
 		for a in ["SSR","Probes","Detail"]: c.opt[a]=1
 		c.opt.MSAA=0

@@ -13,6 +13,13 @@ Upload in filename order; they're already the right size.
 - **iPhone with Dynamic Island (medium display):** [screenshots/iphone-6.3](screenshots/iphone-6.3), 2622 × 1206. This is the slot the page shows first.
 - **iPhone with Dynamic Island (large display):** [screenshots/iphone-6.9](screenshots/iphone-6.9), 2868 × 1320. Optional, if you add that size in Media Manager.
 - **iPhone Duo and Apple Watch:** leave empty. The game has no Watch app.
+
+## Header and search results images
+Optional, iPhone and iPad only (iOS 27 and later). Under Product Page Information, open the **Header and Search Results** tab.
+- **Header:** [creative/header.png](creative/header.png), 3840 × 1646
+- **Search Results:** [creative/search-results.png](creative/search-results.png), 3000 × 2000
+
+Both are clean frames from the game with no text or logos, as Apple advises. Check them with the page's Preview button. To retake them, run [tools/store_shots.gd](../../tools/store_shots.gd) with `--art` (orbit at 5200 m, city at 250 m). The search image is a 3000 × 2000 crop from x 372, y 560.
 - **iPad 13-inch:** [screenshots/ipad-13](screenshots/ipad-13), 2752 × 2064. Required, because the game runs on iPad.
 
 ## Promotional text (170 characters; can change any time without review)
