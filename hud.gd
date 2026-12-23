@@ -135,7 +135,7 @@ func _draw():
 		if race.sound != null and race.sound.copilot_timer > 0.0:
 			var cp_text: String = "COPILOT  //  " + race.sound.copilot_line
 			var cp_w := body.get_string_size(cp_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 48.0
-			var cp_rect := Rect2(width * 0.5 - cp_w * 0.5, 112.0, cp_w, 30.0)
+			var cp_rect := Rect2(width * 0.5 - cp_w * 0.5, 134.0 if race.track.stage == "orbit" and race.distance >= 3200. else 112.0, cp_w, 30.0) # below the relay count
 			var cp_box := StyleBoxFlat.new()
 			cp_box.bg_color = Color("06182cd9")
 			cp_box.set_corner_radius_all(15)
