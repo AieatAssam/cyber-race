@@ -1009,3 +1009,7 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 - Thin lines far away need a minimum pixel width, or they break into dashes below native scale: `handrail.gdshader`, `thread` in `far.gdshader`.
 - **Moon launch ramps** stand on a deck that already rises, so `track.ramp_lift()` raises car and camera over them (pose only, the race runs on distance and lane). `tools/drive_through.gd` now also lists slabs the car would sink into ("sunk").
 - The chase camera has a soft floor 1.2 m over the deck behind the car (`_cam_lift` in `race.gd`): steep climbs used to drop it to 0.2 m.
+
+## App Store builds
+
+`tools/store_build.sh ios|mac PROFILE` makes the signed `.ipa` or `.pkg` in `build/store/`. The `testflight` job in `release.yml` runs both on every push to `main` and uploads them to TestFlight; submitting for review is done by hand in App Store Connect. It reads the repository secrets `APPLE_CERTS_P12`, `APPLE_CERTS_PASSWORD`, `APPLE_IOS_PROFILE`, `APPLE_MAC_PROFILE`, `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The certificates and profiles made in December 2026 expire in December 2027. Never write the team ID into the repo.
