@@ -1,12 +1,13 @@
 extends SceneTree
 # How the car answers a person, on every location and steering assist level:
 #   godot --headless --path . -s tools/steer_check.gd [-- hekla]
-# Two drivers with real limits (a thumb that reacts a quarter of a second late and only holds five positions) plus a
-# hands-off run on Full. They hold Gas and never brake. Also times a full-lock lane change from the middle of the road.
+# A simulated thumb reacts a quarter of a second late and only holds five positions; it keeps the middle of the road on Gas
+# and never brakes. No rivals. Fails if the car cannot be driven like that, throws the driver back or wears itself out.
 class Driver extends "res://race.gd":
-	func active_body_data() -> Dictionary: return BODIES[0]
 	var aid:=0
-	func assist_level() -> int: return aid # touch steering would never go below Light
+	var spec:=0
+	func assist_level() -> int: return aid
+	func active_body_data() -> Dictionary: return BODIES[spec]
 	func _ready():
 		calibrating=true
 		trial=true
@@ -14,95 +15,130 @@ class Driver extends "res://race.gd":
 		for car in [player]+opponents: car.set_physics_process(false)
 		_make_camera()
 		set_physics_process(false)
+var race
+var failed:=false
 func _initialize():
 	call_deferred("run")
-var race
-func begin(stage,assist):
+func expect(ok,what):
+	if ok: return
+	failed=true
+	print("FAILED  ",what)
+func begin(stage,assist,course=2062):
 	var path=preload("res://track.gd").new()
-	path.build(2062,stage)
+	path.build(course,stage)
 	race.track=path
 	if not race.ghost: race._load_profile()
 	race._demo=false
-	race.controls.options["Steering Assist"]=assist
-	race.controls.options["Auto accelerate"]=1
-	race.controls.options["Auto brake"]=0
-	race.controls.options["Steering"]=0
+	race.controls.options.merge({"Auto accelerate":1,"Auto brake":0,"Steering":0},true)
 	race.controls.touch=true
+	race.controls.fingers={}
+	race.controls.turn=0.
 	race.aid=assist
+	race.spec=0
 	race._reset_race()
 	race.countdown=0.
-	return path
-func drive(stage,assist,hands,held={}):
+func at(s,speed):
+	race._player_s=s
+	race.distance=s
+	race.speed=speed
+func step(n:=1):
+	for i in n: race._physics_process(1./60.)
+# hands: 1 thumb, 0 none, -1 or 1. held over by over=.
+func drive(stage,assist,label,opts={}):
 	begin(stage,assist)
-	race.controls.fingers=held
+	race.controls.fingers=opts.get("held",{})
+	race.controls.options["Auto brake"]=opts.get("brake",0)
+	race.spec=opts.get("spec",0)
 	var late=[]
-	var touching=0
-	var contacts=0
-	var was=false
-	var worst=1.
-	var jerk=0.
+	var back:=0.
+	var widest:=0.
+	var drift:=0
 	for frame in 9000:
-		# What the driver sees now reaches the thumb 15 ticks later. It aims for the middle, using where the car is heading.
-		var want=0.
-		if hands: want=clampf(-(race._lateral+race._lateral_velocity*.45)*.16,-1.,1.)
+		var want=opts.get("over",0.)
+		if opts.get("thumb",false): want=clampf(-(race._lateral+race._lateral_velocity*.45)*.16,-1.,1.)
 		late.append(roundf(want*2.)/2.)
 		if late.size()>15: race.controls.turn=late.pop_front()
-		var v=race._lateral_velocity
-		race._physics_process(1./60.)
-		jerk=maxf(jerk,absf(race._lateral_velocity-v))
-		var wall=absf(race._lateral)>=9.55
-		if wall:
-			touching+=1
-			if not was: contacts+=1
-		was=wall
-		worst=minf(worst,race.health)
+		var hits=race.barriers
+		step()
+		# The tick a wall is met: any speed back towards the road is a bounce.
+		if race.barriers>hits: back=maxf(back,-race._lateral_velocity*signf(race._lateral))
+		widest=maxf(widest,absf(race._lateral))
+		if race._drifting: drift+=1
 		if race.finished: break
-	print("%-8s assist %d %-5s finish %6.1f s  wall touches %3d for %5.1f s  lowest hull %3d%%  hardest sideways jolt %4.1f m/s" % [stage,assist,"thumb" if hands else "none" if held.is_empty() else "slide",race.elapsed if race.finished else -1.,contacts,touching/60.,roundi(worst*100.),jerk])
-func lane_change(assist):
+	var name="%s %s %s"%[stage,["Off","Light","Full"][assist],label]
+	print("%-28s finish %6.1f s  walls %2d  hull %3d%%  widest %4.1f m  drifting %4.1f s" % [name,race.elapsed if race.finished else -1.,race.barriers,roundi(race.health*100.),widest,drift/60.])
+	expect(race.finished,name+": never finished")
+	expect(back<.1,name+": thrown back at %.1f m/s"%back)
+	# With no assist an occasional brush is the driver's own doing.
+	if assist>0: expect(race.barriers==0,name+": hit a wall")
+	else: expect(race.barriers<=10 and race.health>.6,name+": too hard to keep off the walls")
+	if label=="hands off, slide held": expect(drift==0,name+": drifted without steering")
+func lane_change(assist,speed):
 	begin("city",assist)
-	race.controls.turn=0.
-	race._player_s=700.
-	race.distance=700.
-	race.speed=125.
+	at(700.,speed)
 	race._lateral=-3.
-	race._yaw=0.
-	race._lateral_velocity=0.
 	race.controls.turn=1.
-	var first=-1
-	for frame in 120:
-		race._physics_process(1./60.)
-		if first<0 and race._lateral>-2.5: first=frame+1
-		if race._lateral>=3.:
-			print("lane change, assist ",assist,": moves half a metre after ",roundi(first*16.67)," ms, 6 m after ",roundi((frame+1)*16.67)," ms, sideways at ",snappedf(race._lateral_velocity,.1)," m/s")
-			return
-	print("lane change, assist ",assist,": only reached ",snappedf(race._lateral,.1)," m in 2 s")
-# Hold the car against the wall for three seconds, then steer away.
+	var first:=0
+	var frames:=0
+	while race._lateral<3. and frames<120:
+		step(); frames+=1
+		if not first and race._lateral>-2.5: first=frames
+	print("lane change at %d m/s, assist %d: moving after %d ms, 6 m across after %d ms" % [speed,assist,roundi(first*16.67),roundi(frames*16.67)])
+	expect(first*16.67<=300. and frames*16.67<=1000.,"lane change too slow")
+# Three seconds against the wall, let go for three, then steer away.
 func scrape(assist):
 	begin("city",assist)
-	race._player_s=700.
-	race.distance=700.
-	race.speed=125.
+	at(700.,125.)
 	race.controls.turn=1.
-	var out=0
-	var back=0.
-	for frame in 400:
-		if race._lateral>9.6: out+=1
-		if out>180: race.controls.turn=-1.
-		race._physics_process(1./60.)
-		if out>5 and out<=180: back=minf(back,race._lateral_velocity)
-		if out>180 and race._lateral<8.6:
-			print("scrape, assist ",assist,": three seconds on the wall leaves ",roundi(race.speed)," of 125 m/s and ",roundi(race.health*100.),"% hull, thrown back at ",snappedf(-back,.1)," m/s, clear of the wall ",roundi((out-180)*16.67)," ms after steering away, hits counted ",race.barriers)
-			return
-	print("scrape, assist ",assist,": never left the wall, lateral ",race._lateral)
+	while race.barriers==0 and race.distance<1500.: step()
+	if race.barriers==0:
+		print("scrape, assist ",assist,": the assist kept the car off the wall")
+		return
+	step(180)
+	var hull=race.health
+	var pace=race.speed
+	at(700.,race.speed) # back to the straight
+	race.controls.turn=0.
+	step(180)
+	var rested=race.health
+	race.controls.turn=-1.
+	var frames:=0
+	while absf(race._lateral)>8.6 and frames<120: step(); frames+=1
+	print("scrape, assist %d: three seconds takes the hull to %d%% at %d m/s, letting go for three more leaves %d%%, clear %d ms after steering away" % [assist,roundi(hull*100.),roundi(pace),roundi(rested*100.),roundi(frames*16.67)])
+	expect(hull<.95 and hull>.4,"scraping should wear the hull, slowly")
+	# With no assist the road itself still turns into the car.
+	expect(hull-rested<(.05 if assist else .1),"letting go still wears the hull")
+	expect(frames*16.67<=350.,"slow to leave the wall")
+# A drift answers the stick itself, so holding it over keeps the drift charging.
+func drift(assist):
+	begin("city",assist)
+	at(700.,125.)
+	race._lateral=-7.
+	race.controls.turn=1.
+	race.controls.fingers={1:"Drift"}
+	var held:=0
+	while held<70:
+		step()
+		if not race._drifting: break
+		held+=1
+	print("drift, assist %d: held for %.1f s with the stick over, tier %d" % [assist,held/60.,race.drift_tier])
+	expect(held>=60,"the drift ended by itself")
 func run():
 	race=Driver.new()
 	root.add_child(race)
 	var routes=OS.get_cmdline_user_args()
 	if routes.is_empty(): routes=PackedStringArray(["city","preserve","ocean","hekla","moon","orbit"])
-	for a in 3: lane_change(a)
-	for a in 2: scrape(a)
+	for a in 3:
+		for speed in [40.,125.,180.]: lane_change(a,speed)
+	for a in 3: scrape(a)
+	for a in 3: drift(a)
+	var fast:=0
+	for i in race.BODIES.size():
+		if race.BODIES[i].speed_mult*race.BODIES[i].boost_mult>race.BODIES[fast].speed_mult*race.BODIES[fast].boost_mult: fast=i
 	for stage in routes:
-		for a in 3: drive(stage,a,true)
-		drive(stage,2,false)
-		drive(stage,2,false,{1:"Drift",2:"Boost"})
-	quit()
+		for a in 3: drive(stage,a,"thumb",{"thumb":true})
+		drive(stage,0,"thumb, fastest, boost",{"thumb":true,"spec":fast,"held":{2:"Boost"}})
+		drive(stage,2,"hands off, slide held",{"held":{1:"Drift",2:"Boost"}})
+		drive(stage,2,"held right",{"over":1.,"brake":1})
+	print("steering ","FAILED" if failed else "ok")
+	quit(int(failed))
