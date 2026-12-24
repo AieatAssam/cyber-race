@@ -189,7 +189,7 @@ You can fine-tune resolution, upscaling, edge smoothing and sharpening on the sa
 Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/latest) for available files. The release workflow builds the following packages.
 
 - **Windows and Linux** (x86-64): extract the ZIP and run the game.
-- **macOS**: extract the universal app from its ZIP. The app is not notarised, so macOS warns you the first time you open it.
+- **macOS**: extract the universal app from its ZIP. If macOS blocks it, that release was not notarised by Apple. You can allow it in **System Settings → Privacy & Security**.
 - **Android**: install the debug-signed APK when available.
 - **iOS**: the GitHub release can include an unsigned IPA for sideloading. You need to sign it before installation.
 
