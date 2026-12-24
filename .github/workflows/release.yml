@@ -242,3 +242,55 @@ jobs:
         run: |
           security delete-keychain "${RUNNER_TEMP}/signing.keychain-db" || true
           rm -rf "${RUNNER_TEMP}"/{certs.p12,keys,ios.mobileprovision,mac.provisionprofile}
+
+  # Replaces the Mac download on the release with one signed by Developer ID and notarised by Apple. If this fails, the
+  # download from the export job stays. Needs the APPLE_DEVID_* and ASC_* repository secrets.
+  notarise:
+    needs: export
+    if: needs.export.outputs.tag != ''
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      READY: ${{ secrets.APPLE_DEVID_P12 != '' && secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - name: Check for signing secrets
+        if: env.READY != 'true'
+        run: echo "::notice::No Developer ID secret, so the Mac download is not notarised."
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+      - uses: actions/download-artifact@v4
+        if: env.READY == 'true'
+        with:
+          name: builds
+          path: dist
+      - name: Sign and notarise
+        if: env.READY == 'true'
+        env:
+          CERT: ${{ secrets.APPLE_DEVID_P12 }}
+          CERT_PASSWORD: ${{ secrets.APPLE_DEVID_PASSWORD }}
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          umask 077
+          keychain="${RUNNER_TEMP}/signing.keychain-db"
+          pass=$(uuidgen)
+          echo "${CERT}" | base64 -d > "${RUNNER_TEMP}/cert.p12"
+          security create-keychain -p "${pass}" "${keychain}"
+          security set-keychain-settings -lut 7200 "${keychain}"
+          security unlock-keychain -p "${pass}" "${keychain}"
+          security import "${RUNNER_TEMP}/cert.p12" -P "${CERT_PASSWORD}" -k "${keychain}" -T /usr/bin/codesign > /dev/null
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${pass}" "${keychain}" > /dev/null
+          security list-keychains -d user -s "${keychain}" login.keychain-db
+          printf '%s\n' "${KEY}" > "${RUNNER_TEMP}/asc.p8"
+          KEY_FILE="${RUNNER_TEMP}/asc.p8" sh tools/mac_notarise.sh dist/strata-2062-macos.zip
+      - name: Replace the Mac download
+        if: env.READY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.export.outputs.tag }}" dist/strata-2062-macos.zip --clobber
+      - name: Remove signing files
+        if: always() && env.READY == 'true'
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/signing.keychain-db" || true
+          rm -f "${RUNNER_TEMP}/cert.p12" "${RUNNER_TEMP}/asc.p8"

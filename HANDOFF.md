@@ -1013,3 +1013,5 @@ Run 1 cleared High (72.95), Ultra (51.94) and Cinematic (27.67), while fanless M
 ## App Store builds
 
 `tools/store_build.sh ios|mac PROFILE` makes the signed `.ipa` or `.pkg` in `build/store/`. The `testflight` job in `release.yml` runs both on every push to `main` and uploads them to TestFlight; submitting for review is done by hand in App Store Connect. It reads the repository secrets `APPLE_CERTS_P12`, `APPLE_CERTS_PASSWORD`, `APPLE_IOS_PROFILE`, `APPLE_MAC_PROFILE`, `ASC_KEY_P8`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. The certificates and profiles made in December 2026 expire in December 2027. Never write the team ID into the repo.
+
+The Mac download on GitHub is signed separately. The `notarise` job in `release.yml` runs `tools/mac_notarise.sh`, which signs the ZIP with Developer ID, has Apple notarise it and replaces the file on the release. It needs `APPLE_DEVID_P12` (base64) and `APPLE_DEVID_PASSWORD`, plus the `ASC_*` secrets. Without them, or if Apple refuses the app, the un-notarised ZIP stays. Only the Account Holder can create the Developer ID certificate.
