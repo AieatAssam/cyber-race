@@ -57,6 +57,7 @@ mac)
 	/usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $(field 'Entitlements.com\.apple\.application-identifier')" \
 		-c "Add :com.apple.developer.team-identifier string $team" "$ent"
 	cp "$profile" "$app/Contents/embedded.provisionprofile"
+	chmod -R a+rX "$app" # the store rejects files other users cannot read, such as a profile saved privately
 	xattr -cr "$app" # a downloaded profile carries a quarantine flag, which the store rejects
 	find "$app/Contents" \( -name '*.dylib' -o -name '*.framework' \) -prune -exec codesign --force --timestamp --sign "$app_id" {} \;
 	codesign --force --timestamp --entitlements "$ent" --sign "$app_id" "$app"
