@@ -498,7 +498,7 @@ func _draw():
 	w=size.x/k
 	var screen=Vector2(DisplayServer.screen_get_size())
 	area=Rect2(Vector2.ZERO,size/k)
-	var safe=DisplayServer.get_display_safe_area() if mobile else Rect2i()
+	var safe=DisplayServer.get_display_safe_area() if mobile else get_meta("safe",Rect2i())
 	if safe.has_area():
 		area=Rect2(Vector2(safe.position)*size/k/screen,Vector2(safe.size)*size/k/screen)
 	inset=30.+maxf(area.position.x,w-area.end.x)

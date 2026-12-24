@@ -154,3 +154,91 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ needs.export.outputs.tag }}" strata-2062-ios-unsigned.ipa --clobber
+
+  # Signed iOS and Mac builds, uploaded to TestFlight. Submitting one for review stays a manual step in App Store Connect.
+  # Needs the APPLE_* and ASC_* repository secrets; without them the job says so and does nothing.
+  testflight:
+    needs: export
+    if: needs.export.outputs.tag != ''
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      GODOT_VERSION: 4.8-stable
+      TEMPLATES_DIR: 4.8.stable
+      READY: ${{ secrets.APPLE_CERTS_P12 != '' && secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - name: Check for signing secrets
+        if: env.READY != 'true'
+        run: echo "::notice::No Apple signing secrets, so nothing was sent to TestFlight."
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+      - name: Install Godot and export templates
+        if: env.READY == 'true'
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_macos.arm64.zip"
+          unzip -q godot.zip && ls -d Godot*.app && mv Godot*.app Godot.app 2>/dev/null || true
+          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates"
+          unzip -q templates.tpz && mv templates "$HOME/Library/Application Support/Godot/export_templates/${TEMPLATES_DIR}"
+          rm godot.zip templates.tpz
+      - name: Stamp version
+        if: env.READY == 'true'
+        run: |
+          tag="${{ needs.export.outputs.tag }}"
+          if [[ "${tag}" =~ ^v20[0-9]+(\.[0-9]+){3}$ ]]; then tools/bump_version.sh "${tag#v}"; fi
+      - name: Import assets
+        if: env.READY == 'true'
+        run: Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --import
+      - name: Unlock signing certificates
+        if: env.READY == 'true'
+        env:
+          CERTS: ${{ secrets.APPLE_CERTS_P12 }}
+          CERTS_PASSWORD: ${{ secrets.APPLE_CERTS_PASSWORD }}
+          IOS_PROFILE: ${{ secrets.APPLE_IOS_PROFILE }}
+          MAC_PROFILE: ${{ secrets.APPLE_MAC_PROFILE }}
+        run: |
+          umask 077
+          echo "${CERTS}" | base64 -d > "${RUNNER_TEMP}/certs.p12"
+          echo "${IOS_PROFILE}" | base64 -d > "${RUNNER_TEMP}/ios.mobileprovision"
+          echo "${MAC_PROFILE}" | base64 -d > "${RUNNER_TEMP}/mac.provisionprofile"
+          keychain="${RUNNER_TEMP}/signing.keychain-db"
+          pass=$(uuidgen)
+          security create-keychain -p "${pass}" "${keychain}"
+          security set-keychain-settings -lut 7200 "${keychain}"
+          security unlock-keychain -p "${pass}" "${keychain}"
+          security import "${RUNNER_TEMP}/certs.p12" -P "${CERTS_PASSWORD}" -k "${keychain}" -T /usr/bin/codesign -T /usr/bin/productbuild > /dev/null
+          rm "${RUNNER_TEMP}/certs.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "${pass}" "${keychain}" > /dev/null
+          security list-keychains -d user -s "${keychain}" login.keychain-db
+          echo "$(security find-identity -v "${keychain}" | tail -1)"
+      - name: Build signed iOS app
+        if: env.READY == 'true'
+        run: GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/store_build.sh ios "${RUNNER_TEMP}/ios.mobileprovision"
+      - name: Build signed Mac app
+        if: env.READY == 'true'
+        run: GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/store_build.sh mac "${RUNNER_TEMP}/mac.provisionprofile"
+      - name: Upload both to TestFlight
+        if: env.READY == 'true'
+        env:
+          KEY: ${{ secrets.ASC_KEY_P8 }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          umask 077
+          set -o pipefail
+          export API_PRIVATE_KEYS_DIR="${RUNNER_TEMP}/keys"
+          mkdir -p "${API_PRIVATE_KEYS_DIR}"
+          printf '%s\n' "${KEY}" > "${API_PRIVATE_KEYS_DIR}/AuthKey_${KEY_ID}.p8"
+          failed=0
+          for f in build/store/strata-2062.ipa build/store/strata-2062.pkg; do
+            # altool has been known to report an error and still exit 0, so read what it says too.
+            xcrun altool --upload-package "${f}" --api-key "${KEY_ID}" --api-issuer "${ISSUER}" 2>&1 | tee upload.log || failed=1
+            if grep -q "ERROR" upload.log; then failed=1; fi
+          done
+          exit "${failed}"
+      - name: Remove signing files
+        if: always() && env.READY == 'true'
+        run: |
+          security delete-keychain "${RUNNER_TEMP}/signing.keychain-db" || true
+          rm -rf "${RUNNER_TEMP}"/{certs.p12,keys,ios.mobileprovision,mac.provisionprofile}
