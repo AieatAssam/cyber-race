@@ -34,6 +34,12 @@ var pages={
 const NAMES={"Race intro":"Race announcer","Daily":"Daily race","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD"}
 const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light helps you follow the bend. Full also pulls you to the centre.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
+# Every option a quality preset sets, and so what a device's starting graphics cover.
+const TUNED=["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","Shadows","Shadow range","Fog","SSR","Probes","View range","Traffic","Animation","Detail","Bloom","Particles","Planar","Motion blur","Focus blur","Aberration","Refraction","Shafts","Flares","SSAO","Contact","Soft shadows","SSIL","GI","Hero lights","Grain"]
+# Try an iPhone or iPad's starting graphics on a Mac: --gpu="Apple A17 Pro GPU" --ram=8 --screen=2556x1179
+var gpu=argument("--gpu=",RenderingServer.get_video_adapter_name())
+var apple_device=OS.get_name()=="iOS" or gpu!=RenderingServer.get_video_adapter_name()
+var starting={} # the graphics this device starts with, kept beside the saved options
 const CYAN=Color("4ff5fc")
 const INK=Color("050e20ed")
 var mobile=OS.has_feature("mobile") or (OS.has_feature("web") and DisplayServer.is_touchscreen_available()) or OS.has_feature("web_android") or OS.has_feature("web_ios")
@@ -131,7 +137,12 @@ func rows():
 	if page=="Results":
 		return ["Retry"]+prize+["Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
+static func argument(name,fallback):
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(name): return a.get_slice("=",1)
+	return fallback
 func save():
+	if starting: config.set_value("game","starting graphics",starting)
 	config.set_value("touch","layout",pad.custom)
 	config.set_value("game","stage",selected_stage)
 	for key in opt: config.set_value("options",key,opt[key])
@@ -740,14 +751,18 @@ func setup():
 		opt.Resolution=2
 		opt.Upscaler=1
 		opt.Planar=1 # the mirror tower is the stage's signature surface
-	# Measured on an iPad Pro M1 (GPU ms a frame): High 32, Medium 22 to 24, Mobile 12.3.
-	# Mobile with reflections and road detail, SMAA in place of MSAA: city 14.9, Hekla 17.4.
-	if mobile and opt.Preset==5 and RenderingServer.get_video_adapter_name().begins_with("Apple M"):
-		opt.SSR=1
-		opt.Probes=1
-		opt.Detail=1 # wet film and ice on the road: without it SSR has nothing glossy to show on
-		opt.MSAA=0
 	if mobile: opt["FPS limit"]=2 # 60: divides a 120 Hz panel evenly and halves the heat of running uncapped
+	var before={}
+	if apple_device and forward:
+		# What builds up to 24 Dec 2026 started with, to tell their untouched saves from a player's own choices.
+		before=old_apple_graphics()
+		var ram=float(argument("--ram=",OS.get_memory_info().physical/1e9))
+		var screen_px=argument("--screen=","%dx%d"%[DisplayServer.screen_get_size().x,DisplayServer.screen_get_size().y]).split_floats("x")
+		var profile=device_profile(gpu,ram,screen_px[0]*screen_px[1])
+		preset(profile.Preset)
+		for a in profile: opt[a]=profile[a]
+		for a in TUNED+["FPS limit"]: starting[a]=opt[a]
+		print("Device graphics ",gpu," ram_gb ",snappedf(ram,.1)," screen ",screen_px," ",profile)
 	if not r._demo and not testing and config.load(SAVE)==OK:
 		pad.custom=config.get_value("touch","layout",{})
 		if config.get_value("options","Tilt steering",0): opt.Steering=2
@@ -755,9 +770,12 @@ func setup():
 		if config.get_value("options","Steering assist",0): opt["Steering Assist"]=2
 		for a in opt: opt[a]=clampi(config.get_value("options",a,opt[a]),0,choices[a].size()-1)
 		for a in pad.keys: pad.keys[a]=config.get_value("keys",a,pad.keys[a])
+		if starting:
+			var chosen=config.get_value("game","starting graphics",before)
+			for a in retuned(opt,chosen): opt[a]=starting[a]
 		game.auto_quality=false
 	opt.Difficulty=r.level-1
-	if not config.has_section_key("options","MSAA") and not r._demo and not testing:
+	if config.has_section("options") and not config.has_section_key("options","MSAA") and not r._demo and not testing:
 		opt.AA=0 if forward and opt.Preset in [3,4] else 2
 		opt.Temporal=int(forward and opt.Preset in [1,2,3,4])
 	if compatibility: pages.Display.erase("AA")
@@ -771,7 +789,7 @@ func setup():
 		if arg.begins_with("--opt=") and arg.get_slice("=",1) in opt: opt[arg.get_slice("=",1)]=clampi(int(arg.get_slice("=",2)),0,choices[arg.get_slice("=",1)].size()-1)
 	if mobile or not forward: game.auto_quality=false
 # Starting preset for an unsaved profile on a phone or tablet: 1 Medium, 5 Mobile.
-# Apple chips start on Mobile: an M1 measured 22 ms a frame on Medium, and A-series are slower.
+# iPhones and iPads use device_profile instead.
 # ponytail: Android thresholds are guesses until measured on hardware; replace with a boot benchmark if the list grows.
 static func device_preset(gpu:String,ram_gb:float)->int:
 	var r=RegEx.create_from_string("Apple M\\d|Apple A(\\d+)|Adreno \\(TM\\) (\\d+)|Xclipse (\\d+)|Immortalis")
@@ -781,6 +799,46 @@ static func device_preset(gpu:String,ram_gb:float)->int:
 	for g in [[2,740],[3,940]]:
 		if m.get_string(g[0]): return 1 if int(m.get_string(g[0]))>=g[1] else 5
 	return 1
+# Graphics options that still hold the values the device started with, so an update may retune them. Changing any one
+# graphics option keeps them all as the player left them; the frame rate limit counts on its own.
+static func retuned(now:Dictionary,then:Dictionary)->Array:
+	var same=TUNED if TUNED.all(func(a): return now[a]==then.get(a)) else []
+	return same+(["FPS limit"] if now["FPS limit"]==then.get("FPS limit") else [])
+func old_apple_graphics()->Dictionary:
+	preset(5)
+	if gpu.begins_with("Apple M"):
+		for a in ["SSR","Probes","Detail"]: opt[a]=1
+		opt.MSAA=0
+	var old={"FPS limit":2}
+	for a in TUNED: old[a]=opt[a]
+	return old
+# GPU speed against the M5, which tools/device_cost.gd measured. Estimates from public benchmarks, on the low side.
+const APPLE_A={12:.13,13:.18,14:.22,15:.3,16:.33,17:.4,18:.42,19:.53,20:.6}
+const APPLE_M={1:.48,2:.62,3:.65,4:.76,5:1.}
+# Starting graphics for an iPhone or iPad, from its chip, memory and screen size.
+static func device_profile(name:String,ram_gb:float,pixels:float)->Dictionary:
+	var m=RegEx.create_from_string("Apple (A|M)(\\d+)(X|Z| Pro)?").search(name)
+	var power=.3 # not recognised: treat it as an A15
+	if m:
+		var table=APPLE_A if m.get_string(1)=="A" else APPLE_M
+		power=table[clampi(int(m.get_string(2)),table.keys()[0],table.keys()[-1])]
+		if m.get_string(1)=="A": power*={"X":1.8,"Z":1.9," Pro":1.15}.get(m.get_string(3),1.) if m.get_string(2)!="17" else 1.
+	# Milliseconds on the M5: a fixed part, then a part for each million pixels drawn. Richest first, each with the
+	# lowest render resolution at which it is worth having.
+	var setups=[
+		[{"Preset":1,"Upscaler":1,"Planar":1},2.8,5.1,2], # Medium
+		[{"Preset":5,"SSR":1,"Probes":1,"Detail":1,"MSAA":0},2.2,4.6,1], # Mobile with wet roads and reflections
+		[{"Preset":5,"Probes":1,"Detail":1,"MSAA":0},2.6,2.9,1],
+		[{"Preset":5},2.6,2.9,0]]
+	if ram_gb<5.5: setups=setups.slice(2)
+	var scales=[.45,.55,.62,.75]
+	# 13.5 of the 16.7 ms a 60 FPS frame allows, because a warm phone slows down.
+	for s in setups:
+		for i in range(3,s[3]-1,-1):
+			if s[1]+s[2]*pixels*1e-6*scales[i]*scales[i]<=13.5*power: return s[0].merged({"Resolution":i,"FPS limit":2})
+	# Close enough at the lowest resolution, or a steady 30 rather than an uneven 45.
+	if 2.6+2.9*pixels*1e-6*.2025<=16.*power: return {"Preset":5,"Resolution":0,"FPS limit":2}
+	return {"Preset":5,"Resolution":1 if 2.6+2.9*pixels*1e-6*.3025<=27.*power else 0,"FPS limit":1}
 # iOS has no MetalFX here and falls back to FSR with a warning.
 func _metalfx():
 	return RenderingServer.get_current_rendering_driver_name()=="metal" and OS.get_name()!="iOS"

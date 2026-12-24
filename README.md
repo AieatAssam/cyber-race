@@ -180,7 +180,7 @@ Change **Quality preset** under **Settings → Display**. Some devices adjust th
 | Cinematic · Photo/Replay | 100% | Adds bounced light, spotlight shadows, dense fog and film grain. |
 | Mobile | 55% | Quiet traffic, no temporal smoothing, 2× extra edge smoothing. |
 
-High is the default on desktop. iPhones and iPads start on Mobile, Android devices on Mobile or Medium, and all of them with a 60 FPS limit. Your saved settings take precedence.
+High is the default on desktop. iPhones and iPads start with graphics chosen for their chip and screen: newer ones get a sharper picture, road detail and reflections, and the oldest run at a steady 30 FPS. Android devices start on Mobile or Medium. Phones and tablets are otherwise limited to 60 FPS. Any graphics setting you change is kept.
 
 You can fine-tune resolution, upscaling, edge smoothing and sharpening on the same page. For moving patrols on Low or Mobile, set **Settings → World → Animation** to Full.
 
