@@ -3,6 +3,16 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Steering, walls and the first race · 24 Dec 2026
+
+Supersedes the 16 Dec steering assist note and the nine warm-up frames below.
+
+- **Steering** (`race.gd` `_drive_player`). The stick asks for sideways speed: 28 / 24 / 20 m/s on Off / Light / Full, 1.35 times that in a drift. The assist adds the road's bend: 60% on Light, all of it on Full, and on Off up to 70% only while steering into the bend. Full also eases off at `EDGE`. Nothing pulls to the middle. The demo keeps its old law, so medal times are unchanged.
+- **Walls.** No rebound. The car lines up with the wall and slides, losing speed and hull while it is pushed outward. A first contact above 9 m/s also costs a scaled hit.
+- **Input** (`controls.gd`). Full lock is 10 mm of thumb on any screen, less when the thumb lands near the side. A resting thumb steers once it moves, and a new thumb takes over from a still palm. Tilt uses the turn angle at any recline, full at 22 degrees. Off is really off on touch.
+- **Check.** `godot --headless --path . -s tools/steer_check.gd [-- stage]` drives with a slow simulated thumb and no rivals, and fails on a rebound, a wall touch on Light or Full, or a car that cannot finish.
+- **First race.** `main.gd` applies saved graphics before the first 3D frame. `_settle` `_settle` then draws the grid, every hidden effect once, 64 views of the course and the other camera behind the loading screen the grid, 64 views of the course and the other camera behind the loading screen, and waits until pipelines stop compiling (45 s at most). City probes over 400 m away stay hidden meanwhile, or they would keep a picture lit for the grid. Automatic quality keeps the old nine frames. The texture popping seen on an M1 iPad was not reproduced on a Mac.
+
 ## Motion, Drowned Coast and menus · 21 Dec 2026
 
 Supersedes the older notes below on the pressure curtain, `Breaker` and `wave_sheet`.
