@@ -574,7 +574,7 @@ func _process(delta):
 	var wind := v*v*(.46 if race.drafting else .82)
 	_mix("air",drive*(1.-orbit)*(wind + (.28 if race.braking else 0.)),.71+v*.49+(.34 if race.braking else 0.),k)
 	_mix("road",0. if airborne else cabin*sqrt(v)*.64*(1.-orbit),.64+v*.68,k)
-	_mix("scrub",drive*.82*(1.-orbit) if race._drifting and not airborne else 0.,.84+v*.31,k)
+	_mix("scrub",drive*.82*(1.-orbit) if race._drifting and not airborne else (cabin*.9*v if race.scraping>.2 else 0.),(.84 if race._drifting else .56)+v*.31,k)
 	var wall_hum: float = race.wall_adhesion * 0.45 * drive
 	_mix("plasma",maxf(power*drive*.87, wall_hum)+.15*orbit*drive,lerpf(.86+.32*v+.14*maxi(race.boost_chain-1,0), 1.24, race.wall_adhesion if power <= 0. else 0.),k)
 	var urban: bool = track.stage == "city"

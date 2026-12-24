@@ -31,12 +31,21 @@ func gas():
 func brake():
 	return held("Brake") or axis(JOY_AXIS_TRIGGER_LEFT)>.3
 func steer():
-	var x=axis(JOY_AXIS_LEFT_X)
-	if touch and options.get("Steering",0)==2: x=Input.get_accelerometer().x*(.10+.024*options.Sensitivity)
-	return clampf(float(held("Right"))-float(held("Left"))+turn+(x if absf(x)>.12 else 0.),-1.,1.)
+	var x=eased(axis(JOY_AXIS_LEFT_X),.1,1.3)
+	if touch and options.get("Steering",0)==2:
+		# The angle the device is turned like a wheel, the same whether it is held upright or leant back. Full at 22 degrees.
+		var g=Input.get_gravity()
+		if g==Vector3.ZERO: g=Input.get_accelerometer()
+		x=eased(rad_to_deg(atan2(g.x,Vector2(g.y,g.z).length()))/22.*(.5+.1*options.Sensitivity),.08,1.15)
+	return clampf(float(held("Right"))-float(held("Left"))+turn+x,-1.,1.)
+# Nothing inside the dead zone, then a smooth rise from zero rather than a jump.
+static func eased(x:float,dead:float,power:float)->float:
+	return signf(x)*pow(clampf((absf(x)-dead)/(1.-dead),0.,1.),power)
 
 var sliding={}
 var wheel_id=-1
+var resting={} # other fingers down in the steering zone, ready to take over
+var mm=0. # layout units in a millimetre of glass, on phones and tablets
 var anchor=Vector2.ZERO
 var turn=0.
 var idle=0.
@@ -46,10 +55,12 @@ var layout={}
 var custom={}
 var bounds=Rect2()
 var scale_factor=1.
+var edge=1600. # the right-hand side of the glass, in layout units
 
 func reset():
 	fingers.clear()
 	sliding.clear()
+	resting.clear()
 	wheel_id=-1
 	turn=0.
 	pressure.clear()
@@ -131,21 +142,52 @@ func hit(p,editing=false):
 			distance=d
 	return best
 
+func steers(p)->bool:
+	var x=(p.x-bounds.position.x)/bounds.size.x
+	return (1.-x if options["Left handed"] else x)<.334 or p.distance_to(center("Wheel"))<layout.Wheel.z
+
+func take_wheel(id,p):
+	if wheel_id>=0:
+		fingers.erase(wheel_id)
+		resting[wheel_id]=anchor
+	resting.erase(id)
+	wheel_id=id
+	anchor=p
+	turn=0.
+	fingers[id]="Wheel"
+	ripple.Wheel=1.
+	Input.vibrate_handheld(16)
+	return "Wheel"
+
 func drive(id,p,down,release):
 	idle=0.
 	if release:
 		sliding.erase(id)
 		fingers.erase(id)
-		if wheel_id==id: wheel_id=-1
+		resting.erase(id)
+		if wheel_id==id:
+			wheel_id=-1
+			if resting: take_wheel(resting.keys()[0],resting.values()[0])
 		return ""
 	if id==wheel_id and "Wheel" in layout: # the steering mode can change under a held finger
+		# Full lock is the same short thumb movement on every screen, whatever size the wheel is drawn.
+		var unit=mm if mm>0. else layout.Wheel.z*.078
+		var reach=10.*unit/(.5+.1*options.get("Sensitivity",5))
+		var dead=.6*unit
+		# A thumb that landed near the side of the screen gets full lock in the room it has.
+		var side=minf(reach,maxf(anchor.x-dead-1.5*unit,reach*.35)) if p.x<anchor.x and not options["Left handed"] else reach
+		if options["Left handed"] and p.x>anchor.x: side=minf(reach,maxf(edge-anchor.x-dead-1.5*unit,reach*.35))
 		# Let the origin follow overtravel so reversing never costs a long drag.
-		var reach=layout.Wheel.z*.82/(.5+.1*options.get("Sensitivity",5))
-		var dead=layout.Wheel.z*.06
-		anchor.x=clampf(anchor.x,p.x-reach-dead,p.x+reach+dead)
+		anchor.x=clampf(anchor.x,p.x-side-dead,p.x+side+dead)
 		var dx=p.x-anchor.x
-		var amount=clampf((absf(dx)-dead)/reach,0.,1.)
-		turn=signf(dx)*amount*(.68+.32*amount)
+		var amount=clampf((absf(dx)-dead)/side,0.,1.)
+		turn=signf(dx)*amount*(.85+.15*amount)
+		return ""
+	if "Wheel" in layout and not fingers.has(id) and not (down and hit(p)) and steers(p):
+		# Also a thumb already resting there when the race starts, or one that slides in. A grip or palm that landed
+		# first and is not steering gives way to a new thumb.
+		if wheel_id<0 or (down and absf(turn)<.05): return take_wheel(id,p)
+		resting[id]=p
 		return ""
 	if not down and not fingers.has(id) and id not in sliding: return ""
 	if down: sliding[id]=true
@@ -154,13 +196,6 @@ func drive(id,p,down,release):
 	var previous=fingers.get(id,"")
 	if not down and a=="" and previous in layout and previous in ["Gas","Brake","Drift","Boost","Left","Right"]:
 		if p.distance_to(center(previous))<layout[previous].z*1.32: return ""
-	if down and a=="" and "Wheel" in layout and wheel_id<0:
-		var x=(p.x-bounds.position.x)/bounds.size.x
-		if (1.-x if options["Left handed"] else x)<.334 or p.distance_to(center("Wheel"))<layout.Wheel.z:
-			a="Wheel"
-			anchor=p
-			wheel_id=id
-			turn=0.
 	if fingers.get(id,"")==a: return ""
 	fingers.erase(id)
 	if a=="" or (not down and a in ["Camera","Pause"]): return ""

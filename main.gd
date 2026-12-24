@@ -252,12 +252,15 @@ func _ready():
 		status.position=Vector2(46,300)
 		if DisplayServer.get_name()!="headless":
 			initial_tier=tier if auto_quality else [0,1,1,2,2,0][console.opt.Preset]
-			warming=(9 if auto_quality else 3) if console.forward and not console.mobile else 2
+			warming=9 if auto_quality and console.forward and not console.mobile else 2
 			race.set_physics_process(false)
 			race.bonnet="--cockpit" in OS.get_cmdline_user_args()
 			var cabin=load("res://cabin.gd").new()
 			race._chase_camera.add_child(cabin)
 			_load_stamp("cockpit")
+			# The player's own graphics settings, before the first 3D frame: applied as the loading screen
+			# lifted, they rebuilt the reflections, shadows and shaders in plain sight on a first launch.
+			if not auto_quality: console.apply()
 	else:
 		var cam=Camera3D.new()
 		add_child(cam)
@@ -270,6 +273,88 @@ func _ready():
 		await _loading("PREPARING SHADERS · LONGER ON FIRST LAUNCH",.9)
 		get_viewport().disable_3d=false
 	set_process(true)
+	# Demos keep their capture and benchmark timing.
+	if _loading_label and console and not auto_quality and not race._demo: await _settle()
+
+# Behind the loading screen: draw the grid and the course ahead once, then wait until nothing is left to compile.
+# Otherwise the first race after an install swaps materials and stalls while it is being driven.
+var settling:=false
+func _settle():
+	settling=true
+	var limit:=Engine.max_fps
+	Engine.max_fps=0 # a phone held to 30 FPS would take twice as long
+	var cam: Camera3D=race._chase_camera
+	var home:=cam.global_transform
+	# The countdown swings from ahead of the grid to behind the player's car.
+	var views:=[]
+	for v in [Vector3(4,3,-14),Vector3(-3,2,-6),Vector3(4,3,10),Vector3(0,2.6,22)]:
+		views.append(track.frame(0)*Transform3D(Basis.IDENTITY,v))
+	for i in 64: views.append(track.frame(track.length_m*(i+.5)/64.)*Transform3D(Basis.IDENTITY,Vector3(0,3,0)))
+	# Jets, sparks, waves and other parts that only appear once the race is on. Each is drawn once wherever it stands,
+	# with the location and cars held still so they do not hide them again.
+	var stage_node:=get_node("City")
+	var staged:=stage_node.is_processing()
+	stage_node.set_process(false)
+	var cars: Array=([race.player]+race.opponents).filter(func(n): return is_instance_valid(n) and n.is_physics_processing())
+	for n in cars: n.set_physics_process(false)
+	var hidden: Array=(race.find_children("*","Node3D",true,false)+stage_node.find_children("*","Node3D",true,false)).filter(func(n): return not n.visible and not n is Light3D and not n is ReflectionProbe)
+	var quiet: Array=(race.find_children("*","GPUParticles3D",true,false)+stage_node.find_children("*","GPUParticles3D",true,false)).filter(func(n): return not n.emitting)
+	var margins:=hidden.map(func(n): return n.extra_cull_margin if n is GeometryInstance3D else 0.)
+	# A probe keeps its first picture, so it must not take one here in the light of the starting grid.
+	var probes: Array=get_node("City").find_children("*","ReflectionProbe",true,false).filter(func(n): return n.visible and n.global_position.distance_to(home.origin)>400.)
+	for n in probes: n.visible=false
+	await get_tree().process_frame
+	for i in views.size():
+		if i<4:
+			for n in hidden: if is_instance_valid(n):
+				n.visible=true
+				if n is GeometryInstance3D: n.extra_cull_margin=16384.
+			for n in quiet: if is_instance_valid(n): n.emitting=true
+		cam.global_transform=views[i]
+		_loading_bar.anchor_right=.9+.08*i/views.size()
+		await get_tree().process_frame
+		if i==3:
+			for j in hidden.size():
+				var n=hidden[j]
+				if not is_instance_valid(n): continue
+				n.visible=false
+				if n is GeometryInstance3D: n.extra_cull_margin=margins[j]
+			for n in quiet: if is_instance_valid(n):
+				n.restart() # clears what it threw out
+				n.emitting=false
+			stage_node.set_process(staged)
+			for n in cars: if is_instance_valid(n): n.set_physics_process(true)
+	cam.global_transform=home
+	# The other camera, so the first switch does not stall.
+	var cockpit: bool=race.bonnet
+	race.bonnet=not cockpit
+	for i in 2: await get_tree().process_frame
+	race.bonnet=cockpit
+	for n in probes: if is_instance_valid(n): n.visible=true
+	# Compiles are counted as they are queued, so also wait for a task queued behind the last of them.
+	var give_up:=Time.get_ticks_msec()+45000
+	var built:=-1
+	var still:=0
+	var last_job:=-1
+	while Time.get_ticks_msec()<give_up:
+		await get_tree().process_frame
+		var now:=0
+		for info in PIPELINES: now+=RenderingServer.get_rendering_info(info)
+		if now!=built:
+			built=now
+			still=0
+			if last_job>=0: writes.append(last_job)
+			last_job=-1
+			continue
+		still+=1
+		if still<12: continue
+		if last_job<0: last_job=WorkerThreadPool.add_task(func(): pass)
+		elif WorkerThreadPool.is_task_completed(last_job): break
+	if last_job>=0: writes.append(last_job)
+	_loading_bar.anchor_right=1.
+	Engine.max_fps=limit
+	settling=false
+const PIPELINES=[RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]
 
 func quality(level,resize=true):
 	tier=level
@@ -351,7 +436,7 @@ func _process(delta):
 	if warming:
 		if warming==9: quality(0)
 		if warming==6: quality(2)
-		if warming==3: quality(initial_tier)
+		if warming==3 and auto_quality: quality(initial_tier)
 		# Ignore the first two frames after restoring the requested resolution.
 		# Use real time here so a fixed simulation step cannot bias the result.
 		if warming==1 and auto_quality and grid_start_usec>=0:
@@ -363,7 +448,7 @@ func _process(delta):
 			adapt_quality(grid_frames*1000000./(stamp-grid_start_usec),true)
 			grid_start_usec=-1
 			warming=3
-		warming-=1
+		if not settling: warming-=1
 		if not warming:
 			print("Grid ready ms ",Time.get_ticks_msec()-load_start," tier ",tier)
 			race.set_physics_process(true)
