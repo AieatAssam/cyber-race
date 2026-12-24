@@ -177,6 +177,7 @@ func _calibrate():
 	calibrating = false
 
 func _unhandled_input(event):
+	if get_parent().get("warming"): return # still behind the loading screen
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
 			retry = true
@@ -525,9 +526,7 @@ func _reset_race() -> void:
 
 
 func assist_level() -> int:
-	var assist: int = controls.options.get("Steering Assist", 1)
-	# Touch steering is coarse: never below Light.
-	return maxi(assist, 1) if controls.touch else assist
+	return controls.options.get("Steering Assist", 1)
 
 
 # The extra grid time belongs only to a full spoken introduction.
@@ -657,7 +656,7 @@ func _drive_player(delta: float) -> void:
 		boost_input = controls.held("Boost")
 		drift_input = controls.held("Drift")
 
-	_steer = move_toward(_steer, steer_input, delta * 8.5)
+	_steer = move_toward(_steer, steer_input, delta * (8.5 if _demo else 14.))
 	var flying: bool = track.airborne(distance)
 	_drifting = not flying and (track.stage != "orbit" or hop_height < .2) and drift_input and absf(_steer) > 0.12 and speed > 12.0
 	if _drifting:

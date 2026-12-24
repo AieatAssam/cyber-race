@@ -81,7 +81,8 @@ func start():
 	Engine.remove_meta("quick_start")
 	if testing: open("Title")
 	apply()
-	if page=="": r.begin_countdown()
+	# Leaving the app while the race loads opens the pause menu; the countdown then waits behind it.
+	if page in ["","Pause"]: r.begin_countdown()
 func open(next):
 	if next=="Title":
 		game.tour_index=-1
@@ -362,7 +363,7 @@ func _input(e):
 	elif e is InputEventMouseMotion and page and e.relative!=Vector2.ZERO:
 		for h in hits:
 			if h[0].has_point(e.position) and h[1] in rows(): index=rows().find(h[1])
-	if e is InputEventJoypadMotion and absf(e.axis_value)>.35:
+	if e is InputEventJoypadMotion and absf(e.axis_value)>.35 and (pad.touch or not pad.gamepad):
 		pad.touch=false
 		pad.gamepad=true
 		pad.reset()
@@ -521,6 +522,8 @@ func _draw():
 	if page in ["","Customise layout"] and (pad.touch or page or not pad.layout):
 		var dpi=screen_dpi*5./screen.y if mobile else 1.
 		pad.arrange(area,dpi)
+		pad.mm=screen_dpi/25.4/k if mobile else 0.
+		pad.edge=w
 		if page:
 			draw_rect(Rect2(Vector2.ZERO,size/k),Color("03132793"))
 			var cx=area.get_center().x

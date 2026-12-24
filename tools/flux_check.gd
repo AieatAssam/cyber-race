@@ -30,6 +30,25 @@ func _initialize():
 		pad.tick(.2)
 		assert(is_zero_approx(pad.turn) and pad.brake())
 		pad.reset()
+		# On glass, full lock is a centimetre of thumb, and a thumb that lands near the side still reaches it both ways.
+		pad.mm=9.
+		pad.edge=1900.
+		var out=-1. if hand==0 else 1.
+		var rim=Vector2(120. if hand==0 else 1780.,600.)
+		pad.drive(0,rim,true,false)
+		pad.drive(0,rim+Vector2(out*110.,0),false,false)
+		assert(is_equal_approx(pad.turn,out))
+		pad.drive(0,rim-Vector2(out*110.,0),false,false)
+		assert(is_equal_approx(pad.turn,-out))
+		pad.reset()
+		# A thumb already resting there when the race starts steers as soon as it moves.
+		assert(pad.drive(0,rim,false,false)=="Wheel")
+		# A palm that landed first gives way to the thumb, and takes over again when the thumb lifts.
+		assert(pad.drive(2,rim-Vector2(out*200.,0),true,false)=="Wheel" and pad.wheel_id==2)
+		pad.drive(2,rim,false,true)
+		assert(pad.wheel_id==0)
+		pad.reset()
+		pad.mm=0.
 	var r=preload("res://race.gd").new()
 	r._demo=true
 	r.track=preload("res://track.gd").new()
