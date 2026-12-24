@@ -54,6 +54,11 @@ var _prev_boost_ready := false
 var _prev_boost_segs := 0
 var braking := false
 var impact := 0.
+const WALL := 9.68 # how far the middle of the car can get from the middle of the road
+const EDGE := 8.4 # where Full steering assist holds the car
+var scraping := 0. # above zero while the car is against a wall, and just after
+var _grind := 0.
+var _slide := 0. # sideways push from taking a bend beyond the grip limit
 var relay_hits := 0
 var hop_height := 0.
 var hop_time := 0.
@@ -277,6 +282,7 @@ func _physics_process(dt):
 	if _trace and roundi(elapsed*60.) % 30 == 0: print("TRACE %.2f d %.4f lat %.4f v %.4f boost %.3f turbo %.3f hp %.3f ai %.3f %.3f" % [elapsed,distance,_lateral,speed,boost,turbo,health,_ai_s[0],_ai_s[4]])
 	if elapsed > 1.5: launch_hint = ""
 	impact = maxf(0.,impact-dt)
+	scraping = maxf(0.,scraping-dt)
 	damage_flash = maxf(0.,damage_flash-dt)
 	if wreck_timer > 0.:
 		wreck_timer = maxf(0.,wreck_timer-dt)
@@ -452,6 +458,9 @@ func _reset_race() -> void:
 	countdown = 1.35 if retry else 3.
 	_reset_recording()
 	impact = 0.
+	scraping = 0.
+	_grind = 0.
+	_slide = 0.
 	relay_hits = 0
 	hop_height = 0.
 	hop_time = 0.
@@ -634,11 +643,15 @@ func _drive_player(delta: float) -> void:
 		drift_input = not lane_pad and absf(bend_eff) > 0.0050 and speed > 102.0 and absf(_lateral) < 4.5
 	else:
 		steer_input = controls.steer()
-		# 0 Off: pure input. 1 Light: half the bend plus a heading hint. 2 Full: heading alignment plus lane centring.
-		match assist_level():
-			# Light follows half of each bend by itself and straightens the car; the driver does the rest.
-			1: steer_input = clampf(steer_input - bend * speed * 0.5 / maxf(0.55, turn_authority) - _yaw * 0.3, -1.0, 1.0)
-			2: steer_input = clampf(steer_input - (_lateral * 0.032 + _yaw * 0.45), -1.0, 1.0)
+		# The stick asks for sideways speed and the car finds the heading for it, so the answer is the same at any
+		# speed and letting go straightens the car. The assist is how much of each bend it follows by itself:
+		# none on Off, most on Light, all on Full. Full also eases off near an edge, but never pulls to the middle.
+		var aid := assist_level()
+		var across: float = steer_input * [28.,24.,20.][aid]
+		if aid == 2: across = clampf(across, (-EDGE-_lateral)*4., (EDGE-_lateral)*4.) - _slide - grav_lat * wall_t * .8
+		var heading := asin(clampf(across/maxf(speed,40.),-.42,.42))
+		var follow: float = -(lerpf(bend,bend_ahead,.22) * speed + grav_lat * wall_t * .16) * [0.,.75,1.][aid]
+		steer_input = clampf((follow + (heading-_yaw)*8.) / maxf(.55,turn_authority), -1., 1.)
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and absf(_lateral) > 7.4 and speed > 110.0)
 		boost_input = controls.held("Boost")
@@ -883,6 +896,7 @@ func _drive_player(delta: float) -> void:
 	if track.stage == "hekla" and distance < track.HEKLA_BREACH: grip_limit = (105.0 * lerpf(.86, 1., smoothstep(track.HEKLA_INTAKE, track.HEKLA_BREACH, distance)) + 72.0 * aero_downforce) * (1.22 if _drifting else 1.0)
 	var lat_accel_req := bend * speed * speed
 	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
+	_slide = understeer_push
 	var lateral_target := speed * sin(_yaw) + understeer_push
 	var lat_resp := 3.8 if _drifting else (7.5 + 4.5 * clampf(aero_downforce, 0.0, 1.2))
 	if vac: lat_resp *= 0.7
@@ -894,21 +908,35 @@ func _drive_player(delta: float) -> void:
 	_lateral += _lateral_velocity * delta
 	_slip_angle = clampf(_yaw - atan2(_lateral_velocity, maxf(12.0, forward_s)), -0.45, 0.45)
 
-	if absf(_lateral) >= 9.68:
-		var wall_sign := signf(_lateral)
-		var impact_lat := absf(_lateral_velocity)
-		_lateral = wall_sign * 9.60
-		_lateral_velocity *= -0.35
-		# Assisted walls re-aim the car back onto the road; with assist Off they only stop it.
-		_yaw = -wall_sign * (maxf(0.05, absf(_yaw) * 0.28) if _demo or assist_level() > 0 else absf(_yaw) * 0.12)
-		if not flying:
-			speed *= 1.0 - 0.14 * delta
-			if impact <= 0.0:
-				var severity := clampf(impact_lat / 14.0, 0.35, 1.30)
-				speed *= lerpf(0.90, 0.72, clampf(severity, 0.0, 1.0))
-				barriers += 1
-				_apply_damage(severity * 0.16, -1 if wall_sign < 0.0 else 1, 0.35)
-				_crash()
+	# A wall holds the car, it never throws it back: the car lines up with the road and slides along, losing speed and
+	# hull while it touches, and any steering away from the wall works at once.
+	var wall_sign := signf(_lateral)
+	if absf(_lateral) >= WALL and not flying:
+		var closing := maxf(0., _lateral_velocity * wall_sign)
+		_lateral = wall_sign * WALL
+		if _lateral_velocity * wall_sign > 0.: _lateral_velocity = 0.
+		if _yaw * wall_sign > 0.: _yaw = move_toward(_yaw, 0., delta * 9.)
+		if scraping <= 0.:
+			barriers += 1
+			sector_clean = false
+			if closing > 9.:
+				var severity := clampf(closing / 30., .3, 1.)
+				speed *= 1. - .14 * severity
+				_apply_damage(severity * .1, int(wall_sign), .35)
+				_crash(severity)
+		scraping = .3
+		speed *= 1. - .2 * delta
+		_grind += delta
+		player.scrape = maxf(player.scrape,.08)
+		player.scrape_at = Vector3(wall_sign*1.05,.45,-.4)
+		# The hull wears in small steps so the damage light flickers rather than staying on.
+		if _grind >= .25 and speed > 20.:
+			_grind -= .25
+			_apply_damage(.02 * clampf(speed/140.,.3,1.2), int(wall_sign), 0.)
+			_rumble(.3,.12)
+	elif absf(_lateral) >= WALL:
+		_lateral = wall_sign * WALL
+		if _lateral_velocity * wall_sign > 0.: _lateral_velocity = 0.
 	elif not flying and absf(_lateral)>8.25 and near_cooldown <= 0. and speed > 20.:
 		_near()
 		_rumble(.19,.12)
@@ -972,9 +1000,9 @@ func _rumble(strength,duration):
 	if not _demo:
 		for id in Input.get_connected_joypads(): Input.start_joy_vibration(id,strength,strength*.72,duration)
 
-func _crash():
+func _crash(severity := 1.):
 	landing_timer = 0.
-	impact = .36
+	impact = lerpf(.12,.36,severity)
 	sector_clean = false
 	combo_score = 0
 	_bank_skills()
@@ -983,7 +1011,7 @@ func _crash():
 	chain_used = 0.
 	chain_risk = 0.
 	boost_chain = 1
-	_rumble(1.,.28)
+	_rumble(lerpf(.55,1.,severity),.28)
 	if sound: sound.cue("impact")
 
 # Brake a finished rival along the run-off. Earlier finishers brake more gently and stop further on,

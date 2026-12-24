@@ -162,7 +162,7 @@ Tap the scene to bring back hidden touch controls.
 
 Open **Settings** from the Main menu or pause menu.
 
-- **Driving** has **Steering assist** (Off, Light or Full), **Auto brake**, **Racing line**, **Difficulty** and **Start in cockpit view**. Light helps you follow bends. Full helps keep you centred. Touch uses at least Light.
+- **Driving** has **Steering assist** (Off, Light or Full), **Auto brake**, **Racing line**, **Difficulty** and **Start in cockpit view**. Light follows most of each bend for you. Full follows the whole bend and eases you away from the edges. Touch uses at least Light.
 - **Audio** lets you turn **Race announcer** and **Copilot** on or off independently.
 - **Accessibility** has **Reduced motion**, **Reduced flash**, **Single-colour HUD** and **Subtitles**. Reduced motion also skips the Flux rolls in Orbital Relay. Use Subtitles for City landmark announcements.
 - **Units** lets you choose Kilometres or Miles.
