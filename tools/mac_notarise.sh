@@ -14,6 +14,7 @@ test -n "$id" || { echo "No Developer ID Application certificate in the keychain
 ditto -x -k "$zip" "$tmp/app"
 app=$(find "$tmp/app" -maxdepth 1 -name '*.app' | head -n 1)
 test -d "$app"
+chmod -R a+rX "$app"
 # Keep the entitlements the export preset asked for. Notarising also needs the hardened runtime and a secure timestamp.
 codesign -d --entitlements - --xml "$app" > "$tmp/entitlements.plist" 2>/dev/null
 plutil -lint -s "$tmp/entitlements.plist"
@@ -23,14 +24,24 @@ codesign --verify --deep --strict "$app"
 if [ -n "${KEY_FILE:-}" ]; then
 	ditto -c -k --keepParent "$app" "$tmp/send.zip"
 	set -- --key "$KEY_FILE" --key-id "$KEY_ID" --issuer "$ISSUER"
-	xcrun notarytool submit "$tmp/send.zip" "$@" --wait --timeout 40m --output-format json > "$tmp/result.json" || true
-	if [ "$(plutil -extract status raw "$tmp/result.json" 2>/dev/null)" != Accepted ]; then
-		cat "$tmp/result.json"
-		xcrun notarytool log "$(plutil -extract id raw "$tmp/result.json")" "$@" || true
-		exit 1
-	fi
-	xcrun stapler staple "$app"
-	spctl --assess --type execute --verbose "$app"
+	sub=$(xcrun notarytool submit "$tmp/send.zip" "$@" --no-wait --output-format json | plutil -extract id raw -)
+	echo "Submission $sub"
+	xcrun notarytool wait "$sub" "$@" --timeout "${WAIT:-30m}" > /dev/null 2>&1 || true
+	status=$(xcrun notarytool info "$sub" "$@" --output-format json | plutil -extract status raw -)
+	echo "Apple's answer: $status"
+	case $status in
+	Accepted)
+		xcrun stapler staple "$app"
+		spctl --assess --type execute --verbose "$app";;
+	"In Progress")
+		# A new developer's first submissions can take Apple hours. macOS also looks the result up online, so this same
+		# signed copy becomes trusted once Apple accepts it. Only the ticket stapled for offline use is missing.
+		echo "::warning::Apple is still checking the Mac download (submission $sub), so it went out without a stapled ticket."
+		xcrun notarytool history "$@" | grep -E 'status:|createdDate:' | head -n 12;;
+	*)
+		xcrun notarytool log "$sub" "$@" || true
+		exit 1;;
+	esac
 fi
 ditto -c -k --keepParent "$app" "$tmp/signed.zip"
 mv "$tmp/signed.zip" "$zip"
