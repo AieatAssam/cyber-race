@@ -22,7 +22,7 @@ jobs:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Godot and export templates
         run: |
           base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
@@ -83,7 +83,7 @@ jobs:
           godot --headless --audio-driver Dummy --export-debug Android
           test -f build/strata-2062-android.apk
           cp build/strata-2062-android.apk dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: builds
           path: dist/
@@ -115,7 +115,7 @@ jobs:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Godot and export templates
         run: |
           base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
@@ -146,7 +146,7 @@ jobs:
           test -d "${app}"
           mkdir Payload && cp -R "${app}" Payload/
           zip -qry ../../strata-2062-ios-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ios
           path: strata-2062-ios-unsigned.ipa
@@ -170,7 +170,7 @@ jobs:
       - name: Check for signing secrets
         if: env.READY != 'true'
         run: echo "::notice::No Apple signing secrets, so nothing was sent to TestFlight."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.READY == 'true'
       - name: Install Godot and export templates
         if: env.READY == 'true'
@@ -256,9 +256,9 @@ jobs:
       - name: Check for signing secrets
         if: env.READY != 'true'
         run: echo "::notice::No Developer ID secret, so the Mac download is not notarised."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.READY == 'true'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         if: env.READY == 'true'
         with:
           name: builds
