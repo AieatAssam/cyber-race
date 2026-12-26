@@ -161,7 +161,7 @@ jobs:
     needs: export
     if: needs.export.outputs.tag != ''
     runs-on: xcode-27 # Apple requires the iOS 27 SDK for uploads from April 2027
-    timeout-minutes: 90
+    timeout-minutes: 300
     env:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable
@@ -205,7 +205,7 @@ jobs:
           keychain="${RUNNER_TEMP}/signing.keychain-db"
           pass=$(uuidgen)
           security create-keychain -p "${pass}" "${keychain}"
-          security set-keychain-settings -lut 7200 "${keychain}"
+          security set-keychain-settings -lut 18000 "${keychain}"
           security unlock-keychain -p "${pass}" "${keychain}"
           security import "${RUNNER_TEMP}/certs.p12" -P "${CERTS_PASSWORD}" -k "${keychain}" -T /usr/bin/codesign -T /usr/bin/productbuild > /dev/null
           rm "${RUNNER_TEMP}/certs.p12"

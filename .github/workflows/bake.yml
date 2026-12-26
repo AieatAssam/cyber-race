@@ -11,7 +11,7 @@ permissions:
 jobs:
   bake:
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 150
     env:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable

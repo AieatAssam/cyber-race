@@ -16,6 +16,7 @@ log=$(mktemp)
 grep -E "ERROR|WARNING|baking limited" "$log" | sort | uniq -c | sort -rn | head -20 || true
 n=$(find .godot/exported -path "*shader_baker/$preset/metal*" -name '*.cache' | wc -l | tr -d ' ')
 echo "Baked shader files: $n"
+echo "Shaders left for the device to compile: $(grep -c 'compiled at runtime on the device' "$log" || true)"
 if [ "$n" -lt 200 ] || grep -q "baking limited to SPIR-V\|Metal compiler exited" "$log"; then
 	echo "The shaders were not baked for $preset"; exit 1
 fi
