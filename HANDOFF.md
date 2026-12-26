@@ -3,6 +3,16 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Loading on iPhone · 26 Dec 2026
+
+Supersedes the loading part of **First race** below.
+
+- **Why it was slow.** Store builds were exported `--headless` with the shader baker off, so each device compiled every shader itself on the first visit to a location: 2–3 minutes on an iPhone 17 Pro Max, mostly with the screen frozen.
+- **Baked shaders.** `tools/bake.sh iOS|macOS OUTPUT`, used by `tools/store_build.sh`, opens a window, runs `tools/bake_list.gd` and exports with the baker on. The baker only sees materials saved in files, so the list (`shader_bake.tres`, git-ignored) holds one of each material the scripts make. It needs Xcode's Metal compiler (`xcodebuild -downloadComponent MetalToolchain`) and fails if nothing was baked. The Mac download and sideload IPA on GitHub releases are still exported headless, without it.
+- **No frozen frame.** `main.gd` `_compile` renders a 64-pixel view that sees nothing. That makes Godot queue every pipeline on its worker threads before the first 3D frame needs them. A probe that sees nothing asks for the reflection variants. `_fetch` loads models on other threads, and long builds call `track.breathe()` between steps.
+- **Loading screen.** `loader.gd` is a flat 2D gate run. It moves on by itself unless the player has steered; then it waits for the button. Anything with command-line arguments never waits.
+- **Check.** `-- --profile-load --stage=hekla` prints each step, the pipelines queued by mesh, surface, draw and specialisation, and every frame over 0.1 s. The draw count should not grow at `first frame`: those are the ones a frame waited for.
+
 ## Steering, walls and the first race · 24 Dec 2026
 
 Supersedes the 16 Dec steering assist note and the nine warm-up frames below.
@@ -11,7 +21,7 @@ Supersedes the 16 Dec steering assist note and the nine warm-up frames below.
 - **Walls.** No rebound. The car lines up with the wall and slides, losing speed and hull while it is pushed outward. A first contact above 9 m/s also costs a scaled hit.
 - **Input** (`controls.gd`). Full lock is 10 mm of thumb on any screen, less when the thumb lands near the side. A resting thumb steers once it moves, and a new thumb takes over from a still palm. Tilt uses the turn angle at any recline, full at 22 degrees. Off is really off on touch.
 - **Check.** `godot --headless --path . -s tools/steer_check.gd [-- stage]` drives with a slow simulated thumb and no rivals, and fails on a rebound, a wall touch on Light or Full, or a car that cannot finish.
-- **First race.** `main.gd` applies saved graphics before the first 3D frame. `_settle` `_settle` then draws the grid, every hidden effect once, 64 views of the course and the other camera behind the loading screen the grid, 64 views of the course and the other camera behind the loading screen, and waits until pipelines stop compiling (45 s at most). City probes over 400 m away stay hidden meanwhile, or they would keep a picture lit for the grid. Automatic quality keeps the old nine frames. The texture popping seen on an M1 iPad was not reproduced on a Mac.
+- **First race.** `main.gd` applies saved graphics before the first 3D frame. `_settle` then draws the grid, every hidden effect once, 64 views of the course and the other camera behind the loading screen, and gives the last pipelines up to 8 s. City probes over 400 m away stay hidden meanwhile, or they would keep a picture lit for the grid. Automatic quality keeps the old nine frames. The texture popping seen on an M1 iPad was not reproduced on a Mac.
 
 ## Motion, Drowned Coast and menus · 21 Dec 2026
 
