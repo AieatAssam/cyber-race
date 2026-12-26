@@ -35,6 +35,18 @@ const CORKSCREW_AXIS = 7.2
 const HEKLA_BREACH = 5200.
 const HEKLA_INTAKE = HEKLA_BREACH - 540.
 # The last heat shield opens onto the lake, past the chilled basalt bore.
+# Long builds call this between steps: it hands a frame back to the loading screen when the last one is getting old.
+var breathes:=false
+var _breath:=0
+func breathe():
+	if not breathes or Time.get_ticks_msec()-_breath<12: return
+	await get_tree().process_frame
+	_breath=Time.get_ticks_msec()
+# The same for a job on the worker threads.
+func finished(group:int):
+	while breathes and not WorkerThreadPool.is_group_task_completed(group): await get_tree().process_frame
+	WorkerThreadPool.wait_for_group_task_completion(group)
+
 func hekla_heat(s:float) -> float:
 	return smoothstep(HEKLA_INTAKE, HEKLA_BREACH + 100., s)
 

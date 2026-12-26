@@ -670,6 +670,7 @@ func build(route_node):
 	mats.marquee=ShaderMaterial.new()
 	mats.marquee.shader=preload("res://marquee.gdshader")
 	shell()
+	await track.breathe()
 	mats.leaf=ShaderMaterial.new()
 	mats.leaf.shader=load("res://foliage.gdshader")
 	mats.leaf_lod=ShaderMaterial.new()
@@ -682,6 +683,7 @@ func build(route_node):
 	mats.pink=metal("ff3684",3.35)
 	mats.guide=metal("ee7719",1.45)
 	load_models()
+	await track.breathe()
 	for key in ["ice","pink","red","amber","white"]:
 		var strip=ShaderMaterial.new()
 		strip.shader=preload("res://filament.gdshader")
@@ -694,22 +696,35 @@ func build(route_node):
 	filaments.stud_white=filaments.white
 
 	landmarks()
+	await track.breathe()
 	if DisplayServer.get_name()!="headless":
 		weather=preload("res://weather.gd").new()
 		add_child(weather)
 	specials()
+	await track.breathe()
 	road()
+	await track.breathe()
 	rail_ribbons()
+	await track.breathe()
 	transit()
+	await track.breathe()
 	habitats()
+	await track.breathe()
 	district()
+	await track.breathe()
 	promenades()
+	await track.breathe()
 	spectacles()
+	await track.breathe()
 	orbital()
+	await track.breathe()
 	assemble()
+	await track.breathe()
 	guidance()
+	await track.breathe()
 	box("dark",Transform3D.IDENTITY,Vector3(0,-15,-2200),Vector3(15000,4,15000))
 	flush_batches()
+	await track.breathe()
 
 # The middle stratum is a transfer level. Long glass trains cross the road
 # on suspended guideways. The upper terraces carry circumferential habitats.

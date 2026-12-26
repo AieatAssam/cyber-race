@@ -19,7 +19,7 @@ var grid_start_usec=0
 var grid_frames=0
 var buffer_tier=1
 var load_start=Time.get_ticks_msec()
-var shutter
+var shutter # the loading screen, loader.gd
 var verification_frames=PackedFloat32Array()
 # Renderer-measured GPU and CPU frame time (verify runs): headroom past a vsync/display cap.
 var render_gpu=PackedFloat32Array()
@@ -46,18 +46,25 @@ static var tour_time := 0.
 static var tour_points := 0
 var capture_dir="user://" if OS.has_feature("mobile") else "/tmp/"
 var shot_path=capture_dir+"strata-s%d.png"
-var _loading_label:Label
-var _loading_bar:ColorRect
 # One drawn frame per build step, so the loading screen shows where it is.
 func _loading(text:String,part:float):
-	if not _loading_label: return
-	_loading_label.text=text
-	_loading_bar.anchor_right=part
+	if not is_instance_valid(shutter): return
+	shutter.step(text,part)
 	await RenderingServer.frame_post_draw
+
+# With --profile-load, every frame the loading screen stood still for.
+func _watch():
+	var last:=Time.get_ticks_msec()
+	while is_instance_valid(shutter) and shutter.modulate.a==1.:
+		await get_tree().process_frame
+		var now:=Time.get_ticks_msec()
+		if now-last>100: print("Stall ",now-last," ms at ",now-load_start," ms, ",shutter.text)
+		last=now
 
 func _load_stamp(section:String):
 	if "--profile-load" in OS.get_cmdline_user_args():
-		print("Load ",stage," ",section," ",Time.get_ticks_msec()-load_start," ms")
+		# Pipelines queued by: mesh, surface, draw (the frame waited for it), specialisation (built in the background).
+		print("Load ",stage," ",section," ",Time.get_ticks_msec()-load_start," ms, pipelines ",PIPELINES.map(func(i): return RenderingServer.get_rendering_info(i)))
 
 func _ready():
 	process_mode=Node.PROCESS_MODE_ALWAYS
@@ -88,53 +95,12 @@ func _ready():
 		var loading_layer:=CanvasLayer.new()
 		loading_layer.layer=8
 		add_child(loading_layer)
-		shutter=ColorRect.new()
+		shutter=preload("res://loader.gd").new()
+		shutter.stage=stage
+		shutter.place=LOCATIONS[stage]
+		shutter.continues="START RACE" if Engine.has_meta("quick_start") else "CONTINUE"
 		loading_layer.add_child(shutter)
-		shutter.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		shutter.color=Color("030610")
-		shutter.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		# Fixed sizes in the 1600 x 900 reference canvas; the stretch mode scales them and the container keeps them centred at any aspect.
-		var stack:=VBoxContainer.new()
-		var centre:=CenterContainer.new()
-		shutter.add_child(centre)
-		centre.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		centre.add_child(stack)
-		stack.add_theme_constant_override("separation",0)
-		var brand:=TextureRect.new()
-		stack.add_child(brand)
-		brand.texture=preload("res://brand/strata.png")
-		brand.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
-		brand.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		brand.custom_minimum_size=Vector2(480,70)
-		var face:=SystemFont.new()
-		face.font_names=PackedStringArray(["Avenir Next","Helvetica Neue","Arial"])
-		face.font_weight=600
-		var tracked:=FontVariation.new()
-		tracked.base_font=face
-		tracked.spacing_glyph=3
-		var loading_label:=Label.new()
-		stack.add_child(loading_label)
-		loading_label.custom_minimum_size.y=96
-		loading_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-		loading_label.vertical_alignment=VERTICAL_ALIGNMENT_BOTTOM
-		loading_label.text="LOADING COURSE"
-		loading_label.add_theme_font_override("font",tracked)
-		loading_label.add_theme_font_size_override("font_size",15)
-		loading_label.add_theme_color_override("font_color",Color("4ff5fc"))
-		_loading_label=loading_label
-		var gap:=Control.new()
-		stack.add_child(gap)
-		gap.custom_minimum_size.y=12
-		var rail:=ColorRect.new()
-		stack.add_child(rail)
-		rail.color=Color("4ff5fc",.16)
-		rail.custom_minimum_size=Vector2(320,3)
-		rail.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
-		_loading_bar=ColorRect.new()
-		rail.add_child(_loading_bar)
-		_loading_bar.color=Color("4ff5fc")
-		_loading_bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_loading_bar.anchor_right=0.
+		if "--profile-load" in OS.get_cmdline_user_args(): _watch()
 		# Present the loading screen and let the old scene finish releasing its resources.
 		await RenderingServer.frame_post_draw
 		await get_tree().process_frame
@@ -189,7 +155,9 @@ func _ready():
 	sun.directional_shadow_blend_splits=true
 	quality(2 if "--ultra" in OS.get_cmdline_user_args() else 1)
 	await _loading("LAYING TRACK",.1)
+	if shutter: await _fetch()
 	track=load("res://track.gd").new()
+	track.breathes=shutter!=null
 	add_child(track)
 	track.build(seed_value,stage)
 	_load_stamp("track")
@@ -198,12 +166,15 @@ func _ready():
 	city.name="City"
 	env.ssao_radius=2.4
 	env.ssao_intensity=2.3
+	# Held still until the cars are in too: the build hands frames back to the loading screen as it goes.
+	city.process_mode=Node.PROCESS_MODE_DISABLED
 	add_child(city)
-	city.build(track)
+	await city.build(track)
 	if stage!="city" and DisplayServer.get_name()!="headless":
 		var scenery=preload("res://living_world.gd").new()
 		city.add_child(scenery)
 		scenery.build(track)
+		await track.breathe()
 		course_lighting=preload("res://course_lighting.gd").new()
 		city.add_child(course_lighting)
 		course_lighting.build(self,scenery)
@@ -225,6 +196,7 @@ func _ready():
 			for part in arg.get_slice("=",1).split(","):
 				for i in maxi(1,part.get_slice("x",1).to_int() if "x" in part else 1): shots.append(part.get_slice("x",0).to_int()+i)
 	if ResourceLoader.exists("res://race.gd") and ResourceLoader.exists("res://car.gd") and ResourceLoader.exists("res://car.glb"):
+		await _loading("ROLLING OUT THE GRID",.42)
 		race=load("res://race.gd").new()
 		race.track=track
 		add_child(race)
@@ -266,15 +238,91 @@ func _ready():
 		add_child(cam)
 		cam.transform=track.frame(0).translated_local(Vector3(0,2.6,6))
 		cam.fov=76
-	if _loading_label:
-		# The first 3D frame blocks while the driver builds pipelines (about 45 s on a phone after an install).
-		# Draw the label on a frame without 3D first, or the screen still says BUILDING through all of it.
-		get_viewport().disable_3d=true
-		await _loading("PREPARING SHADERS · LONGER ON FIRST LAUNCH",.9)
-		get_viewport().disable_3d=false
+	city.process_mode=Node.PROCESS_MODE_INHERIT
+	if shutter: await _compile()
 	set_process(true)
 	# Demos keep their capture and benchmark timing.
-	if _loading_label and console and not auto_quality and not race._demo: await _settle()
+	if shutter and console and not auto_quality and not race._demo: await _settle()
+
+# Load the big files on other threads, so the loading screen keeps moving.
+const MODELS={"city":["kits.glb","city/city_kit.glb"],"preserve":["kits.glb","nature/flora.glb","nature/preserve_kit.glb","nature/preserve_rock.glb","nature/preserve_tech.glb"],
+	"moon":["kits.glb","moon/moon_kit.glb","moon/moon_flora.glb","moon/moon_farm.glb"],"ocean":["ocean/ocean_kit.glb"],"hekla":["hekla/hekla_kit.glb"],"orbit":["orbit/orbit_kit.glb","orbit/orbit_ship.glb","orbit/orbit_range.glb"]}
+var fetched=[] # keeps them loaded until the location and cars have taken what they need
+func _fetch():
+	var waiting:=[]
+	for file in MODELS[stage]+["landmarks.glb","fleet.glb","car.glb","Sprint.glb","Helios.glb","Spectre.glb","Endurance.glb",stage+".gd","race.gd","hud.gd","console.gd","cabin.gd","living_world.gd","course_lighting.gd","district.gd"]:
+		if ResourceLoader.load_threaded_request("res://"+file)==OK: waiting.append("res://"+file)
+	var total:=waiting.size()
+	while waiting:
+		await get_tree().process_frame
+		for file in waiting.duplicate():
+			if ResourceLoader.load_threaded_get_status(file)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
+			fetched.append(ResourceLoader.load_threaded_get(file))
+			waiting.erase(file)
+		shutter.step("LOADING "+LOCATIONS[stage],.1+.1*(total-waiting.size())/total)
+
+# Compile the shaders before any of them is drawn. The first real 3D frame waits for every pipeline it needs, about
+# 45 s on a phone after an install, with the screen frozen. A tiny view of the same world that shows nothing makes the
+# engine queue them all on its worker threads instead, while the loading screen carries on.
+func _compile():
+	var view:=get_viewport()
+	view.disable_3d=true
+	await _loading("PREPARING SHADERS",.5)
+	if RenderingServer.get_current_rendering_method()!="gl_compatibility":
+		var scout:=SubViewport.new()
+		scout.size=Vector2i(64,64)
+		scout.world_3d=view.find_world_3d()
+		scout.use_taa=view.use_taa
+		scout.msaa_3d=view.msaa_3d
+		scout.render_target_update_mode=SubViewport.UPDATE_ALWAYS
+		var eye:=Camera3D.new()
+		eye.cull_mask=0
+		scout.add_child(eye)
+		# Real probes would draw the world into themselves here. One that sees nothing asks for the same shaders.
+		var probes: Array=get_node("City").find_children("*","ReflectionProbe",true,false).filter(func(n): return n.visible)
+		for n in probes: n.visible=false
+		eye.position=Vector3(0,-6000,0)
+		if probes:
+			var blind:=ReflectionProbe.new()
+			blind.cull_mask=0
+			blind.position=Vector3(0,-6000,-2)
+			scout.add_child(blind)
+		add_child(scout)
+		eye.current=true
+		var began:=Time.get_ticks_msec()
+		await _idle(240000,func(): shutter.step("PREPARING SHADERS",.5+.36*(1.-exp((began-Time.get_ticks_msec())/20000.))))
+		scout.queue_free()
+		for n in probes: if is_instance_valid(n): n.visible=true
+		_load_stamp("shaders")
+	await _loading("FINAL CHECKS",.88)
+	view.disable_3d=false
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_load_stamp("first frame")
+
+# Wait until no pipeline has been queued for a while and the last of them is built.
+# Compiles are counted as they are queued, so also wait for a task queued behind the last of them.
+func _idle(patience:int,each:=Callable()):
+	var give_up:=Time.get_ticks_msec()+patience
+	var built:=-1
+	var still:=0
+	var last_job:=-1
+	while Time.get_ticks_msec()<give_up:
+		await get_tree().process_frame
+		if each: each.call()
+		var now:=0
+		for info in PIPELINES: now+=RenderingServer.get_rendering_info(info)
+		if now!=built:
+			built=now
+			still=0
+			if last_job>=0: writes.append(last_job)
+			last_job=-1
+			continue
+		still+=1
+		if still<12: continue
+		if last_job<0: last_job=WorkerThreadPool.add_task(func(): pass)
+		elif WorkerThreadPool.is_task_completed(last_job): break
+	if last_job>=0: writes.append(last_job)
 
 # Behind the loading screen: draw the grid and the course ahead once, then wait until nothing is left to compile.
 # Otherwise the first race after an install swaps materials and stalls while it is being driven.
@@ -311,7 +359,7 @@ func _settle():
 				if n is GeometryInstance3D: n.extra_cull_margin=16384.
 			for n in quiet: if is_instance_valid(n): n.emitting=true
 		cam.global_transform=views[i]
-		_loading_bar.anchor_right=.9+.08*i/views.size()
+		shutter.step("FINAL CHECKS",.88+.1*i/views.size())
 		await get_tree().process_frame
 		if i==3:
 			for j in hidden.size():
@@ -324,6 +372,7 @@ func _settle():
 				n.emitting=false
 			stage_node.set_process(staged)
 			for n in cars: if is_instance_valid(n): n.set_physics_process(true)
+	_load_stamp("course")
 	cam.global_transform=home
 	# The other camera, so the first switch does not stall.
 	var cockpit: bool=race.bonnet
@@ -331,27 +380,10 @@ func _settle():
 	for i in 2: await get_tree().process_frame
 	race.bonnet=cockpit
 	for n in probes: if is_instance_valid(n): n.visible=true
-	# Compiles are counted as they are queued, so also wait for a task queued behind the last of them.
-	var give_up:=Time.get_ticks_msec()+45000
-	var built:=-1
-	var still:=0
-	var last_job:=-1
-	while Time.get_ticks_msec()<give_up:
-		await get_tree().process_frame
-		var now:=0
-		for info in PIPELINES: now+=RenderingServer.get_rendering_info(info)
-		if now!=built:
-			built=now
-			still=0
-			if last_job>=0: writes.append(last_job)
-			last_job=-1
-			continue
-		still+=1
-		if still<12: continue
-		if last_job<0: last_job=WorkerThreadPool.add_task(func(): pass)
-		elif WorkerThreadPool.is_task_completed(last_job): break
-	if last_job>=0: writes.append(last_job)
-	_loading_bar.anchor_right=1.
+	# What is still queued now only makes drawing faster, so it can finish during the menu or the countdown.
+	await _idle(8000)
+	_load_stamp("ready")
+	await shutter.finish(OS.get_cmdline_user_args().is_empty())
 	Engine.max_fps=limit
 	settling=false
 const PIPELINES=[RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW,RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION]

@@ -748,6 +748,7 @@ func build(route_node):
 		road()
 		return
 	load_assets()
+	await track.breathe()
 	var game=get_parent()
 	var sky=ShaderMaterial.new()
 	sky.shader=load("res://sky_moon.gdshader")
@@ -755,16 +756,24 @@ func build(route_node):
 	game.env.sky.sky_material=sky
 	game.env.sky.process_mode=Sky.PROCESS_MODE_QUALITY
 	_plan_chunks()
+	await track.breathe()
 	var started=Time.get_ticks_msec()
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(_chunk,_chunks.size()))
+	await track.finished(WorkerThreadPool.add_group_task(_chunk,_chunks.size()))
 	road()
 	tubes()
+	await track.breathe()
 	structures()
+	await track.breathe()
 	habitats()
+	await track.breathe()
 	forcefields()
+	await track.breathe()
 	life()
+	await track.breathe()
 	signs()
+	await track.breathe()
 	_assemble()
+	await track.breathe()
 	print("Moon built ms ",Time.get_ticks_msec()-started)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--look="):

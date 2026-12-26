@@ -212,6 +212,9 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple: -s -k "${pass}" "${keychain}" > /dev/null
           security list-keychains -d user -s "${keychain}" login.keychain-db
           echo "$(security find-identity -v "${keychain}" | tail -1)"
+      - name: Metal compiler for the shader baker
+        if: env.READY == 'true'
+        run: xcrun -sdk iphoneos metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Build signed iOS app
         if: env.READY == 'true'
         run: GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/store_build.sh ios "${RUNNER_TEMP}/ios.mobileprovision"

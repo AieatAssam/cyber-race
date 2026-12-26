@@ -104,11 +104,17 @@ func build(route):
 	_strip(-240,3200,road_material)
 	_strip(3152,13600,_lane)
 	_ship_kit(tex)
+	await track.breathe()
 	_companion(tex)
+	await track.breathe()
 	_cloud_decks(route)
+	await track.breathe()
 	_spaceport(tex)
+	await track.breathe()
 	_corridor()
+	await track.breathe()
 	_relics()
+	await track.breathe()
 	# Boards hung in the crown of a gate: metres along, centre above the road, title, half the gap they hang in.
 	for board in [[1000,16.9,"06  /  FLIGHT RIG",7.6],[1600,16.9,"MAGNETIC LAUNCH",7.6],[13000,20.1,"ORBITAL RELAY  /  06",10.2]]:
 		_section=floori(board[0]/500.)
@@ -129,6 +135,7 @@ func build(route):
 		label.visibility_range_end=420.
 		add_child(label)
 	_flush(self)
+	await track.breathe()
 	_terminal()
 	process_priority = 95
 
