@@ -183,7 +183,7 @@ func _draw():
 	if blend<1.: scene(last,1.)
 	scene(chapter,1. if views[last]==null else smoothstep(0.,1.,blend))
 	draw_texture_rect(shade,Rect2(0,size.y*.36,size.x,size.y*.64),false)
-	draw_texture_rect(shade,Rect2(0,size.y*.3,size.x,-size.y*.3),false,Color(1,1,1,.7))
+	draw_texture_rect(shade,Rect2(0,0,size.x,-size.y*.3),false,Color(1,1,1,.7)) # a negative height flips it in place
 	draw_words()
 
 func draw_words():
