@@ -140,7 +140,7 @@ func run(delta: float):
 		gates.append({"at":next_gate,"x":clampf(before+randf_range(-4.2,4.2),-3.6,3.6),"wall":count>=8 and randf()<.3,"done":false})
 		next_gate+=30.+pace*.25
 	for g in gates:
-		if g.done or g.at>travelled+4.: continue
+		if g.done or g.at>travelled+5.6: continue # level with the car
 		g.done=true
 		var off:=absf(car-g.x)
 		if g.wall:
@@ -184,8 +184,9 @@ func _draw():
 	draw_words()
 
 func draw_road():
-	for i in range(26,0,-1):
+	for i in range(26,-1,-1):
 		var a:=i*5.-fposmod(travelled,5.)+1.
+		if a+5.<1.4: continue
 		var b:=a+2.5
 		var fade:=clampf(1.-a/AHEAD,0.,1.)
 		draw_line(at(-REACH,0,a),at(REACH,0,a),Color(tint,.16*fade),1.5)
@@ -214,15 +215,15 @@ func draw_gates():
 			draw_polyline(posts,Color(color,fade),wide,true)
 
 func draw_car():
-	var z:=5.
+	var z:=6.6
 	var lean:=slide*.028
 	var shake:=sin(travelled*3.)*bump*.12
 	var p:=func(x: float,y: float,ahead:=0.)->Vector2: return at(car+shake+x,y+.42-x*lean,z+ahead)
 	var glow:=.55+.2*sin(travelled*.8)
 	for r in 4: draw_colored_polygon(PackedVector2Array([p.call(-1.-r*.1,-.34),p.call(1.+r*.1,-.34),p.call(.8,-.34,1.6),p.call(-.8,-.34,1.6)]),Color(tint,.09))
-	draw_colored_polygon(PackedVector2Array([p.call(-.92,-.12),p.call(.92,-.12),p.call(.34,.1,2.6),p.call(-.34,.1,2.6)]),Color("16233a"))
-	draw_colored_polygon(PackedVector2Array([p.call(-.92,-.12),p.call(-.78,.2),p.call(.78,.2),p.call(.92,-.12)]),Color("0b1424"))
-	draw_colored_polygon(PackedVector2Array([p.call(-.36,.2),p.call(-.24,.5,.5),p.call(.24,.5,.5),p.call(.36,.2)]),Color("29405f"))
+	draw_colored_polygon(PackedVector2Array([p.call(-.92,-.12),p.call(.92,-.12),p.call(.34,.1,2.6),p.call(-.34,.1,2.6)]),Color("2c4468"))
+	draw_colored_polygon(PackedVector2Array([p.call(-.92,-.12),p.call(-.78,.2),p.call(.78,.2),p.call(.92,-.12)]),Color("14233c"))
+	draw_colored_polygon(PackedVector2Array([p.call(-.36,.2),p.call(-.24,.5,.5),p.call(.24,.5,.5),p.call(.36,.2)]),Color("5479a6"))
 	draw_polyline(PackedVector2Array([p.call(-.98,.44),p.call(-.92,.36),p.call(.92,.36),p.call(.98,.44)]),tint,4.,true)
 	for x in [-.55,.55]:
 		draw_line(p.call(x-.24,.04),p.call(x+.24,.04),Color(tint,glow),9.,true)
@@ -250,13 +251,13 @@ func draw_words():
 	var foot:=area.end.y-40.*k
 	if ready_to_go:
 		var pulse:=.5+.5*sin(Time.get_ticks_msec()*.005)
-		button=Rect2(size.x*.5-190.*k,foot-92.*k,380.*k,96.*k)
+		button=Rect2(right-380.*k,foot-92.*k,380.*k,96.*k)
 		draw_rect(button,Color(tint,.85+.15*pulse))
 		label(continues,button.get_center()+Vector2(0,12.*k),34.*k,INK,HORIZONTAL_ALIGNMENT_CENTER,true)
 		return
 	if not played:
 		var touch:=DisplayServer.is_touchscreen_available()
-		label("DRAG LEFT OR RIGHT TO STEER THROUGH THE GATES" if touch else "STEER THROUGH THE GATES WITH THE ARROW KEYS OR STICK",Vector2(size.x*.5,foot-96.*k),27.*k,WHITE,HORIZONTAL_ALIGNMENT_CENTER,true)
+		label("DRAG LEFT OR RIGHT TO STEER THROUGH THE GATES" if touch else "STEER THROUGH THE GATES WITH THE ARROW KEYS OR STICK",Vector2(size.x*.5,size.y*.28),27.*k,WHITE,HORIZONTAL_ALIGNMENT_CENTER,true)
 	label(text,Vector2(left,foot-22.*k),21.*k,WHITE)
 	label("%d%%"%roundi(shown*100.),Vector2(right,foot-22.*k),21.*k,WHITE,HORIZONTAL_ALIGNMENT_RIGHT)
 	if first: label("First visit takes longer. Next time is quicker.",Vector2(size.x*.5,foot-22.*k),21.*k,Color(WHITE,.75),HORIZONTAL_ALIGNMENT_CENTER)
