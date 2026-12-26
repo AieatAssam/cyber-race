@@ -2436,6 +2436,7 @@ func build(route_node):
 		_placed.clear()
 		return
 	load_assets()
+	await track.breathe()
 	for rule in RULES:
 		var names=rule[0].filter(func(id): return models.has(id) or id not in OPTIONAL)
 		if names.is_empty(): continue
@@ -2457,8 +2458,11 @@ func build(route_node):
 	game.env.volumetric_fog_length=150.
 	game.env.volumetric_fog_anisotropy=.55
 	_plan_falls()
+	await track.breathe()
 	_plan_herds()
+	await track.breathe()
 	_plan_chunks()
+	await track.breathe()
 	var started=Time.get_ticks_msec()
 	var cacheable:bool=track.course_seed==2062 and not OS.has_feature("web")
 	var key:=_terrain_key()
@@ -2467,15 +2471,21 @@ func build(route_node):
 	if not cached: terrain_job=WorkerThreadPool.add_group_task(_build,_results.size())
 	road()
 	tunnel()
+	await track.breathe()
 	if not cached:
-		WorkerThreadPool.wait_for_group_task_completion(terrain_job)
+		await track.finished(terrain_job)
 		if cacheable: _save_terrain(key)
 	elif "--profile-load" in OS.get_cmdline_user_args(): print("Preserve terrain cache hit")
 	structures()
+	await track.breathe()
 	_assemble()
+	await track.breathe()
 	river()
+	await track.breathe()
 	shafts()
+	await track.breathe()
 	_wet()
+	await track.breathe()
 	print("Preserve built ms ",Time.get_ticks_msec()-started)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--look="):

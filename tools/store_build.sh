@@ -29,7 +29,7 @@ ios)
 	for d in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
 		mkdir -p "$d"; cp "$profile" "$d/$uuid.mobileprovision"
 	done
-	"$godot" --headless --audio-driver Dummy --export-release iOS "$out/ios/strata-2062.xcodeproj"
+	GODOT="$godot" sh tools/bake.sh iOS "$out/ios/strata-2062.xcodeproj"
 	cd "$out/ios"
 	xcodebuild -quiet -project strata-2062.xcodeproj -scheme strata-2062 -configuration Release \
 		-destination 'generic/platform=iOS' -derivedDataPath derived -archivePath strata.xcarchive \
@@ -50,7 +50,7 @@ mac)
 	pkg_id=$(identity "3rd Party Mac Developer Installer")
 	test -n "$pkg_id" || { echo "No Mac installer certificate in the keychain"; exit 1; }
 	app="$out/mac/STRATA 2062.app"
-	"$godot" --headless --audio-driver Dummy --export-release macOS "$app"
+	GODOT="$godot" sh tools/bake.sh macOS "$app"
 	# Keep the sandbox entitlements from the export preset and add the two TestFlight and the store look for.
 	ent="$tmp/entitlements.plist"
 	codesign -d --entitlements - --xml "$app" > "$ent" 2>/dev/null

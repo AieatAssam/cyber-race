@@ -4,6 +4,11 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send this branch's iPhone build to TestFlight only. Publishes no release.
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -34,7 +39,7 @@ jobs:
           rm godot.zip templates.tpz
       - name: Version (vYYYY.M.D.N, N restarts each day)
         id: version
-        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' || inputs.testflight
         run: |
           re='v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}'
           tags=$(git ls-remote --tags origin 'v*')
@@ -88,7 +93,7 @@ jobs:
           name: builds
           path: dist/
       - name: Attach builds to release
-        if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+        if: ${{ !inputs.testflight && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main') }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -107,7 +112,7 @@ jobs:
   # Unsigned IPA for sideloading (AltStore, Sideloadly, TrollStore): those tools sign it on install.
   ios:
     needs: export
-    if: needs.export.outputs.tag != ''
+    if: ${{ needs.export.outputs.tag != '' && !inputs.testflight }}
     runs-on: macos-latest
     timeout-minutes: 45
     continue-on-error: true
@@ -161,7 +166,7 @@ jobs:
     needs: export
     if: needs.export.outputs.tag != ''
     runs-on: xcode-27 # Apple requires the iOS 27 SDK for uploads from April 2027
-    timeout-minutes: 90
+    timeout-minutes: 300
     env:
       GODOT_VERSION: 4.8-stable
       TEMPLATES_DIR: 4.8.stable
@@ -205,22 +210,26 @@ jobs:
           keychain="${RUNNER_TEMP}/signing.keychain-db"
           pass=$(uuidgen)
           security create-keychain -p "${pass}" "${keychain}"
-          security set-keychain-settings -lut 7200 "${keychain}"
+          security set-keychain-settings -lut 18000 "${keychain}"
           security unlock-keychain -p "${pass}" "${keychain}"
           security import "${RUNNER_TEMP}/certs.p12" -P "${CERTS_PASSWORD}" -k "${keychain}" -T /usr/bin/codesign -T /usr/bin/productbuild > /dev/null
           rm "${RUNNER_TEMP}/certs.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "${pass}" "${keychain}" > /dev/null
           security list-keychains -d user -s "${keychain}" login.keychain-db
           echo "$(security find-identity -v "${keychain}" | tail -1)"
+      - name: Metal compiler for the shader baker
+        if: env.READY == 'true'
+        run: xcrun -sdk iphoneos metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Build signed iOS app
         if: env.READY == 'true'
         run: GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/store_build.sh ios "${RUNNER_TEMP}/ios.mobileprovision"
       - name: Build signed Mac app
-        if: env.READY == 'true'
+        if: ${{ env.READY == 'true' && !inputs.testflight }}
         run: GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/store_build.sh mac "${RUNNER_TEMP}/mac.provisionprofile"
-      - name: Upload both to TestFlight
+      - name: Upload to TestFlight
         if: env.READY == 'true'
         env:
+          FILES: build/store/strata-2062.ipa ${{ !inputs.testflight && 'build/store/strata-2062.pkg' || '' }}
           KEY: ${{ secrets.ASC_KEY_P8 }}
           KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ISSUER: ${{ secrets.ASC_ISSUER_ID }}
@@ -231,7 +240,7 @@ jobs:
           mkdir -p "${API_PRIVATE_KEYS_DIR}"
           printf '%s\n' "${KEY}" > "${API_PRIVATE_KEYS_DIR}/AuthKey_${KEY_ID}.p8"
           failed=0
-          for f in build/store/strata-2062.ipa build/store/strata-2062.pkg; do
+          for f in ${FILES}; do
             # altool has been known to report an error and still exit 0, so read what it says too.
             xcrun altool --upload-package "${f}" --api-key "${KEY_ID}" --api-issuer "${ISSUER}" 2>&1 | tee upload.log || failed=1
             if grep -q "ERROR" upload.log; then failed=1; fi
@@ -247,7 +256,7 @@ jobs:
   # download from the export job stays. Needs the APPLE_DEVID_* and ASC_* repository secrets.
   notarise:
     needs: export
-    if: needs.export.outputs.tag != ''
+    if: ${{ needs.export.outputs.tag != '' && !inputs.testflight }}
     runs-on: macos-latest
     timeout-minutes: 60
     env:

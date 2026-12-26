@@ -10,3 +10,4 @@ nature/polyhaven/*
 !nature/polyhaven/.gdignore
 __pycache__/
 tools/audio_raw/
+shader_bake.tres

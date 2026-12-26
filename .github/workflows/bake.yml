@@ -1,0 +1,36 @@
+# Proves on a Mac that the App Store export still carries compiled shaders. Signs and uploads nothing.
+name: Baked shaders
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [export_presets.cfg, tools/bake.sh, tools/bake_list.gd, .github/workflows/bake.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  bake:
+    runs-on: xcode-27
+    timeout-minutes: 150
+    env:
+      GODOT_VERSION: 4.8-stable
+      TEMPLATES_DIR: 4.8.stable
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Godot and export templates
+        run: |
+          base="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}"
+          curl -fsSL -o godot.zip "${base}/Godot_v${GODOT_VERSION}_macos.arm64.zip"
+          unzip -q godot.zip && ls -d Godot*.app && mv Godot*.app Godot.app 2>/dev/null || true
+          curl -fsSL -o templates.tpz "${base}/Godot_v${GODOT_VERSION}_export_templates.tpz"
+          mkdir -p "$HOME/Library/Application Support/Godot/export_templates"
+          unzip -q templates.tpz && mv templates "$HOME/Library/Application Support/Godot/export_templates/${TEMPLATES_DIR}"
+          rm godot.zip templates.tpz
+      - name: Metal compiler
+        run: xcrun -sdk iphoneos metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Import assets
+        run: Godot.app/Contents/MacOS/Godot --headless --audio-driver Dummy --import
+      - name: Export the iPhone project with compiled shaders
+        run: |
+          mkdir -p build/ios
+          GODOT="${PWD}/Godot.app/Contents/MacOS/Godot" sh tools/bake.sh iOS build/ios/strata-2062.xcodeproj
