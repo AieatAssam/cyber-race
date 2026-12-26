@@ -191,7 +191,7 @@ Check the [latest release](https://github.com/AieatAssam/cyber-race/releases/lat
 - **Windows and Linux** (x86-64): extract the ZIP and run the game.
 - **macOS**: extract the universal app from its ZIP. If macOS blocks it, that release was not notarised by Apple. You can allow it in **System Settings → Privacy & Security**.
 - **Android**: install the debug-signed APK when available.
-- **iOS**: the GitHub release can include an unsigned IPA for sideloading. You need to sign it before installation.
+- **iOS**: needs iOS or iPadOS 17 or later. The GitHub release can include an unsigned IPA for sideloading. You need to sign it before installation.
 
 A separate release job builds signed iOS and macOS packages for TestFlight when the Apple signing and App Store Connect credentials are configured.
 
