@@ -244,22 +244,21 @@ func _ready():
 	# Demos keep their capture and benchmark timing.
 	if shutter and console and not auto_quality and not race._demo: await _settle()
 
-# Load the big files on other threads, so the loading screen keeps moving.
+# Load the big files on one other thread, so the loading screen keeps moving. Not with load_threaded_request: that uses the
+# engine's worker threads, and a mesh whose shader is still compiling makes its loader wait for those same threads. Several at
+# once held all of them, and loading never ended.
 const MODELS={"city":["kits.glb","city/city_kit.glb"],"preserve":["kits.glb","nature/flora.glb","nature/preserve_kit.glb","nature/preserve_rock.glb","nature/preserve_tech.glb"],
 	"moon":["kits.glb","moon/moon_kit.glb","moon/moon_flora.glb","moon/moon_farm.glb"],"ocean":["ocean/ocean_kit.glb"],"hekla":["hekla/hekla_kit.glb"],"orbit":["orbit/orbit_kit.glb","orbit/orbit_ship.glb","orbit/orbit_range.glb"]}
 var fetched=[] # keeps them loaded until the location and cars have taken what they need
 func _fetch():
-	var waiting:=[]
-	for file in MODELS[stage]+["landmarks.glb","fleet.glb","car.glb","Sprint.glb","Helios.glb","Spectre.glb","Endurance.glb",stage+".gd","race.gd","hud.gd","console.gd","cabin.gd","living_world.gd","course_lighting.gd","district.gd"]:
-		if ResourceLoader.load_threaded_request("res://"+file)==OK: waiting.append("res://"+file)
-	var total:=waiting.size()
-	while waiting:
+	var files: Array=MODELS[stage]+["landmarks.glb","fleet.glb","car.glb","Sprint.glb","Helios.glb","Spectre.glb","Endurance.glb",stage+".gd","race.gd","hud.gd","console.gd","cabin.gd","living_world.gd","course_lighting.gd","district.gd"]
+	var fetcher:=Thread.new()
+	fetcher.start(func():
+		for file in files: fetched.append(load("res://"+file)))
+	while fetcher.is_alive():
 		await get_tree().process_frame
-		for file in waiting.duplicate():
-			if ResourceLoader.load_threaded_get_status(file)==ResourceLoader.THREAD_LOAD_IN_PROGRESS: continue
-			fetched.append(ResourceLoader.load_threaded_get(file))
-			waiting.erase(file)
-		shutter.step("LOADING "+LOCATIONS[stage],.1+.1*(total-waiting.size())/total)
+		shutter.step("LOADING "+LOCATIONS[stage],.1+.1*fetched.size()/files.size())
+	fetcher.wait_to_finish()
 
 # Compile the shaders before any of them is drawn. The first real 3D frame waits for every pipeline it needs, about
 # 45 s on a phone after an install, with the screen frozen. A tiny view of the same world that shows nothing makes the
