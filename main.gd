@@ -273,6 +273,10 @@ func _compile():
 		scout.world_3d=view.find_world_3d()
 		scout.use_taa=view.use_taa
 		scout.msaa_3d=view.msaa_3d
+		# The upscaler decides whether the scene draws motion vectors, which needs its own set of shaders.
+		scout.scaling_3d_mode=view.scaling_3d_mode
+		scout.scaling_3d_scale=view.scaling_3d_scale
+		scout.screen_space_aa=view.screen_space_aa
 		scout.render_target_update_mode=SubViewport.UPDATE_ALWAYS
 		var eye:=Camera3D.new()
 		eye.cull_mask=0
