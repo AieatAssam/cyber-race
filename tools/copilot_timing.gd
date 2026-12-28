@@ -44,6 +44,7 @@ func check():
 	race._demo = false   # set only now, so no player save is read or written
 	while race.distance < 12900. and race.elapsed < 200.:
 		await physics_frame
+		race.health = 1. # a hull warning rightly comes before any other line, and rivals' knocks vary
 	race.set_physics_process(false)
 	print("== ", track.stage, "  ", snappedf(race.elapsed,.1), " s, ", radio.said.size(), " lines")
 	for l in radio.said: print("SAID %-20s %5.1f s  %5d m to %5d m" % [l[0], l[1], l[2], l[4]])

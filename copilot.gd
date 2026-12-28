@@ -72,7 +72,10 @@ func _init(owner_race):
 	race = owner_race
 	var track = race.track
 	ahead = AHEAD[track.stage].duplicate()
-	for span in track.flux_spans: ahead.append([span[0], "vo_jump_ahead", "JUMP AHEAD", .7])
+	for span in track.flux_spans:
+		# A jump matters more than the airlock just before it, and there is only time for one call.
+		ahead = ahead.filter(func(cue): return cue[0] <= span[0]-100. or cue[0] > span[0])
+		ahead.append([span[0], "vo_jump_ahead", "JUMP AHEAD", .7])
 	here = HERE.get(track.stage, [])
 	var limit: float = SHARP[track.stage]
 	var last := -999.
@@ -109,7 +112,7 @@ func update():
 	var v: float = maxf(race.speed, 60.)
 	var radio = race.sound
 	for cue in ahead:
-		if s >= cue[0]-_reach(cue[1], cue[3]) and s < cue[0]-v*.8: radio.speak(cue[1], cue[2], 3, 2.5 if cue[1] == "vo_jump_ahead" else 8., .05)
+		if s >= cue[0]-_reach(cue[1], cue[3]) and s < cue[0]-v*.8: radio.speak(cue[1], cue[2], 3, 1.2 if cue[1] == "vo_jump_ahead" else 8., .05)
 	for cue in here:
 		if s >= cue[0] and s < cue[0]+70.: radio.speak(cue[1], cue[2], 2, 120., 6.)
 	for turn in turns:
