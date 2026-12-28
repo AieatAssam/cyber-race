@@ -774,7 +774,7 @@ func _moon_mix(delta: float, s: float, v: float, racing: bool):
 			_play(moon_cues["sfx_mn_airlock_out"])
 			_play(moon_cues["sfx_mn_klaxon"])
 			klaxon_left = 1.5
-			speak("vo_mn_vacuum", "OUTER DOOR OPEN  //  VACUUM  //  EXTERNAL AUDIO OFF", 3, 15.)
+			speak("vo_mn_vacuum", "OUTER DOOR OPEN  //  VACUUM  //  EXTERNAL AUDIO OFF", 2, 15.)
 		else:
 			moon_cues["sfx_mn_airlock_in"].pitch_scale = 1.
 			moon_cues["sfx_mn_airlock_in"].volume_db = 0.

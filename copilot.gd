@@ -35,8 +35,8 @@ const AHEAD = {
 	"hekla": [
 		[2300., "vo_hk_crevasse", "CREVASSE AHEAD  //  WE ARE GOING UNDER THE GLACIER", .6],
 		[5200., "vo_hk_breach", "THERMAL BOUNDARY  //  BRACE FOR BREAKTHROUGH", .3],
-		[6360., "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE", .6],
-		[8200., "vo_hk_tube", "MAGMA TUBE  //  LAVA RISING ON THE RIGHT", .4],
+		[6360., "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE", .9],
+		[8200., "vo_hk_tube", "MAGMA TUBE  //  LAVA RISING ON THE RIGHT", 1.3],
 		[9880., "vo_hk_rail", "LAUNCH RAIL CHARGED  //  RIDE THE ERUPTION", .3],
 		[10600., "vo_jump", "ERUPTION LAUNCH AHEAD  //  MAGNETIC LAUNCH ARMED", .7]],
 	"orbit": [
@@ -99,7 +99,9 @@ func _reach(id: String, spare := 0.) -> float:
 func in_the_way(length: float) -> bool:
 	var v: float = maxf(race.speed, 60.)
 	for cue in ahead:
-		if race.distance < cue[0]-v*.8 and not race.sound.said_lately(cue[1]) and race.distance+v*(length+.3) > cue[0]-_reach(cue[1], cue[3]): return true
+		var due: float = cue[0]-_reach(cue[1], cue[3])
+		if race.distance >= due and (race.distance >= cue[0]-v*.8 or race.sound.said_lately(cue[1])): continue
+		if race.distance+v*(length+.3) > due: return true
 	return false
 
 func update():
@@ -107,18 +109,18 @@ func update():
 	var v: float = maxf(race.speed, 60.)
 	var radio = race.sound
 	for cue in ahead:
-		if s >= cue[0]-_reach(cue[1], cue[3]) and s < cue[0]-v*.8: radio.speak(cue[1], cue[2], 3, 8., .05)
+		if s >= cue[0]-_reach(cue[1], cue[3]) and s < cue[0]-v*.8: radio.speak(cue[1], cue[2], 3, 2.5 if cue[1] == "vo_jump_ahead" else 8., .05)
 	for cue in here:
 		if s >= cue[0] and s < cue[0]+70.: radio.speak(cue[1], cue[2], 2, 120., 6.)
 	for turn in turns:
 		var id := "vo_turn_left" if turn[1] > 0. else "vo_turn_right"
-		if s >= turn[0]-_reach(id, .7) and s < turn[0]-v:
+		if s >= turn[0]-_reach(id, 1.5) and s < turn[0]-_reach(id):
 			radio.speak(id, "SHARP LEFT AHEAD" if turn[1] > 0. else "SHARP RIGHT AHEAD", 2, 7.5, .05)
 			break
 		# A boost pad call must not talk over a turn that is about to be called.
-		if s < turn[0]-_reach(id, .7) and s+_reach("vo_boost_pad", .3) > turn[0]-_reach(id, .7) and not radio.said_lately(id): return
+		if s < turn[0]-_reach(id, 1.5) and s+_reach("vo_boost_pad", .3) > turn[0]-_reach(id, 1.5) and not radio.said_lately(id): return
 	for strip in race.track.STRIPS:
-		if s < strip-_reach("vo_boost_pad", 1.8) or s >= strip-v: continue
+		if s < strip-_reach("vo_boost_pad", 2.2) or s >= strip-_reach("vo_boost_pad"): continue
 		var lanes := []
 		for pad in race.track.PADS:
 			if absf(pad[0]-strip) < 30.:
