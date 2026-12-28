@@ -10,6 +10,9 @@ const VIEWS={
 	"ocean":[[2500.,220.,90.,500.,0.,20.,60.],[7000.,-60.,20.,200.,0.,5.,65.],[10500.,-220.,90.,500.,0.,20.,60.]],
 	"hekla":[[500.,-220.,90.,500.,0.,20.,60.],[6500.,55.,35.,400.,-30.,10.,65.],[12500.,220.,90.,500.,0.,20.,60.]],
 	"orbit":[[500.,220.,90.,500.,0.,20.,60.],[8750.,90.,40.,260.,0.,0.,50.],[12500.,220.,90.,450.,0.,0.,55.]]}
+# The haze is tuned for a driver near the ground. Seen from up here, across kilometres, it turns some views milky.
+# How much of the distance haze each view keeps; below 1 the fog near the camera goes as well.
+const HAZE={"city":[1.,1.,.25],"preserve":[.25,.25,.25],"moon":[1.,1.,0.],"orbit":[0.,1.,1.]}
 func frames(n):
 	for i in n: await process_frame
 func _initialize():
@@ -58,11 +61,21 @@ func run():
 		cam.fov=v[6]
 		cam.make_current()
 		await frames(int(OS.get_environment("SETTLE")) if OS.has_environment("SETTLE") else 60)
+		var haze: float=HAZE[g.stage][i] if named and HAZE.has(g.stage) else 1.
+		if haze<1.:
+			g.set_process(false) # it sets the haze again every frame
+			g.env.volumetric_fog_enabled=false
+			g.env.fog_density*=haze
+			g.env.fog_sun_scatter*=haze
+			await frames(30)
 		await RenderingServer.frame_post_draw
 		var img:=root.get_texture().get_image()
 		img.convert(Image.FORMAT_RGB8)
 		if named: img.save_webp("%s/%s-%d.webp"%[dir,g.stage,i+1],true,.86)
 		else: img.save_jpg("%s/%s-%05d-%d-%d.jpg"%[dir,g.stage,int(v[0]),int(v[1]),int(v[2])],.9)
+		if haze<1.:
+			g.env.volumetric_fog_enabled=true
+			g.set_process(true)
 		print("View ",g.stage," ",v)
 	await r.sound.shutdown()
 	quit()
