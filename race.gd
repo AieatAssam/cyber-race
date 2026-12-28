@@ -83,12 +83,9 @@ const REBUILD_SECONDS := 2.4
 var wreck_zones := Vector4.ZERO
 var repair_progress: float:
 	get: return 1. - wreck_timer / REBUILD_SECONDS
+var copilot
 var _vo_online_done := false
-var _vo_wall_in_done := false
-var _vo_wall_out_done := false
-var _vo_jump_done := false
 var _vo_final_done := false
-var _vo_last_strip_idx := -1
 var _vo_hull_warned := false
 var sling := 0.
 var turbo := 0.
@@ -149,6 +146,7 @@ func _ready():
 		for car in opponents: car.visible = not trial
 	_reset_race()
 	if ResourceLoader.exists("res://audio.gd"):
+		copilot = preload("res://copilot.gd").new(self)
 		sound = load("res://audio.gd").new()
 		add_child(sound)
 
@@ -449,11 +447,7 @@ func _reset_race() -> void:
 	wreck_timer = 0.0
 	wreck_zones = Vector4.ZERO
 	_vo_online_done = false
-	_vo_wall_in_done = false
-	_vo_wall_out_done = false
-	_vo_jump_done = false
 	_vo_final_done = false
-	_vo_last_strip_idx = -1
 	_vo_hull_warned = false
 	place = AI_COUNT + 1
 	elapsed = 0.0
@@ -743,7 +737,7 @@ func _drive_player(delta: float) -> void:
 		if sound and not calibrating:
 			sound.cue("tier", 1)
 			if not _demo and elapsed > 1.2:
-				sound.speak("vo_boost_ready", "TURBO RECHARGED", 2, 8.5)
+				sound.speak("vo_boost_ready", "TURBO RECHARGED", 1, 8.5)
 	_prev_boost_ready = boost_ready
 	_prev_boost_segs = cur_segs
 
@@ -751,16 +745,8 @@ func _drive_player(delta: float) -> void:
 		if not _vo_online_done and elapsed >= 0.45:
 			_vo_online_done = true
 			sound.speak("vo_online", "SYSTEMS ONLINE  //  COPILOT ACTIVE", 1, 30.0)
-		if not _vo_wall_in_done and distance >= track.WALL_START - 35.0:
-			_vo_wall_in_done = true
-			sound.speak("vo_wall_engage", "ELECTROADHESION ENGAGED  //  VERTICAL WALL", 3, 20.0)
-		elif not _vo_wall_out_done and distance >= track.WALL_END - 20.0:
-			_vo_wall_out_done = true
-			sound.speak("vo_wall_release", "ELECTROADHESION DISENGAGED", 2, 20.0)
-		elif not _vo_jump_done and distance >= track.GAP_START - 190.0:
-			_vo_jump_done = true
-			sound.speak("vo_jump", ("RELAY GAP" if track.stage == "orbit" else "TOWER GAP" if track.stage == "city" else ("COPERNICUS LOW-G LEAP" if track.stage == "moon" else ("SURFACE BREACH" if track.stage == "ocean" else ("ERUPTION LAUNCH" if track.stage == "hekla" else "WATERFALL GORGE")))) + " AHEAD  //  MAGNETIC LAUNCH ARMED", 3, 20.0)
-		elif not _vo_final_done and distance >= 12000.0:
+		copilot.update()
+		if not _vo_final_done and distance >= 12000.0:
 			_vo_final_done = true
 			sound.speak("vo_final_km", "FINAL KILOMETRE", 2, 20.0)
 		elif health < 0.35 and not _vo_hull_warned:
@@ -768,50 +754,6 @@ func _drive_player(delta: float) -> void:
 			sound.speak("vo_hull_warn", "WARNING  //  HULL INTEGRITY CRITICAL", 3, 14.0)
 		elif health >= 0.50:
 			_vo_hull_warned = false
-		for s_idx in track.STRIPS.size():
-			var s_strip: float = track.STRIPS[s_idx]
-			if s_idx > _vo_last_strip_idx and distance >= s_strip - 175.0 and distance < s_strip - 25.0:
-				_vo_last_strip_idx = s_idx
-				var lanes := []
-				for pad in track.PADS:
-					if absf(pad[0] - s_strip) < 30.0:
-						var l: String = "LEFT" if pad[1] < -1.0 else ("RIGHT" if pad[1] > 1.0 else "CENTRE")
-						if l not in lanes: lanes.append(l)
-				sound.speak("vo_boost_pad", "BOOST PAD AHEAD  //  " + " + ".join(lanes), 1, 11.0)
-				break
-		if track.stage == "moon":
-			# Moon callouts (recorded vo_mn_* lines; subtitles only if a clip is missing).
-			for w in track.VACUUM:
-				if distance >= w[0] - 120.0 and distance < w[0] - 40.0:
-					sound.speak("vo_mn_airlock", "AIRLOCK AHEAD  //  CYCLING OUTER DOOR", 2, 15.0)
-			if distance >= 300.0 and distance < 420.0:
-				sound.speak("vo_mn_low_g", "LUNAR GRAVITY 1.62  //  TYRE LOAD DOWN  //  BRAKE EARLY", 1, 120.0)
-			for c in [3200.0, 9180.0]:
-				if distance >= c and distance < c + 60.0:
-					sound.speak("vo_mn_crater", "CRATER PLUNGE  //  HOLD THE LINE", 1, 45.0)
-			if distance >= 4450.0 and distance < 4520.0:
-				sound.speak("vo_mn_dust", "DUNE SEA  //  REGOLITH ON THE DECK", 1, 60.0)
-			if distance >= 7000.0 and distance < 7060.0:
-				sound.speak("vo_mn_mass_driver", "MASS DRIVER OVERHEAD", 2, 60.0)
-		if track.stage == "hekla":
-			# Hekla callouts, recorded as vo_hk_* (vo_hk_hop is subtitle only until recorded).
-			for c in [[320.0, "vo_hk_tundra", "POLAR NIGHT  //  ICE ON THE DECK  //  GRIP DOWN"], [2200.0, "vo_hk_crevasse", "CREVASSE AHEAD  //  WE ARE GOING UNDER THE GLACIER"], [3100.0, "vo_hk_glacier", "GLACIER INTERIOR  //  LIGHTS ON"], [track.HEKLA_BREACH - 330.0, "vo_hk_breach", "THERMAL BOUNDARY  //  BRACE FOR BREAKTHROUGH"], [track.HEKLA_BREACH + 180.0, "vo_hk_foundry", "HEKLA FOUNDRY  //  HEAT SHIELD HOLDING  //  UPDRAFT ON THE VIADUCT"], [6100.0, "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE"], [8150.0, "vo_hk_tube", "MAGMA TUBE  //  LAVA RISING ON THE RIGHT"], [9820.0, "vo_hk_rail", "LAUNCH RAIL CHARGED  //  RIDE THE ERUPTION"], [11050.0, "vo_hk_summit", "CALDERA RIM  //  OBSERVATORY AT THE LINE"]]:
-				if distance >= c[0] and distance < c[0] + 70.0:
-					sound.speak(c[1], c[2], 2, 120.0)
-		if track.stage == "ocean":
-			# Ocean callouts, recorded as vo_oc_*.
-			for c in [[300.0, "vo_oc_storm", "STORM SURGE ON THE SEA WALL  //  SPRAY ON THE DECK"], [track.OCEAN_PORTAL - 180.0, "vo_oc_dive", "DIVE TUNNEL AHEAD  //  GOING UNDER"], [4100.0, "vo_oc_deep", "WE ARE UNDER  //  HULL PRESSURE NOMINAL"], [6600.0, "vo_oc_drowned", "THE OLD COAST CITY  //  WHAT THE SEA TOOK"], [8250.0, "vo_oc_trench", "TRENCH DIVE  //  LIGHTS ARE ALL WE HAVE"], [1800.0, "vo_oc_wall_gap", "SEA WALL BREACHED  //  JUMP THE GAP"], [4250.0, "vo_oc_corkscrew", "CORKSCREW AHEAD  //  ADHESION LOCKED  //  ROLL WITH IT"], [9550.0, "vo_oc_ascent", "LAUNCH SHAFT  //  VERTICAL CLIMB  //  FULL POWER TO THE SURFACE"], [10900.0, "vo_oc_city", "WELCOME TO HALCYON  //  RING ROAD TO THE LINE"]]:
-				if distance >= c[0] and distance < c[0] + 70.0:
-					sound.speak(c[1], c[2], 2, 120.0)
-		if (distance < track.WALL_START - 200.0 or distance > track.WALL_END) and (distance < track.GAP_START - 220.0 or distance > track.GAP_END):
-			var f_look1: Transform3D = track.frame(minf(track.length_m, distance + 150.0))
-			var f_look2: Transform3D = track.frame(minf(track.length_m, distance + 185.0))
-			var ahead_bend: float = _bend(f_look1, f_look2) / 35.0
-			if absf(ahead_bend) > 0.0046:
-				if ahead_bend > 0.0:
-					sound.speak("vo_turn_left", "SHARP LEFT AHEAD", 1, 7.5)
-				else:
-					sound.speak("vo_turn_right", "SHARP RIGHT AHEAD", 1, 7.5)
 
 	var was = boosting
 	boosting = manual or turbo > 0. or sling > 0.

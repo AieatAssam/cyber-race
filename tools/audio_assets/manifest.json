@@ -662,7 +662,7 @@
  },
  "vo_hk_foundry": {
   "kind": "voice",
-  "seconds": 4.8,
+  "seconds": 2.74,
   "source": "elevenlabs",
   "stage": "hekla",
   "via": "recorded by the coordinator in the Ava copilot voice"

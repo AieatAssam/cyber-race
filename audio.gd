@@ -244,7 +244,7 @@ func _ready():
 	fx.stream.polyphony=24
 	add_child(fx)
 	_fx=fx
-	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_dive", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop"]:
+	for id in ["vo_online", "vo_turn_left", "vo_turn_right", "vo_boost_pad", "vo_boost_ready", "vo_wall_engage", "vo_wall_release", "vo_jump", "vo_hull_warn", "vo_final_km", "vo_pr_online", "vo_pr_old_growth", "vo_pr_wetlands", "vo_pr_meadow", "vo_pr_overpass", "vo_pr_canyon", "vo_pr_seed_vault", "vo_pr_jump", "vo_pr_glacier", "vo_mn_online", "vo_mn_airlock", "vo_mn_vacuum", "vo_mn_pressure", "vo_mn_low_g", "vo_mn_crater", "vo_mn_mass_driver", "vo_mn_dust", "vo_mn_jump", "vo_mn_breach", "vo_oc_online", "vo_oc_storm", "vo_oc_dive", "vo_oc_deep", "vo_oc_drowned", "vo_oc_trench", "vo_oc_ascent", "vo_oc_jump", "vo_oc_city", "vo_oc_wall_gap", "vo_oc_corkscrew", "vo_pr_falls_drop", "vo_pr_headwall", "vo_mn_rilles", "vo_mn_crater_wall", "vo_hk_online", "vo_hk_jump", "vo_hk_tundra", "vo_hk_crevasse", "vo_hk_glacier", "vo_hk_breach", "vo_hk_foundry", "vo_hk_tube", "vo_hk_rail", "vo_hk_summit", "vo_hk_hop", "vo_or_jump", "vo_jump_ahead"]:
 		var vo_path := "res://tools/audio_assets/%s.wav" % id
 		if FileAccess.file_exists(vo_path) or ResourceLoader.exists(vo_path):
 			voice_clips[id] = _read(id, false)
@@ -387,23 +387,31 @@ func _unhandled_key_input(event):
 	if event.pressed and not event.echo and event.keycode == KEY_M:
 		music_enabled = not music_enabled
 
-func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.0) -> void:
+# The stage's own recording of a shared callout, where there is one.
+func _local(id: String) -> String:
+	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_", "ocean": "vo_oc_", "hekla": "vo_hk_", "orbit": "vo_or_"}.get(race.track.stage, "")
+	if pre != "" and id in ["vo_online", "vo_jump"] and voice_clips.has(pre + id.substr(3)): return pre + id.substr(3)
+	if moon and id == "vo_hull_warn" and voice_clips.has("vo_mn_breach"): return "vo_mn_breach"
+	return id
+
+func line_length(id: String) -> float:
+	id = _local(id)
+	return voice_clips[id].get_length() if _recorded(id) else 2.
+
+# The city recording of the jump call says "tower gap", so elsewhere it is a subtitle only.
+func _recorded(id: String) -> bool:
+	return voice_clips.has(id) and (id != "vo_jump" or race.track.stage == "city")
+
+func said_lately(id: String) -> bool: return _vo_cooldowns.has(_local(id))
+
+# A line waits its turn for `lifetime` seconds, then is dropped as stale.
+func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.0, lifetime := 3.5) -> void:
 	if stopping or race == null or race._demo or race.calibrating or race.paused: return
 	if not race.controls.options.get("Copilot", 1): return
-	# Stage-specific recordings of the shared callouts.
-	var pre: String = {"preserve": "vo_pr_", "moon": "vo_mn_", "ocean": "vo_oc_", "hekla": "vo_hk_"}.get(race.track.stage, "")
-	if pre != "" and id in ["vo_online", "vo_jump"] and voice_clips.has(pre + id.substr(3)):
-		id = pre + id.substr(3)
-	elif moon and id == "vo_hull_warn" and voice_clips.has("vo_mn_breach"):
-		id = "vo_mn_breach"
+	id = _local(id)
 	if race.track.stage != "city" and id in ["vo_wall_engage","vo_wall_release"]: return
 	if _vo_cooldowns.has(id) or _vo_pending.has(id): return
-	# Never announce an old turn or pad after the driver has passed it.
-	var lifetime := 3.5
-	if id in ["vo_turn_left","vo_turn_right","vo_boost_pad","vo_mn_airlock"]:
-		lifetime = .45
-	elif id in ["vo_boost_ready","vo_mn_pressure"]:
-		lifetime = 1.6
+	if id in ["vo_boost_ready","vo_mn_pressure"]: lifetime = 1.6
 	if id == "vo_final_km": lifetime = 4.5
 	if id.ends_with("_online"): priority = 2
 	_vo_pending[id] = [priority, race.elapsed + lifetime, subtitle, cooldown]
@@ -417,23 +425,30 @@ func _dispatch_radio():
 		var request: Array = _vo_pending[id]
 		if race.elapsed > request[1] or race.finished:
 			_vo_pending.erase(id)
+		elif request[0] < 3 and race.copilot.in_the_way(line_length(id)):
+			continue # keep the radio clear for a warning that is about to be due
 		elif request[0] > priority:
 			next_id = id
 			priority = request[0]
 	if next_id.is_empty() or mixer == null: return
-	var recorded: bool = voice_clips.has(next_id) and (next_id!="vo_jump" or race.track.stage=="city")
+	var recorded: bool = _recorded(next_id)
 	# Safety calls may interrupt routine speech. Otherwise let the line finish.
-	if voice_player.playing:
+	if _talking():
 		if priority < 3 or priority <= _vo_priority: return
 		if recorded: voice_player.stop()
 	elif _vo_gap > 0. and priority < 3:
 		return
-	var callout: Array = _vo_pending[next_id]
+	_say(next_id, _vo_pending[next_id], recorded)
+
+# tools/copilot_timing.gd overrides these two to run a race faster than the recordings play.
+func _talking() -> bool: return voice_player.playing
+
+func _say(next_id: String, callout: Array, recorded: bool):
+	var priority: int = callout[0]
 	_vo_pending.erase(next_id)
 	_vo_cooldowns[next_id] = callout[3]
 	_vo_priority = priority
 	copilot_line = callout[2]
-	# The city recording specifically says "tower gap".
 	if not recorded:
 		copilot_timer = 3.
 		_vo_gap = 1.5
@@ -453,7 +468,7 @@ func _update_radio(delta: float):
 		return
 	if voice_player.stream_paused != race.paused: voice_player.stream_paused = race.paused
 	if race.paused: return
-	if not voice_player.playing:
+	if not _talking():
 		_vo_gap = maxf(0., _vo_gap-delta)
 	copilot_timer = maxf(0.,copilot_timer-delta)
 	if copilot_timer <= 0.: copilot_line = ""
@@ -553,7 +568,6 @@ func _process(delta):
 			if last_distance<1390. and s>=1390.: _play(orbit_cues.sfx_mn_airlock_in)
 			if last_distance<1850. and s>=1850.:
 				_play(orbit_cues.sfx_hk_rail_launch)
-				speak("vo_mn_mass_driver","MASS DRIVER CROSSING",2,30.)
 			if last_distance<3200. and s>=3200.: _play(orbit_cues.sfx_mn_mass_driver)
 	# Apply attenuation to targets once, independent of rendering frame rate.
 	if voice_player.playing or announcer.playing: drive *= .4

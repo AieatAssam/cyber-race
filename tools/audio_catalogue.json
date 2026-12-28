@@ -157,7 +157,7 @@
     {"id": "vo_hk_crevasse", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Crevasse ahead. We are going under the glacier."},
     {"id": "vo_hk_glacier", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Glacier interior. Lights on."},
     {"id": "vo_hk_breach", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Thermal boundary. Brace for breakthrough."},
-    {"id": "vo_hk_foundry", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Hekla foundry. Heat shield holding. Updraft on the viaduct."},
+    {"id": "vo_hk_foundry", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Hekla foundry. Heat shield holding."},
     {"id": "vo_hk_tube", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Magma tube. Lava rising on the right."},
     {"id": "vo_hk_rail", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Launch rail charged. Ride the eruption."},
     {"id": "vo_hk_jump", "stage": "hekla", "kind": "voice", "seed": 2062, "text": "Eruption launch!"},

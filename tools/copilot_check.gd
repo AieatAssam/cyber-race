@@ -20,7 +20,7 @@ func check():
 	await create_timer(.35).timeout
 	radio.speak("vo_boost_ready","turbo",2)
 	radio.speak("vo_final_km","final",2)
-	radio.speak("vo_turn_left","turn",1)
+	radio.speak("vo_turn_left","turn",1,7.5,.05)
 	var heard: Dictionary = {}
 	var bus := AudioServer.get_bus_index("Voice")
 	for i in 95:

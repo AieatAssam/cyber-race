@@ -61,27 +61,15 @@ Every line uses the same voice (ElevenLabs "Ava"; its id is pinned into the cata
 
 Run `godot --headless -s tools/copilot_check.gd -- --demo --stage=orbit` to check the Voice bus, queued playback, expired directions, pause, restart and mute. Substitute another stage name to test its introduction. The test disables driving and enables radio calls after loading the demo profile. Use real time because WAV playback follows the audio clock.
 
-| Stage | id | Trigger (distance s in m, or event) | pri | cooldown |
-|---|---|---|---|---|
-| preserve | `vo_pr_online` | elapsed ≥ 0.45 s (replaces `vo_online`) | 1 | 30 |
-| preserve | `vo_pr_old_growth` | s ≥ 150 | 1 | 60 |
-| preserve | `vo_pr_wetlands` | s ≥ 2650 (wetland biome rises 2600–2900) | 1 | 60 |
-| preserve | `vo_pr_meadow` | s ≥ 4250 | 1 | 60 |
-| preserve | `vo_pr_overpass` | s ≥ ECO − 250 = 7000 | 2 | 60 |
-| preserve | `vo_pr_canyon` | s ≥ 7500 | 1 | 60 |
-| preserve | `vo_pr_seed_vault` | s ≥ TUNNEL[0] − 150 = 9450 | 2 | 60 |
-| preserve | `vo_pr_jump` | s ≥ GAP_START − 190 (replaces `vo_jump`) | 3 | 20 |
-| preserve | `vo_pr_glacier` | s ≥ 11650, after the landing | 1 | 60 |
-| moon | `vo_mn_online` | elapsed ≥ 0.45 s | 1 | 30 |
-| moon | `vo_mn_low_g` | first airborne moment, or s ≥ 300 | 1 | 120 |
-| moon | `vo_mn_airlock` | 120 m before each airlock (`sfx_mn_airlock_out` 1.5 s later) | 2 | 15 |
-| moon | `vo_mn_vacuum` | on exiting the airlock into vacuum | 3 | 15 |
-| moon | `vo_mn_pressure` | on re-entering pressure (after `sfx_mn_airlock_in`) | 2 | 15 |
-| moon | `vo_mn_crater` | start of each crater-floor plunge | 1 | 45 |
-| moon | `vo_mn_mass_driver` | 200 m before the mass-driver crossing | 2 | 60 |
-| moon | `vo_mn_dust` | entering a dust/regolith dune section | 1 | 60 |
-| moon | `vo_mn_jump` | GAP_START − 190 | 3 | 20 |
-| moon | `vo_mn_breach` | hull damage critical while in vacuum (instead of `vo_hull_warn`) | 3 | 12 |
+`copilot.gd` holds the road calls. `AHEAD` lists each warning with the metre of the event it is about; the call starts early enough, at the current speed, for the whole recording to finish before the car gets there. Routine lines wait or are dropped when a warning is nearly due. `HERE` lists remarks on places just reached, and `SHARP` sets how hard a bend must be for a turn call on each stage. The biome lines are in `preserve.gd`, and the vacuum and pressure lines in `audio.gd`.
+
+After changing a call, a recording or a road, run this for every stage, and again with `--seed=206207` for the Flux Tour roads. It takes a few seconds, prints everything the copilot says and where, and fails if a warning is missing, cut short or late:
+
+```
+godot --headless --fixed-fps 60 --audio-driver Dummy -s tools/copilot_timing.gd -- --demo --stage=hekla
+```
+
+Not recorded yet, so shown as subtitles only: `vo_oc_dive` ("Dive tunnel ahead. Going under."), `vo_or_jump` ("Relay gap ahead. Launch armed.") and `vo_jump_ahead` ("Jump ahead.", Flux Tour jumps).
 
 ## Stage SFX
 
