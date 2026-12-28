@@ -662,7 +662,7 @@
  },
  "vo_hk_foundry": {
   "kind": "voice",
-  "seconds": 4.8,
+  "seconds": 2.74,
   "source": "elevenlabs",
   "stage": "hekla",
   "via": "recorded by the coordinator in the Ava copilot voice"
@@ -876,5 +876,26 @@
   "source": "elevenlabs",
   "stage": "preserve",
   "via": "mcp creative_generate_speech eleven_v4 weA4Q36twV5kwSaTEL0Q"
+ },
+ "vo_oc_dive": {
+  "kind": "voice",
+  "seconds": 2.79,
+  "source": "elevenlabs",
+  "stage": "ocean",
+  "via": "ElevenLabs MCP, flow 0z0zz1muPVNbAUPKxaTg, Ava copilot voice"
+ },
+ "vo_or_jump": {
+  "kind": "voice",
+  "seconds": 2.84,
+  "source": "elevenlabs",
+  "stage": "orbit",
+  "via": "ElevenLabs MCP, flow 0z0zz1muPVNbAUPKxaTg, Ava copilot voice"
+ },
+ "vo_jump_ahead": {
+  "kind": "voice",
+  "seconds": 0.97,
+  "source": "elevenlabs",
+  "stage": "shared",
+  "via": "ElevenLabs MCP, flow 0z0zz1muPVNbAUPKxaTg, Ava copilot voice"
  }
 }

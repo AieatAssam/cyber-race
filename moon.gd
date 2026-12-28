@@ -46,7 +46,6 @@ var _chunks=[]
 var _results=[]
 var _placed={}
 var _fps=["",0,0]
-var _vo_spots=[[2080.,"vo_mn_rilles","RILLE CHAIN  //  THREE HOPS  //  LOW-G"],[3700.,"vo_mn_crater_wall","CRATER WALL MAG-RAIL  //  ADHESION ENGAGED"]]
 var _ft=[0.,0.]
 var _dust=[]
 var _domes=[]
@@ -876,11 +875,6 @@ func _process(_dt):
 		_animate(_dt,race)
 		return
 	_animate(_dt,race)
-	# Set-piece callouts: recorded line if present, otherwise subtitle only.
-	if race.countdown<=0. and race.get("sound") and not race._demo:
-		for v in _vo_spots:
-			if race.distance>=v[0] and race.distance<v[0]+150.:
-				race.sound.speak(v[1],v[2],2,120.)
 	if _dust.is_empty():
 		for car in [race.player]+race.opponents:
 			var p=_make_dust()

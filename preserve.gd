@@ -152,7 +152,6 @@ var _look=[]
 var _look_wait=0
 var _fps=[0,0,0]
 var _ft=[0.,0.]
-var _vo_spots:=[]
 var _vo_biome=-2
 var _lit=-1.
 var _next_launch=0
@@ -2566,13 +2565,8 @@ func atmosphere(game,s:float):
 		if dom>=0 and dom!=_vo_biome:
 			if _vo_biome!=-2:
 				var line=[["vo_pr_old_growth","OLD-GROWTH RESERVE"],["vo_pr_wetlands","WETLAND CAUSEWAY  //  MIRROR LAKE AHEAD"],["vo_pr_meadow","REWILDED MEADOWS  //  WILDLIFE ON THE MOVE"],["vo_pr_canyon","RIVER CANYON  //  CROSSWIND RISING"],[],["vo_pr_glacier","GLACIER SECTOR  //  GRIP REDUCED"]][dom]
-				if line.size(): game.race.sound.speak(line[0],line[1],1,30.)
+				if line.size(): game.race.sound.speak(line[0],line[1],1,30.,6.)
 			_vo_biome=dom
-		# Landmark callouts a few seconds before the eco-bridge and the seed-vault portal.
-		if _vo_spots.is_empty(): _vo_spots=[[ECO-260.,"vo_pr_overpass","WILDLIFE OVERPASS AHEAD"],[TUNNEL[0]-260.,"vo_pr_seed_vault","SEED VAULT PORTAL"],[7470.,"vo_pr_falls_drop","WATERFALL DROP AHEAD  //  HOLD IT STRAIGHT"],[10200.,"vo_pr_headwall","HEADWALL MAG-RAIL  //  ADHESION ENGAGED"]]
-		for v in _vo_spots:
-			if s>=v[0] and s<v[0]+200.:
-				game.race.sound.speak(v[1],v[2],2,120.)
 	# Mean fps per biome for --verify runs.
 	if game.verify and game.race and game.race.countdown<=0. and _fps[0]<6:
 		var here=_fps[0]

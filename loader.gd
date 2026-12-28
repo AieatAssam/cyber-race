@@ -7,29 +7,29 @@ const TINT={"city":Color("4ff5fc"),"preserve":Color("7dff9e"),"moon":Color("cfe0
 # One chapter for each part of the course, in driving order: name, date, history. Dates up to 2026 are real events.
 const HISTORY={
 	"city":[
-		["UNDERCITY","2049","The blackout of 2049 left the old streets dark for most of a year. When power returned, Strata City was rebuilt upwards, on top of itself. The original roads are still down here, under the rain that drips from every level above."],
-		["AEROPORT","2054","Drones and air taxis outgrew the rooftops within five years, so the city gave them a level of their own. The magnetic wall was built to park freight upright. Racers were caught driving along it in its first week."],
-		["SKYLINE","2058","The newest towers stand above the weather, tied to the orbital lift. Skyline's two halves were built by rival firms and never joined. The 200 metre gap between them became the most famous jump in the league."]],
+		["UNDERCITY","2049","A blackout in 2049 left these streets without power for most of a year. Strata City was then rebuilt on top of them. The old roads are still in use down here, where rain drips through from the levels above."],
+		["AEROPORT","2054","By 2054 there were too many drones and air taxis for the rooftops, so the city gave them a level of their own. Its vertical wall uses electroadhesion to park freight on its side, and it holds a racing car just as well."],
+		["SKYLINE","2058","Finished in 2058, these towers reach above the weather beside the tether of the orbital lift. Two rival firms built the halves of Skyline and never joined them. Racers have to jump the 200 metre gap."]],
 	"preserve":[
-		["OLD GROWTH","2032","Thirty years ago this whole valley was ash. One stand of giant trees lived through the fires, sheltered by the lake. Every seedling planted here since has come from those survivors."],
-		["REWILD","2041","Farmland that never recovered was handed back to the wild. Rangers opened the river, sowed the meadows and built bridges for the herds to cross the road. The seed vault in the canyon holds a copy of all of it."],
-		["ALPINE","2055","The glacier had almost gone when the cooling arrays were raised along its edge. It has grown a little every winter since. The road up the headwall was laid to service them, which is why it is so steep."]],
+		["OLD GROWTH","2032","Fires burned this valley to ash in 2032. One stand of giant trees by the lake survived, and every seedling planted here since has come from it."],
+		["REWILD","2041","In 2041, farmland that had not recovered from the fires was given back to wildlife. Rangers opened up the river, sowed meadows and built bridges so herds could cross the road. The seed vault in the canyon stores seed from all of it."],
+		["ALPINE","2055","Little of the glacier was left when cooling arrays went up along its edge in 2055. It has grown every winter since. The road up the headwall was built to service the arrays, which is why it is so steep."]],
 	"moon":[
-		["TRANQUILITY","1969","Apollo 11 landed on this plain on 20 July 1969, and its crew spent less than a day on the surface. Today a colony lives here under glass. With no wind to disturb it, the dust beyond the airlock keeps every track ever made."],
-		["DUNE SEA","2047","Miners sifted these plains for oxygen and metal and left the spoil in long, soft ridges. The mass driver beside the road threw the cargo into orbit without a rocket. It still does, on every day except race day."],
-		["HIGHLANDS","2056","This pale rock is more than four billion years old, the Moon's first crust. Farmers came for the long sunlight and built the Highland Dome. Their short cut home crosses Copernicus, a crater 93 kilometres wide."]],
+		["TRANQUILITY","1969","Apollo 11 landed on this plain on 20 July 1969 and stayed less than a day. A colony now lives here under glass. There is no wind outside the airlock, so wheel tracks in the dust stay where they were made."],
+		["DUNE SEA","2047","Mining began on these plains in 2047. Oxygen and metal are taken from the soil, and what is left over is heaped into long ridges. This road is the lunar freight line that serves the mass driver. For one night it belongs to the racers."],
+		["HIGHLANDS","2056","The pale rock here is part of the Moon's first crust, more than four billion years old. Farmers built the Highland Dome in 2056. The course runs on from the dome to a long jump at Copernicus crater."]],
 	"ocean":[
-		["STORM WALL","2044","The wall was meant to hold back the sea for a century. It held for eight years. The turbines behind it still turn with each tide, and the broken section was never repaired. It is now the first jump."],
-		["THE DEEP","2052","The coast road was still open in 2052, when the last cars drove home through the shallows. A glass tunnel follows its route today, through kelp and reefs that have grown over the streets of the old town."],
-		["ABYSS + ASCENT","2059","The trench was surveyed for cables, and the crews found warm vents crowded with life. The people who lost the coast chose to stay above it. They built Halcyon, a city that floats, so no tide can take it from them."]],
+		["STORM WALL","2044","This wall was built in 2044 to hold back the sea for a century. It failed after eight years. The tidal turbines behind it still run, and racers jump the section that was never repaired."],
+		["THE DEEP","2052","This town stood on the coast in 2031. The sea took it in 2052, and the last cars left by the coast road as the water rose. A glass tunnel now follows that road through the kelp growing in the streets."],
+		["ABYSS + ASCENT","2059","A cable survey of the trench found warm vents crowded with life. Many families from the flooded coast chose to stay on the water, and by 2059 they had built Halcyon, a floating city."]],
 	"hekla":[
-		["AURORA + ICE","1104","Hekla buried the farms around it in 1104, and medieval writers called it a gateway to hell. The ice over this road keeps a layer of ash from each eruption, so the drop into the crevasse takes you down through the centuries."],
-		["THE FOUNDRY","2046","Engineers drilled for heat and broke into a cavern with a lake of magma. They built the foundry around it. Meltwater from the glacier cools the works, and the steam lights every town on the island."],
-		["VENT + SUMMIT","2057","The launch rail was a safety line, made to carry crews up the vent faster than the lava could rise. Nobody has needed it since the observatory learned to predict the eruptions. Races are timed to meet one."]],
+		["AURORA + ICE","1104","Hekla's eruption of 1104 buried the farms around it, and medieval writers called the volcano a gateway to hell. The ice here holds ash from its later eruptions. The road drops through it by way of a crevasse."],
+		["THE FOUNDRY","2046","Drillers looking for heat in 2046 broke into a cavern holding a lake of magma, and the foundry was built around it. Meltwater from the glacier cools the works, and their steam powers towns across Iceland."],
+		["VENT + SUMMIT","2057","The launch rail was built in 2057 to get crews up the vent ahead of rising lava. The observatory can now forecast eruptions, so crews leave in good time. Race organisers use the same forecast to start a race just before one."]],
 	"orbit":[
-		["SKYHOOK","2051","Rockets lifted everything from this coast until the skyhook opened. Its rings throw a car hard enough to leave the air behind. Freight goes up by day, and once a season the line is cleared for six racers."],
-		["RELIC BELT","1957","Sputnik, the first satellite, went up on 4 October 1957. What followed is kept here as a museum: spent rocket stages, a space telescope and a station that people first lived on in 2000. Please don't touch the exhibits."],
-		["HIGH ORBIT","2060","The relay rings were hung to pass solar sails from one orbit to the next. The terminal at the end of the line is the newest port in the league, and the only one where the finish is 13 kilometres from the start and a world away."]]}
+		["SKYHOOK","2051","Since the skyhook opened in 2051, most freight from this coast has gone up through its rings, though rockets still fly. The rings can throw a car clear of the atmosphere. Once a season they are cleared for six racers."],
+		["RELIC BELT","1957","Sputnik, the first satellite, was launched on 4 October 1957. The museum up here has a replica of it, along with spent rocket stages, the Hubble telescope and the space station where people first lived in 2000."],
+		["HIGH ORBIT","2060","The relay rings were put up in 2060 to pass solar sails from one orbit to the next. Racers fly through them for charge and thrust. The terminal at the end of the course is the league's newest port."]]}
 const RECORD="user://warmup.cfg"
 const DWELL=14. # seconds on each chapter while nobody touches the screen
 
