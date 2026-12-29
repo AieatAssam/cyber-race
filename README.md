@@ -91,7 +91,7 @@ Race between Tranquility Colony and Highland Farm Dome. You lose aerodynamic gri
 
 ### Orbital Relay
 
-Launch from the spaceport and fly past satellites and a damaged space station. After launch, hold **Hop** to climb through the seven amber relay rings for charge and thrust, or release it to descend to the boost pad lane.
+Launch from the spaceport and fly past satellites and a damaged space station. After launch, hold **Jump** to climb through the seven amber relay rings for charge and thrust, or release it to descend to the boost pad lane.
 
 | | |
 | --- | --- |
@@ -114,8 +114,7 @@ Choose **Chassis** or **Livery** to compare options. Use **Buy Chassis**, **Buy 
 | Steer | A/D or left/right arrows | Left stick |
 | Accelerate / brake | W/S or up/down arrows | Right / left trigger |
 | Boost | Shift | Right shoulder |
-| Drift (hold while steering) | Space | A |
-| Hop / climb in Orbital Relay | E | X |
+| Jump / climb in Orbital Relay | Space | A |
 | Switch cockpit / chase view | C, V or Tab | Y |
 | Cycle Steering assist | T | Left shoulder |
 | Restart | R | Back |
@@ -128,6 +127,8 @@ Choose **Chassis** or **Livery** to compare options. Use **Buy Chassis**, **Buy 
 
 Remap driving keys in **Settings → Keyboard controls**. The arrow keys still work for steering, acceleration and braking.
 
+- **Jump** lifts the car on its thrusters and dashes it about 22 metres forward, enough to clear one rival from a car length or two behind. It gives no boost charge and recharges by itself in 10 seconds.
+- The car slides by itself through hard bends. A long slide ends with a short burst of speed.
 - Time your throttle press within 0.15 seconds of GO for the strongest start. Holding it more than 0.35 seconds early causes a stall.
 - Overtake or chain three different skills to expand your boost meter from one to three segments. Boost becomes available at 25% charge. Drive over a boost pad to recharge and, outside a rebuild, repair up to four percentage points of hull damage.
 - If your hull reaches zero, you can keep driving during a 2.4-second rebuild to 55% hull integrity. Boost is locked during the rebuild.
@@ -136,7 +137,7 @@ Remap driving keys in **Settings → Keyboard controls**. The arrow keys still w
 
 On a phone or tablet, turn your screen sideways. With **Floating** steering, touch the left third of the screen and drag sideways to steer. Lift to recentre. **Auto accelerate** is on by default on mobile. If you turn it off, hold the accelerator pedal and slide across to brake.
 
-Use the lightning bolt for boost, the skidding car for drift and the double chevron for hop or orbital climb. Tap pause or the camera at the top of the screen.
+Use the lightning bolt for boost and the double chevron for jump or orbital climb. The ring around the chevron fills as the jump recharges. Tap pause or the camera at the top of the screen.
 
 These settings only appear on a device with a touchscreen. Under **Settings → Driving**, choose **Floating**, **Paddles** or **Tilt** steering. You can change **Steering sensitivity**, **Button size**, **Button opacity** and **Left handed**. Choose **Customise layout** to move and resize the controls, then tap **Done** to save.
 

@@ -69,7 +69,7 @@ After changing a call, a recording or a road, run this for every stage, and agai
 godot --headless --fixed-fps 60 --audio-driver Dummy -s tools/copilot_timing.gd -- --demo --stage=hekla
 ```
 
-Also run it with `--stress=fast`, `--stress=surge` and `--stress=hurt`: the quickest car, a slow car that goes flat out as a warning falls due, and a hull alarm just before each warning.
+Also run it with `--stress=fast`, `--stress=surge`, `--stress=dash` and `--stress=hurt`: the quickest car, a slow car that goes flat out as a warning falls due, the quickest car jumping as a warning falls due, and a hull alarm just before each warning.
 
 ## Stage SFX
 

@@ -43,9 +43,10 @@ func at(s,speed):
 	race.speed=speed
 func step(n:=1):
 	for i in n: race._physics_process(1./60.)
-# hands: 1 thumb, 0 none, -1 or 1. held over by over=.
+# hands: 1 thumb, 0 none, -1 or 1. held over by over=. slide=false drives the same race with the slide switched off.
 func drive(stage,assist,label,opts={}):
 	begin(stage,assist)
+	race.slides=opts.get("slide",true)
 	race.controls.fingers=opts.get("held",{})
 	race.controls.options["Auto brake"]=opts.get("brake",0)
 	race.spec=opts.get("spec",0)
@@ -53,6 +54,10 @@ func drive(stage,assist,label,opts={}):
 	var back:=0.
 	var widest:=0.
 	var drift:=0
+	var runs=[] # frames of each slide
+	var rests=[] # frames between two slides
+	var was:=false
+	var since:=0
 	for frame in 9000:
 		var want=opts.get("over",0.)
 		if opts.get("thumb",false): want=clampf(-(race._lateral+race._lateral_velocity*.45)*.16,-1.,1.)
@@ -63,16 +68,39 @@ func drive(stage,assist,label,opts={}):
 		# The tick a wall is met: any speed back towards the road is a bounce.
 		if race.barriers>hits: back=maxf(back,-race._lateral_velocity*signf(race._lateral))
 		widest=maxf(widest,absf(race._lateral))
-		if race._drifting: drift+=1
+		if race._drifting:
+			drift+=1
+			if not was:
+				if runs.size(): rests.append(since)
+				runs.append(0)
+			runs[-1]+=1
+		if race._drifting!=was: since=0
+		since+=1
+		was=race._drifting
 		if race.finished: break
+	race.slides=true
 	var name="%s %s %s"%[stage,["Off","Light","Full"][assist],label]
-	print("%-28s finish %6.1f s  walls %2d  hull %3d%%  widest %4.1f m  drifting %4.1f s" % [name,race.elapsed if race.finished else -1.,race.barriers,roundi(race.health*100.),widest,drift/60.])
+	var result=[race.elapsed if race.finished else -1.,race.barriers,runs.size(),runs.min()/60. if runs else 0.,rests.min()/60. if rests else 0.]
+	if opts.get("quiet",false): return result
+	print("%-28s finish %6.1f s  walls %2d  hull %3d%%  widest %4.1f m  sliding %4.1f s in %2d slides, shortest %.2f s, shortest pause %.2f s" % [name,result[0],race.barriers,roundi(race.health*100.),widest,drift/60.,runs.size(),result[3],result[4]])
 	expect(race.finished,name+": never finished")
 	expect(back<.1,name+": thrown back at %.1f m/s"%back)
 	# With no assist an occasional brush is the driver's own doing.
 	if assist>0: expect(race.barriers==0,name+": hit a wall")
 	else: expect(race.barriers<=10 and race.health>.6,name+": too hard to keep off the walls")
-	if label=="hands off, slide held": expect(drift==0,name+": drifted without steering")
+	return result
+# The slide starts by itself in hard bends. It must come on, stay on through the bend and never cost time or a wall.
+func slide(stage,assist):
+	var with=drive(stage,assist,"thumb",{"thumb":true})
+	var without=drive(stage,assist,"thumb, no slide",{"thumb":true,"slide":false,"quiet":true})
+	var name="%s %s"%[stage,["Off","Light","Full"][assist]]
+	print("%-28s without the slide %6.2f s, walls %d: the slide is worth %+.2f s" % [name,without[0],without[1],without[0]-with[0]])
+	# The Moon, the Drowned Coast and the Orbital Relay have few or no bends that hard.
+	expect(with[2]>0 or stage in ["moon","orbit","ocean"],name+": never slid")
+	expect(with[2]==0 or with[3]>=.2,name+": a slide of %.2f s"%with[3]) # the road edge ends one early
+	expect(with[2]<2 or with[4]>=.25,name+": the slide flickers, back on after %.2f s"%with[4])
+	expect(with[0]<=without[0]+.05,name+": the slide costs %.2f s"%(with[0]-without[0]))
+	expect(with[1]<=without[1],name+": the slide adds wall hits")
 func lane_change(assist,speed):
 	begin("city",assist)
 	at(700.,speed)
@@ -109,20 +137,6 @@ func scrape(assist):
 	# With no assist the road itself still turns into the car.
 	expect(hull-rested<(.05 if assist else .1),"letting go still wears the hull")
 	expect(frames*16.67<=350.,"slow to leave the wall")
-# A drift answers the stick itself, so holding it over keeps the drift charging.
-func drift(assist):
-	begin("city",assist)
-	at(700.,125.)
-	race._lateral=-7.
-	race.controls.turn=1.
-	race.controls.fingers={1:"Drift"}
-	var held:=0
-	while held<70:
-		step()
-		if not race._drifting: break
-		held+=1
-	print("drift, assist %d: held for %.1f s with the stick over, tier %d" % [assist,held/60.,race.drift_tier])
-	expect(held>=60,"the drift ended by itself")
 func run():
 	race=Driver.new()
 	root.add_child(race)
@@ -131,14 +145,13 @@ func run():
 	for a in 3:
 		for speed in [40.,125.,180.]: lane_change(a,speed)
 	for a in 3: scrape(a)
-	for a in 3: drift(a)
 	var fast:=0
 	for i in race.BODIES.size():
 		if race.BODIES[i].speed_mult*race.BODIES[i].boost_mult>race.BODIES[fast].speed_mult*race.BODIES[fast].boost_mult: fast=i
 	for stage in routes:
-		for a in 3: drive(stage,a,"thumb",{"thumb":true})
+		for a in 3: slide(stage,a)
 		drive(stage,0,"thumb, fastest, boost",{"thumb":true,"spec":fast,"held":{2:"Boost"}})
-		drive(stage,2,"hands off, slide held",{"held":{1:"Drift",2:"Boost"}})
+		drive(stage,2,"hands off, boost held",{"held":{2:"Boost"}})
 		drive(stage,2,"held right",{"over":1.,"brake":1})
 	print("steering ","FAILED" if failed else "ok")
 	quit(int(failed))

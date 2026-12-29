@@ -5,6 +5,7 @@ extends SceneTree
 # Add --seed=206207 for the Flux Tour roads. Harder races, one at a time:
 #   --stress=fast   the quickest car
 #   --stress=surge  a slow car that goes flat out just as each warning falls due
+#   --stress=dash   the quickest car, jumping just as each warning falls due
 #   --stress=hurt   a hull warning asked for a second before each warning falls due
 
 func _initialize():
@@ -48,7 +49,7 @@ func check():
 	var stress := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--stress="): stress = arg.get_slice("=",1)
-	if stress in ["fast","surge"]: race.profile.active_body = 9
+	if stress in ["fast","surge","dash"]: race.profile.active_body = 9
 	while race.distance < 12900. and race.elapsed < 250.:
 		if stress == "surge":
 			var hold := false
@@ -57,6 +58,13 @@ func check():
 				if race.distance > due-500. and race.distance < due: hold = true
 			if hold: race.speed = minf(race.speed, 85.)
 			else: race.boost = 3.
+		elif stress == "dash":
+			race.controls.fingers.erase(97)
+			for cue in race.copilot.ahead:
+				var due: float = cue[0]-race.copilot._reach(cue[1], cue[3])
+				if race.distance >= due and race.distance < cue[0]:
+					race.jump_charge = 1. # every warning must hold, not one in ten seconds
+					race.controls.fingers[97] = "Hop"
 		elif stress == "hurt":
 			for cue in race.copilot.ahead:
 				var due: float = cue[0]-race.copilot._reach(cue[1], cue[3])
