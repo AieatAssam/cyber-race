@@ -195,7 +195,7 @@ func telemetry():
 		if race.distance>=3200.:
 			var hint := "RELAY LINKS   %d / %d" % [race.relay_hits,race.track.RELAYS.size()]
 			if race.distance<4470.:
-				var key := "HOP" if race.controls.touch else ("X" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop))
+				var key := "JUMP" if race.controls.touch else ("A" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop))
 				hint = "HOLD %s TO CLIMB   /   RELEASE TO DIVE" % key
 			label(hint,width*.5,120,17,VOLT,CENTER,true)
 		label("%s TO GO   /   %d %s ALT" % [race.controls.far(race.track.length_m-race.distance),roundi(altitude/1.609344) if race.controls.miles else roundi(altitude),"MI" if race.controls.miles else "KM"],x,85,16,WHITE,RIGHT)
@@ -362,6 +362,14 @@ func power():
 	else:
 		label("BOOST CHARGING", x-237, y-74, 15, SOFT)
 
+	# The jump's own charge, above the speed.
+	if race.track.stage != "orbit" or race.distance < 3200.:
+		var full: bool = race.jump_charge >= 1.
+		var jump_key := "A" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop).to_upper()
+		label("JUMP  [%s]" % jump_key if full else "JUMP CHARGING",x-237,y-194,15,VOLT if full else SOFT)
+		slash(x-106,y-201,104,6,LINE)
+		if race.jump_charge>0.: slash(x-106,y-201,104*race.jump_charge,6,VOLT if full else ICE)
+
 	# The line above already names the boost state; this one only adds what is stacked on it.
 	var mode := ""
 	if race.drafting: mode = "DRAFT   %d%%" % roundi(100.*minf(1.,race.draft_time))
@@ -417,7 +425,7 @@ func power():
 		label(("MASS DRIVER  //  %02d° ASCENT  //  MAG-CLAMP LOCK" if race.track.stage=="orbit" else "ELECTRO-ADHESION  //  %02d° WALL  //  MAG-CLAMP LOCK") % roundi(race.wall_angle_deg), width * 0.5, y - 16, 17, ICE, CENTER, true)
 	elif race.drift_charge>0:
 		var c:Color = TURBO[race.drift_tier]
-		label("DRIFT   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
+		label("SLIDE   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
 		var stages := [0.,.9,1.9,3.]
 		for i in 3:
 			var sx := width*.5-107+i*72
@@ -429,7 +437,7 @@ func _key_name(k_code: int, fallback: String) -> String:
 	var s := OS.get_keycode_string(k_code).to_upper()
 	return fallback if s.is_empty() else s
 
-const PAD_PAIRS := [["LS","Steer"],["RT","Throttle"],["LT","Brake"],["RB","Boost"],["A","Drift"],["X","Hop"],["Y","Cockpit"],["LB","Assist"],["START","Menu"]]
+const PAD_PAIRS := [["LS","Steer"],["RT","Throttle"],["LT","Brake"],["RB","Boost"],["A","Jump"],["Y","Cockpit"],["LB","Assist"],["START","Menu"]]
 
 func _control_pairs() -> Array:
 	if race.controls.gamepad: return PAD_PAIRS
@@ -443,8 +451,7 @@ func _control_pairs() -> Array:
 	return [
 		[drive_keys, "Drive"],
 		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Boost"],
-		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift"],
-		[_key_name(keys.get("Hop", KEY_E), "E"), "Hop"],
+		[_key_name(keys.get("Hop", KEY_SPACE), "SPACE"), "Jump"],
 		["V / C", "Cockpit"],
 		["T", "Assist"],
 		["F11", "Fullscreen"],
@@ -503,8 +510,7 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 	var rows := [
 		[drive_keys, "Steer & Throttle / Brake"],
 		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Engage Boost / Overboost"],
-		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift & Charge Turbo"],
-		[_key_name(keys.get("Hop", KEY_E), "E"), "Air Hop"],
+		[_key_name(keys.get("Hop", KEY_SPACE), "SPACE"), "Jump & Dash"],
 		["V / C / TAB", "Switch Chase / Cockpit View"],
 		["R / M", "Quick Restart / Toggle Music"],
 		["T / LB", "Cycle Steering Assist"],
