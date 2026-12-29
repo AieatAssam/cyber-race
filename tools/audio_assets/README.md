@@ -69,6 +69,8 @@ After changing a call, a recording or a road, run this for every stage, and agai
 godot --headless --fixed-fps 60 --audio-driver Dummy -s tools/copilot_timing.gd -- --demo --stage=hekla
 ```
 
+Also run it with `--stress=fast`, `--stress=surge`, `--stress=dash` and `--stress=hurt`: the quickest car, a slow car that goes flat out as a warning falls due, the quickest car jumping as a warning falls due, and a hull alarm just before each warning.
+
 ## Stage SFX
 
 Each bed is a loop, crossfaded in over 1.5 s by distance window (the biome ranges come from `preserve.gd` `BIOME`). Bed levels are relative, on the Ambience bus with a base of −8 dB. Beds are normalised to −20 LUFS.

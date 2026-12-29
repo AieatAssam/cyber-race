@@ -14,7 +14,6 @@ var opponents: Array[Node3D] = []
 
 const AI_COUNT := 5
 const START_LANES = [-6.6,3.3,-3.3,6.6,0.]
-const ROAD_HALF_WIDTH := 11.0
 const CAR_SCRIPT := "res://car.gd"
 const BOOST_MIN := 0.25
 var roster=preload("res://grid_roster.gd").new()
@@ -63,6 +62,16 @@ var _slide := 0. # sideways push from taking a bend beyond the grip limit
 var relay_hits := 0
 var hop_height := 0.
 var hop_time := 0.
+# The jump: a hop on cold gas thrusters with a short dash, long enough to clear one car. It has its own charge.
+const JUMP_REFILL := 10. # seconds
+const JUMP_DASH := 22. # metres gained
+const JUMP_TAIL := 6. # m/s of it kept for the way down
+var jump_charge := 1.
+var jump_span := 1.
+var dash := 0. # m/s on top of the car's own speed
+var slides := true # tools/steer_check.gd turns the slide off to compare
+var slide_rest := 0. # seconds before the car may slide again
+var _lean := .04 # how far the drawn body turns with the steering
 var bonnet := false
 var drift_tier := 0
 var drift_charge := 0.
@@ -174,21 +183,6 @@ func _calibrate():
 	profile = old_profile
 	_demo = old_demo
 	calibrating = false
-
-func _unhandled_input(event):
-	if get_parent().get("warming"): return # still behind the loading screen
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
-			retry = true
-			_reset_race()
-			begin_countdown()
-		elif event.keycode in [KEY_C, KEY_V, KEY_TAB]:
-			bonnet = not bonnet
-			get_viewport().set_input_as_handled()
-		elif finished:
-			_shop(event.keycode)
-		elif event.keycode == KEY_ESCAPE:
-			_set_paused(not paused)
 
 # The simulation stays at a fixed 60 Hz. Between ticks the cars, ghost and camera are drawn
 # part-way from the previous tick to the current one, so motion is even at any refresh rate.
@@ -461,6 +455,9 @@ func _reset_race() -> void:
 	relay_hits = 0
 	hop_height = 0.
 	hop_time = 0.
+	jump_charge = 1.
+	dash = 0.
+	slide_rest = 0.
 	airtime = 0.
 	air_bonus = 0
 	landing_timer = 0.
@@ -592,8 +589,8 @@ func _drive_player(delta: float) -> void:
 	braking = false
 	var boost_input := false
 	var drift_input := false
+	var bend_eff := lerpf(bend, bend_ahead, 0.22)
 	if _demo:
-		var bend_eff := lerpf(bend, bend_ahead, 0.22)
 		var desired_lat := -grav_lat * wall_t * 0.40
 		var blocked_ahead := false
 		var lane_pad := false
@@ -635,9 +632,9 @@ func _drive_player(delta: float) -> void:
 		# The stick asks for sideways speed and the car finds the heading for it, so the answer is the same at any
 		# speed and letting go straightens the car. The assist is how much of each bend it follows by itself:
 		# over half on Light, all on Full. Off adds it only as far as the driver steers into the bend. Full also eases
-		# off near an edge, but never pulls to the middle. A drift swings wider.
+		# off near an edge, but never pulls to the middle.
 		var aid := assist_level()
-		var across: float = stick * [28.,24.,20.][aid] * (1.35 if _drifting else 1.)
+		var across: float = stick * [28.,24.,20.][aid]
 		if aid == 2: across = clampf(across, (-EDGE-_lateral)*2., (EDGE-_lateral)*2.) - _slide - grav_lat * wall_t * .8
 		var heading := asin(clampf(across/maxf(speed,40.),-.42,.42))
 		var follow: float = -(lerpf(bend,bend_ahead,.22) * speed + grav_lat * wall_t * .16)
@@ -646,11 +643,17 @@ func _drive_player(delta: float) -> void:
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and aid < 2 and scraping <= 0. and absf(_lateral) > 7.4 and _lateral_velocity*signf(_lateral) > 3. and speed > 110.0)
 		boost_input = controls.held("Boost")
-		drift_input = controls.held("Drift")
+		# The car slides by itself through a hard bend it is being steered or helped around. Once sliding it holds on
+		# for a moment, then until the bend eases or the driver steers out of it, and it rests before the next slide.
+		slide_rest = maxf(0.,slide_rest-delta)
+		if _drifting: drift_input = speed > 95. and absf(_lateral) < 7.5 and (drift_charge < .4 or (absf(bend_eff) > .0025 and _steer*signf(bend_eff) < .2))
+		else: drift_input = slides and slide_rest <= 0. and absf(bend_eff) > .0045 and _steer*bend_eff < 0. and speed > 102. and absf(_lateral) < 6.
 
 	_steer = move_toward(_steer, steer_input, delta * (8.5 if _demo else 14.))
 	var flying: bool = track.airborne(distance)
-	_drifting = not flying and (track.stage != "orbit" or hop_height < .2) and drift_input and absf(_steer if _demo else stick) > 0.12 and speed > 12.0
+	_drifting = not flying and hop_height < .2 and drift_input and (absf(_steer) > 0.12 or (_drifting and not _demo)) and speed > 12.0
+	# The body swings into a slide over a fifth of a second: one that starts by itself must not snap the car sideways.
+	_lean = (.14 if _drifting else .04) if _demo else move_toward(_lean,.14 if _drifting else .04,delta*.5)
 	if _drifting:
 		if drift_charge == 0.: _skill("Drift")
 		drift_charge += delta * (1.3 if bend*_steer < 0. else 1.)
@@ -659,6 +662,7 @@ func _drive_player(delta: float) -> void:
 			drift_tier += 1
 			if sound: sound.cue("tier",drift_tier)
 	elif drift_charge > 0.:
+		slide_rest = .4
 		turbo = maxf(turbo,[0.,.6,1.7,2.6][drift_tier])
 		drift_charge = 0.
 		drift_tier = 0
@@ -672,17 +676,25 @@ func _drive_player(delta: float) -> void:
 				if distance >= relay[0]-180. and distance < relay[0]+8.: climb = true
 		hop_height = move_toward(hop_height,6. if climb else 0.,delta*9.)
 		hop_time = 0.
+		dash = 0.
 	else:
-		if hop and not flying and not last_hop and hop_time <= 0. and speed > 12.:
-			hop_time = 1.8 if track.stage == "moon" else .75
-			# Hekla foundry: the updraft off the magma lake carries a hop further.
-			if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000.: hop_time = 1.15
-			_skill("Air")
-		last_hop = hop
+		if hop and not flying and not last_hop and jump_charge >= 1. and wreck_timer <= 0. and speed > 12.:
+			jump_charge = 0.
+			jump_span = 1.7 if track.stage == "moon" else 1.
+			hop_time = jump_span
+			kick = .12
+			_skill("Dash")
+			if sound and not calibrating: sound.cue("surge")
+		if hop_time <= 0.: jump_charge = minf(1.,jump_charge+delta/JUMP_REFILL)
 		hop_time = maxf(0.,hop_time-delta)
-		hop_height = sin(hop_time*PI/1.8)*3.0 if track.stage == "moon" else sin(hop_time*PI/.75)*1.25
-		if track.stage == "hekla" and distance > track.HEKLA_BREACH + 220. and distance < 8000. and hop_time > 0.: hop_height = sin(clampf(hop_time, 0., 1.15)*PI/1.15)*2.0
-		if hop_height > 0. and not flying: _gain(delta*.1)
+		# Up quickly, so a car close ahead is already below when the dash reaches it.
+		var part := 1.-hop_time/jump_span
+		hop_height = (3. if track.stage == "moon" else 2.3)*sin(PI*pow(part,.7)) if hop_time > 0. else 0.
+		# Most of the dash is spent while the car is high. The rest keeps it pulling away on the way down, and
+		# over a car it carries on until that car is behind.
+		dash = maxf(JUMP_TAIL*float(part > .7),(JUMP_DASH-JUMP_TAIL*.3*jump_span)*2./(.7*jump_span)*pow(sin(PI*minf(part/.7,1.)),2.)) if hop_time > 0. else 0.
+		if _over: dash = maxf(dash,8.)
+	last_hop = hop
 	# Stay on the roof line until the car below has been pushed clear.
 	if _over: hop_height = maxf(hop_height,ROOF)
 	pad_flash = maxf(0., pad_flash - delta * 1.6)
@@ -797,7 +809,7 @@ func _drive_player(delta: float) -> void:
 	else:
 		_yaw = move_toward(_yaw, 0.0, delta * 0.6)
 	var forward_s := maxf(0.0, speed * cos(_yaw * 0.85))
-	_player_s += forward_s * delta
+	_player_s += (forward_s + dash) * delta
 	var previous := distance
 	distance = _player_s
 	if track.stage == "orbit" and hop_height > 4.:
@@ -816,7 +828,7 @@ func _drive_player(delta: float) -> void:
 			_gap_air = 0.
 			_skill("Air")
 		if distance >= jump[0] and previous < jump[1]:
-			var dt_air: float = (minf(distance,jump[1])-maxf(previous,jump[0]))/maxf(1.,forward_s)
+			var dt_air: float = (minf(distance,jump[1])-maxf(previous,jump[0]))/maxf(1.,forward_s+dash)
 			airtime += dt_air
 			_gap_air += dt_air
 			_gain(dt_air*.1)
@@ -837,7 +849,7 @@ func _drive_player(delta: float) -> void:
 	var understeer_push := signf(lat_accel_req) * maxf(0.0, absf(lat_accel_req) - grip_limit) * 0.065
 	_slide = understeer_push
 	var lateral_target := speed * sin(_yaw) + understeer_push
-	var lat_resp := 3.8 if _drifting else (7.5 + 4.5 * clampf(aero_downforce, 0.0, 1.2))
+	var lat_resp := (3.8 if _demo else 6.) if _drifting else (7.5 + 4.5 * clampf(aero_downforce, 0.0, 1.2))
 	if vac: lat_resp *= 0.7
 	_lateral_velocity = lerpf(_lateral_velocity, lateral_target * 0.25 if flying else lateral_target, 1.0 - exp(-delta * lat_resp))
 	if not flying and wall_t > 0.01:
@@ -1075,12 +1087,12 @@ func _pace(s: float, v: float, bend: float) -> float:
 
 # Car 0 is the player, 1 to 5 the rivals.
 const RIVAL_EDGE := 7.12
-const ROOF := 1.4 # clears the tallest body, so a 1.25 m hop still makes contact
+const ROOF := 1.4 # clears the tallest body
 func _along(i: int) -> float: return _player_s if i == 0 else _ai_s[i-1]+_ai_roll[i-1]
 func _across(i: int) -> float: return _lateral if i == 0 else _ai_lane[i-1]
 func _velocity(i: int) -> Vector2: return Vector2(_lateral_velocity,speed) if i == 0 else Vector2(_ai_lat[i-1],_ai_v[i-1])
 # Yaw of the drawn body, positive to the right.
-func _heading() -> float: return _yaw+_steer*(.14 if _drifting else .04)
+func _heading() -> float: return _yaw+_steer*_lean
 func _ai_heading(i: int) -> float: return atan2(_ai_lat[i]*2.2,maxf(_ai_v[i],70.))+_ai_steer[i]*.04
 
 # Medal calibration must not depend on the chassis drawn for this race.
@@ -1247,7 +1259,7 @@ func _update_camera(dt):
 		_blended = false
 	var road: Transform3D = track.frame(_player_s)
 	var v = speed/178.
-	zoom = lerpf(zoom,1. if boosting else 0.,1.-exp(-dt*13.))
+	zoom = lerpf(zoom,1. if boosting or dash > 8. else 0.,1.-exp(-dt*13.))
 	lag = lerpf(lag,_lateral,1.-exp(-dt*9.))
 	var intro = smoothstep(.45,3.,countdown) if not retry and not controls.options.get("Reduced motion",0) else 0.
 	var photo = smoothstep(0.,2.4,result_time)

@@ -1,9 +1,9 @@
 extends RefCounted
 var fingers={}
 var touch=DisplayServer.is_touchscreen_available()
-var keys={"Left":KEY_A,"Right":KEY_D,"Gas":KEY_W,"Brake":KEY_S,"Boost":KEY_SHIFT,"Drift":KEY_SPACE,"Hop":KEY_E}
+var keys={"Left":KEY_A,"Right":KEY_D,"Gas":KEY_W,"Brake":KEY_S,"Boost":KEY_SHIFT,"Hop":KEY_SPACE}
 const EXTRA={"Left":KEY_LEFT,"Right":KEY_RIGHT,"Gas":KEY_UP,"Brake":KEY_DOWN}
-const BUTTONS={"Boost":JOY_BUTTON_RIGHT_SHOULDER,"Drift":JOY_BUTTON_A,"Hop":JOY_BUTTON_X}
+const BUTTONS={"Boost":JOY_BUTTON_RIGHT_SHOULDER,"Hop":JOY_BUTTON_A}
 var options={}
 # Every speed and distance on screen goes through these: metric inside, the player's units outside.
 var miles: bool:
@@ -93,8 +93,7 @@ func arrange(area,dpi_scale):
 	if not options["Auto accelerate"]: place("Gas",right-Vector2(145,164)*s,116)
 	place("Brake",right-(Vector2(212,166) if options["Auto accelerate"] else Vector2(373,126))*s,126 if options["Auto accelerate"] else 84)
 	place("Boost",right-Vector2(112,393)*s,79)
-	place("Drift",right-Vector2(303,346)*s,75)
-	place("Hop",right-Vector2(465,269)*s,66)
+	place("Hop",right-Vector2(303,346)*s,75)
 
 func place(a,p,radius):
 	var s=scale_factor
@@ -194,7 +193,7 @@ func drive(id,p,down,release):
 	var a=hit(p)
 	# Retain a held pedal in the gap between targets, but allow direct slides.
 	var previous=fingers.get(id,"")
-	if not down and a=="" and previous in layout and previous in ["Gas","Brake","Drift","Boost","Left","Right"]:
+	if not down and a=="" and previous in layout and previous in ["Gas","Brake","Hop","Boost","Left","Right"]:
 		if p.distance_to(center(previous))<layout[previous].z*1.32: return ""
 	if fingers.get(id,"")==a: return ""
 	fingers.erase(id)

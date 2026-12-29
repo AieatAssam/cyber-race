@@ -435,7 +435,7 @@ func _physics_process(delta):
 	if hero:
 		steer = race._steer
 		is_braking = race.braking
-		is_boosting = race.boosting
+		is_boosting = race.boosting or race.dash > 8.
 		is_drifting = race._drifting
 	else:
 		steer = race._ai_steer[slot]
@@ -515,8 +515,8 @@ func _physics_process(delta):
 		var vortex_on: bool = atmosphere and show_ext and speed > 82.0 and (absf(steer) > 0.24 or is_braking or is_drifting) and not race.finished
 		_wisps(dt,vortex_on,color if race.drift_tier and is_drifting else Color.WHITE,1.,race.elapsed)
 		for puff in vapor:
-			puff.emitting=atmosphere and race.controls.options.get("Particles",1) and v>.17 and (race._wet() or race.impact>0 or race._drifting) and not race.finished and race.track.climb(race.distance) < 0.05 and not race.track.airborne(race.distance)  # puffs lie on a steep climb
-			puff.color=Color(4,1,.1) if race.impact>0 else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
+			puff.emitting=race.controls.options.get("Particles",1) and v>.17 and (race.dash>0. or atmosphere and (race._wet() or race.impact>0 or race._drifting)) and not race.finished and race.track.climb(race.distance) < 0.05 and not race.track.airborne(race.distance)  # puffs lie on a steep climb
+			puff.color=Color(4,1,.1) if race.impact>0 else Color(.86,.95,1.,.3) if race.dash>0. else Color(color,.22) if race._drifting else Color(.59,.77,.96,.067)
 
 		var parts_ok: bool = particles and show_ext and not race.finished
 		if _damage_smoke:

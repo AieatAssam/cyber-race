@@ -32,7 +32,9 @@ func paint(ui,editing):
 			elif r.boost_ready: tint=LIME
 			else: tint=Color("7aa8ba")
 		if a=="Brake": tint=PINK
-		if a=="Drift": tint=ui.hud.TURBO[r.drift_tier]
+		var climbs=r.track.stage=="orbit" and r.distance>=3200. # held, not charged
+		var jump=1. if climbs else r.jump_charge
+		if a=="Hop": tint=LIME if jump>=1. else Color("7aa8ba")
 		alpha=1. if editing else lerpf((.3+.05*opt.Opacity)*fade,1.,press)
 		if a=="Wheel" and not editing:
 			# Idle: drawn at its home spot so players can see where to steer; it follows the thumb once touched.
@@ -40,7 +42,7 @@ func paint(ui,editing):
 			# Keep the wheel visible even for touches on an edge or over telemetry.
 			var margin=Vector2.ONE*radius*1.03
 			p=p.clamp(pad.bounds.position+margin+Vector2(0,250),pad.bounds.end-margin)
-		if a=="Boost" and not r.boost_ready and not r.boosting: alpha*=.58
+		if (a=="Boost" and not r.boost_ready and not r.boosting) or (a=="Hop" and jump<1.): alpha*=.58
 		var zoom=radius*.01*ui.k*(1.-.08*press*(1-opt["Reduced motion"]))
 		ui.draw_set_transform(p*ui.k,0,Vector2.ONE*zoom)
 		disc(Vector2.ZERO,99,Color("041328a9"))
@@ -51,28 +53,20 @@ func paint(ui,editing):
 		if wave>0 and not opt["Reduced motion"]: arc(103+28*(1-wave),0,TAU,Color(tint,wave*.7),4)
 		if editing and a==ui.selected: arc(110,0,TAU,LIME,4)
 		match a:
-			"Boost","Drift":
-				var boost=a=="Boost"
-				var count=r.segments if boost else 3
-				var tiers=[0.,.9,1.9,3.]
+			"Boost":
+				var count=r.segments
 				for j in count:
 					var start=-PI/2+TAU*j/count+.055
 					var length=TAU/count-.11
-					var fill=clampf(r.boost-j if boost else inverse_lerp(tiers[j],tiers[j+1],r.drift_charge),0,1)
-					var color=tint if boost else ui.hud.TURBO[j+1]
-					arc(103,start,start+length,Color(color,.22),8)
-					if fill>0: arc(103,start,start+length*fill,color,7)
-					if boost and (fill>=1 or (j==0 and r.boost_ready)) and not opt["Reduced flash"]:
+					var fill=clampf(r.boost-j,0,1)
+					arc(103,start,start+length,Color(tint,.22),8)
+					if fill>0: arc(103,start,start+length*fill,tint,7)
+					if (fill>=1 or (j==0 and r.boost_ready)) and not opt["Reduced flash"]:
 						arc(105,start,start+length,Color(tint,.24+.16*sin(Time.get_ticks_msec()*.007)),18)
-				if boost:
-					var bolt=PackedVector2Array([Vector2(8,-55),Vector2(-42,8),Vector2(-6,8),Vector2(-17,56),Vector2(43,-13),Vector2(8,-13),Vector2(25,-55)])
-					ui.draw_colored_polygon(bolt,Color(tint,alpha))
-					bolt.append(bolt[0])
-					ui.draw_polyline(bolt,Color(tint,alpha),2,true)
-				else:
-					stroke([-28,-2,-21,-35,-8,-46,33,-34,39,-19,30,13,-28,-2],Color.WHITE,7)
-					stroke([-21,-22,36,-6],Color.WHITE,6)
-					for x in [-18,19]: stroke([x,12,x-16,24,x-3,36,x-23,51],tint,6)
+				var bolt=PackedVector2Array([Vector2(8,-55),Vector2(-42,8),Vector2(-6,8),Vector2(-17,56),Vector2(43,-13),Vector2(8,-13),Vector2(25,-55)])
+				ui.draw_colored_polygon(bolt,Color(tint,alpha))
+				bolt.append(bolt[0])
+				ui.draw_polyline(bolt,Color(tint,alpha),2,true)
 			"Gas","Brake":
 				var gas=a=="Gas"
 				var b=30 if gas else 51
@@ -86,6 +80,9 @@ func paint(ui,editing):
 				stroke([-50,-25,-25,-25,-14,-39,14,-39,25,-25,50,-25,50,34,-50,34,-50,-29],Color.WHITE,9)
 				arc(17,0,TAU,Color.WHITE,8)
 			"Left","Right","Hop":
+				if a=="Hop":
+					arc(103,-PI/2,PI*1.5,Color(tint,.22),8)
+					if jump>0.: arc(103,-PI/2,-PI/2+TAU*jump,tint if jump>=1. else ICE,9)
 				ui.draw_set_transform(p*ui.k,{"Left":-PI/2,"Right":PI/2,"Hop":0}[a],Vector2.ONE*zoom)
 				for y in [-7,26]: stroke([-42,y,0,y-33,42,y],Color.WHITE if y<0 else ICE,10)
 			"Wheel","Tilt":

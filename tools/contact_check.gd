@@ -6,7 +6,8 @@ const LIMIT := .05
 const STEP := .3 # metres sideways in one tick beyond what the car's own lateral speed explains
 
 class Pilot:
-	var options := {"Steering Assist":0}
+	# Reduced motion leaves out the barrel roll over a Flux gap: it is only drawn, and this check measures flat outlines.
+	var options := {"Steering Assist":0,"Reduced motion":1}
 	var touch := false
 	var race
 	var tick := 0

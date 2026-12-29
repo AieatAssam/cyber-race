@@ -20,7 +20,6 @@ var height := 900.0
 var music := true
 var toast := 0.0
 var assist_toast := 0.0
-var daily := false
 # Vignettes anchored on the screen edges behind the telemetry, so small text survives bright skies and snow.
 var shade := GradientTexture2D.new()
 var last_place := 0
@@ -43,7 +42,6 @@ func _ready():
 		f.font_names = PackedStringArray(["Avenir Next", "Helvetica Neue", "Arial"])
 		f.font_weight = 800 if f == display else 600
 		f.font_italic = f == display
-	daily = race.track.course_seed == Time.get_date_string_from_system().hash()
 	shade.gradient = Gradient.new()
 	shade.gradient.offsets = PackedFloat32Array([0.,.25,.5,.75,1.])
 	shade.gradient.colors = PackedColorArray([Color(BLACK,1.),Color(BLACK,.85),Color(BLACK,.5),Color(BLACK,.15),Color(BLACK,0.)])
@@ -197,7 +195,7 @@ func telemetry():
 		if race.distance>=3200.:
 			var hint := "RELAY LINKS   %d / %d" % [race.relay_hits,race.track.RELAYS.size()]
 			if race.distance<4470.:
-				var key := "HOP" if race.controls.touch else ("X" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop))
+				var key := "JUMP" if race.controls.touch else ("A" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop))
 				hint = "HOLD %s TO CLIMB   /   RELEASE TO DIVE" % key
 			label(hint,width*.5,120,17,VOLT,CENTER,true)
 		label("%s TO GO   /   %d %s ALT" % [race.controls.far(race.track.length_m-race.distance),roundi(altitude/1.609344) if race.controls.miles else roundi(altitude),"MI" if race.controls.miles else "KM"],x,85,16,WHITE,RIGHT)
@@ -291,7 +289,7 @@ func progress():
 		var tint := (MINT if race.split<=0 else RED) if race.pb > 0 else WHITE
 		label("CP %02d    /    %s" % [race.checkpoint,delta_text],cx,99,26,tint,CENTER,true)
 	elif race.countdown>0:
-		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "DAILY RACE" if daily else "TIME TRIAL" if race.trial else "RACE")
+		var mode := "FLUX TOUR" if flux else ("CAMPAIGN" if race.get_parent().tour_index>=0 else "TIME TRIAL" if race.trial else "RACE")
 		label(mode+"    /    "+("EVERY 4 BOOST PADS PAYS 50 CR" if flux else "BONUS STAR:  "+race.objective.to_upper()),cx,88,17,WHITE,CENTER)
 	elif hints or race.pad_flash>0.:
 		var tint := VOLT if race.pad_flash>0. else ICE
@@ -364,6 +362,14 @@ func power():
 	else:
 		label("BOOST CHARGING", x-237, y-74, 15, SOFT)
 
+	# The jump's own charge, above the speed.
+	if race.track.stage != "orbit" or race.distance < 3200.:
+		var full: bool = race.jump_charge >= 1.
+		var jump_key := "A" if race.controls.gamepad else OS.get_keycode_string(race.controls.keys.Hop).to_upper()
+		label("JUMP  [%s]" % jump_key if full else "JUMP CHARGING",x-237,y-194,15,VOLT if full else SOFT)
+		slash(x-106,y-201,104,6,LINE)
+		if race.jump_charge>0.: slash(x-106,y-201,104*race.jump_charge,6,VOLT if full else ICE)
+
 	# The line above already names the boost state; this one only adds what is stacked on it.
 	var mode := ""
 	if race.drafting: mode = "DRAFT   %d%%" % roundi(100.*minf(1.,race.draft_time))
@@ -419,7 +425,7 @@ func power():
 		label(("MASS DRIVER  //  %02d° ASCENT  //  MAG-CLAMP LOCK" if race.track.stage=="orbit" else "ELECTRO-ADHESION  //  %02d° WALL  //  MAG-CLAMP LOCK") % roundi(race.wall_angle_deg), width * 0.5, y - 16, 17, ICE, CENTER, true)
 	elif race.drift_charge>0:
 		var c:Color = TURBO[race.drift_tier]
-		label("DRIFT   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
+		label("SLIDE   /   %d" % race.drift_tier,width*.5,y-22,21,c,CENTER,true)
 		var stages := [0.,.9,1.9,3.]
 		for i in 3:
 			var sx := width*.5-107+i*72
@@ -431,7 +437,7 @@ func _key_name(k_code: int, fallback: String) -> String:
 	var s := OS.get_keycode_string(k_code).to_upper()
 	return fallback if s.is_empty() else s
 
-const PAD_PAIRS := [["LS","Steer"],["RT","Throttle"],["LT","Brake"],["RB","Boost"],["A","Drift"],["X","Hop"],["Y","Cockpit"],["LB","Assist"],["START","Menu"]]
+const PAD_PAIRS := [["LS","Steer"],["RT","Throttle"],["LT","Brake"],["RB","Boost"],["A","Jump"],["Y","Cockpit"],["LB","Assist"],["START","Menu"]]
 
 func _control_pairs() -> Array:
 	if race.controls.gamepad: return PAD_PAIRS
@@ -445,8 +451,7 @@ func _control_pairs() -> Array:
 	return [
 		[drive_keys, "Drive"],
 		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Boost"],
-		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift"],
-		[_key_name(keys.get("Hop", KEY_E), "E"), "Hop"],
+		[_key_name(keys.get("Hop", KEY_SPACE), "SPACE"), "Jump"],
 		["V / C", "Cockpit"],
 		["T", "Assist"],
 		["F11", "Fullscreen"],
@@ -505,8 +510,7 @@ func draw_controls_card(canvas: Control, rect: Rect2) -> void:
 	var rows := [
 		[drive_keys, "Steer & Throttle / Brake"],
 		[_key_name(keys.get("Boost", KEY_SHIFT), "SHIFT"), "Engage Boost / Overboost"],
-		[_key_name(keys.get("Drift", KEY_SPACE), "SPACE"), "Drift & Charge Turbo"],
-		[_key_name(keys.get("Hop", KEY_E), "E"), "Air Hop"],
+		[_key_name(keys.get("Hop", KEY_SPACE), "SPACE"), "Jump & Dash"],
 		["V / C / TAB", "Switch Chase / Cockpit View"],
 		["R / M", "Quick Restart / Toggle Music"],
 		["T / LB", "Cycle Steering Assist"],
@@ -609,9 +613,10 @@ func results(since:float):
 	var x := width*.5-500
 	var y := height*.5-280
 	var game=race.get_parent()
-	game.console.card(self,Rect2(x-40,y-44,1080,747),Color(BLACK,.86),34)
+	var tiles:=ceili(game.console.rows().size()/4.)
+	game.console.card(self,Rect2(x-40,y-44,1080,747 if tiles>1 else 651),Color(BLACK,.86),34)
 	logo(x,y)
-	var event := "TIME TRIAL" if race.trial else ("DAILY RACE" if daily else "RACE")
+	var event := "TIME TRIAL" if race.trial else "RACE"
 	var notice := ""
 	if race.offer: notice="Two easy wins in a row. Take on harder rivals for 10% more prize money?"
 	if game.tour_index>=0:

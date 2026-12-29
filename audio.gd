@@ -413,9 +413,13 @@ func speak(id: String, subtitle: String, priority: int = 1, cooldown: float = 6.
 	if _vo_cooldowns.has(id) or _vo_pending.has(id): return
 	if id in ["vo_boost_ready","vo_mn_pressure"]: lifetime = 1.6
 	if id == "vo_final_km": lifetime = 4.5
+	if id in HULL: lifetime = 12.
 	if id.ends_with("_online"): priority = 2
 	_vo_pending[id] = [priority, race.elapsed + lifetime, subtitle, cooldown]
 	_dispatch_radio()
+
+# Hull alarms cut into routine lines but let a road warning finish first.
+const HULL = ["vo_hull_warn", "vo_mn_breach"]
 
 func _dispatch_radio():
 	if _vo_pending.is_empty() or race.paused or stopping: return
@@ -425,7 +429,9 @@ func _dispatch_radio():
 		var request: Array = _vo_pending[id]
 		if race.elapsed > request[1] or race.finished:
 			_vo_pending.erase(id)
-		elif request[0] < 3 and race.copilot.in_the_way(line_length(id)):
+		elif id in HULL and race.health >= .5:
+			_vo_pending.erase(id) # repaired while it waited
+		elif (request[0] < 3 or id in HULL) and race.copilot.in_the_way(line_length(id), id in HULL):
 			continue # keep the radio clear for a warning that is about to be due
 		elif request[0] > priority:
 			next_id = id
