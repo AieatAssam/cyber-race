@@ -82,7 +82,7 @@ func paint(ui,editing):
 			"Left","Right","Hop":
 				if a=="Hop":
 					arc(103,-PI/2,PI*1.5,Color(tint,.22),8)
-					if jump>0.: arc(103,-PI/2,-PI/2+TAU*jump,tint,7)
+					if jump>0.: arc(103,-PI/2,-PI/2+TAU*jump,tint if jump>=1. else ICE,9)
 				ui.draw_set_transform(p*ui.k,{"Left":-PI/2,"Right":PI/2,"Hop":0}[a],Vector2.ONE*zoom)
 				for y in [-7,26]: stroke([-42,y,0,y-33,42,y],Color.WHITE if y<0 else ICE,10)
 			"Wheel","Tilt":
