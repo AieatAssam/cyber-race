@@ -94,14 +94,14 @@ func _open(track, s: float) -> bool:
 		if s > gap[0]-60. and s < gap[1]: return false
 	return true
 
-# The most metres the car could cover in this time from speed v, if it went flat out on full boost now.
+# The most metres the car could cover in this time from speed v, if it went flat out on full boost and jumped now.
 # At today's speed alone, a driver who sped up during a line reached the jump before its last word.
 func _cover(v: float, time: float) -> float:
 	var body: Dictionary = race.active_body_data()
 	var top: float = maxf(v, 181.*body.speed_mult*body.boost_mult)
 	var gain: float = 30.*body.accel_mult
 	var rising := minf(time, (top-v)/gain)
-	return v*rising+.5*gain*rising*rising+top*(time-rising)
+	return v*rising+.5*gain*rising*rising+top*(time-rising)+race.JUMP_DASH
 
 # How far before its event a line must start to end this many seconds ahead of it.
 func _reach(id: String, spare := 0.) -> float:
