@@ -35,7 +35,7 @@ const AHEAD = {
 	"hekla": [
 		[2300., "vo_hk_crevasse", "CREVASSE AHEAD  //  WE ARE GOING UNDER THE GLACIER", .6],
 		[5200., "vo_hk_breach", "THERMAL BOUNDARY  //  BRACE FOR BREAKTHROUGH", .3],
-		[6360., "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE", .9],
+		[6360., "vo_hk_hop", "VIADUCT DOWN  //  JUMP THE MAGMA LAKE", .7],
 		[8200., "vo_hk_tube", "MAGMA TUBE  //  LAVA RISING ON THE RIGHT", 1.3],
 		[9880., "vo_hk_rail", "LAUNCH RAIL CHARGED  //  RIDE THE ERUPTION", .3],
 		[10600., "vo_jump", "ERUPTION LAUNCH AHEAD  //  MAGNETIC LAUNCH ARMED", .7]],
@@ -94,25 +94,46 @@ func _open(track, s: float) -> bool:
 		if s > gap[0]-60. and s < gap[1]: return false
 	return true
 
-# Metres covered while a line plays, and for some seconds more.
+# The most metres the car could cover in this time from speed v, if it went flat out on full boost now.
+# At today's speed alone, a driver who sped up during a line reached the jump before its last word.
+func _cover(v: float, time: float) -> float:
+	var body: Dictionary = race.active_body_data()
+	var top: float = maxf(v, 181.*body.speed_mult*body.boost_mult)
+	var gain: float = 30.*body.accel_mult
+	var rising := minf(time, (top-v)/gain)
+	return v*rising+.5*gain*rising*rising+top*(time-rising)
+
+# How far before its event a line must start to end this many seconds ahead of it.
 func _reach(id: String, spare := 0.) -> float:
-	return maxf(race.speed, 60.)*(race.sound.line_length(id)+spare)
+	return _cover(maxf(race.speed, 60.), race.sound.line_length(id)+spare)
 
 # True if a line of this length would still be playing when the next warning is due.
-func in_the_way(length: float) -> bool:
+# A warning can cut a routine line short, so those are judged at today's speed. Nothing cuts a hull alarm short,
+# so with sure set the car is taken to go flat out.
+func in_the_way(length: float, sure := false) -> bool:
 	var v: float = maxf(race.speed, 60.)
 	for cue in ahead:
 		var due: float = cue[0]-_reach(cue[1], cue[3])
-		if race.distance >= due and (race.distance >= cue[0]-v*.8 or race.sound.said_lately(cue[1])): continue
-		if race.distance+v*(length+.3) > due: return true
+		if race.distance >= due and (race.distance >= _latest(cue) or race.sound.said_lately(cue[1])): continue
+		if not sure:
+			if race.distance+v*(length+.3) > due: return true
+			continue
+		# The car may be faster by the time this line ends, which brings the warning forward.
+		var body: Dictionary = race.active_body_data()
+		var later: float = maxf(v, minf(v+30.*body.accel_mult*length, 181.*body.speed_mult*body.boost_mult))
+		if race.distance+_cover(v, length+.3) > cue[0]-_cover(later, race.sound.line_length(cue[1])+cue[3]): return true
 	return false
 
+# Past this metre the words would run into the event, so a delayed warning is dropped.
+func _latest(cue: Array) -> float:
+	return cue[0]-maxf(race.speed, 60.)*race.sound.line_length(cue[1])
+
 func update():
+	if race.elapsed < .5: return # the greeting comes first
 	var s: float = race.distance
-	var v: float = maxf(race.speed, 60.)
 	var radio = race.sound
 	for cue in ahead:
-		if s >= cue[0]-_reach(cue[1], cue[3]) and s < cue[0]-v*.8: radio.speak(cue[1], cue[2], 3, 1.2 if cue[1] == "vo_jump_ahead" else 8., .05)
+		if s >= cue[0]-_reach(cue[1], cue[3]) and s < _latest(cue): radio.speak(cue[1], cue[2], 3, 1.2 if cue[1] == "vo_jump_ahead" else 8., .05)
 	for cue in here:
 		if s >= cue[0] and s < cue[0]+70.: radio.speak(cue[1], cue[2], 2, 120., 6.)
 	for turn in turns:
