@@ -418,7 +418,8 @@ func quality(level,resize=true):
 			get_viewport().anisotropic_filtering_level=Viewport.ANISOTROPY_16X if tier else Viewport.ANISOTROPY_4X
 			get_viewport().texture_mipmap_bias=.15 if tier else 0.
 			RenderingServer.directional_shadow_atlas_set_size(4096 if tier else 2048,true)
-			RenderingServer.directional_soft_shadow_filter_set_quality(4 if tier else 1)
+			# Otherwise console.apply() sets it before anything is drawn. Two values in one load build the shaders twice.
+			if auto_quality: soft_shadows(4 if tier else 1)
 			sun.light_angular_distance=.55 if tier else 0.
 		get_viewport().screen_space_aa=Viewport.SCREEN_SPACE_AA_SMAA
 		if blur.shader: blur.set_shader_parameter("finish_edges",tier>0)
@@ -427,6 +428,15 @@ func quality(level,resize=true):
 	if course_lighting: course_lighting.configure(tier,{})
 	status.text=["PERFORMANCE","BALANCED","ULTRA  /  SSIL"][tier]
 	status_time=2.
+
+# Setting the shadow filter makes the engine wait on the main thread for every shader still compiling, even when
+# the value is the one it already has. As the menu opened after an install that froze the game for long enough
+# that an iPad closed it. So only a real change goes through.
+static var shadow_filter:=-1
+static func soft_shadows(level:int):
+	if level==shadow_filter: return
+	shadow_filter=level
+	RenderingServer.directional_soft_shadow_filter_set_quality(level)
 
 func adapt_quality(fps,resize):
 	if fps<42 and tier>0:

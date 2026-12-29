@@ -911,7 +911,7 @@ func apply():
 		if "HDR" in opt: get_window().hdr_output_requested=bool(opt.HDR)
 		Engine.max_fps=choices["FPS limit"][opt["FPS limit"]] if opt["FPS limit"] else 0
 		sun.shadow_enabled=opt.Shadows>0
-		if forward: RenderingServer.directional_soft_shadow_filter_set_quality([0,1,[1,1,1,2,4,1][opt.Preset]][opt.Shadows])
+		if forward: game.soft_shadows([0,1,[1,1,1,2,4,1][opt.Preset]][opt.Shadows])
 		sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if opt.Shadows==2 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 		sun.directional_shadow_split_1=.075
 		sun.directional_shadow_split_2=.205
