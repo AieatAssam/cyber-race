@@ -63,11 +63,15 @@ var relay_hits := 0
 var hop_height := 0.
 var hop_time := 0.
 # The jump: a hop on cold gas thrusters with a short dash, long enough to clear one car. It has its own charge.
-const JUMP_REFILL := 7. # seconds
+const JUMP_REFILL := 10. # seconds
 const JUMP_DASH := 22. # metres gained
+const JUMP_TAIL := 6. # m/s of it kept for the way down
 var jump_charge := 1.
 var jump_span := 1.
 var dash := 0. # m/s on top of the car's own speed
+var slides := true # tools/steer_check.gd turns the slide off to compare
+var slide_rest := 0. # seconds before the car may slide again
+var _lean := .04 # how far the drawn body turns with the steering
 var bonnet := false
 var drift_tier := 0
 var drift_charge := 0.
@@ -453,6 +457,7 @@ func _reset_race() -> void:
 	hop_time = 0.
 	jump_charge = 1.
 	dash = 0.
+	slide_rest = 0.
 	airtime = 0.
 	air_bonus = 0
 	landing_timer = 0.
@@ -638,12 +643,17 @@ func _drive_player(delta: float) -> void:
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and aid < 2 and scraping <= 0. and absf(_lateral) > 7.4 and _lateral_velocity*signf(_lateral) > 3. and speed > 110.0)
 		boost_input = controls.held("Boost")
-		# The car slides by itself through a hard bend it is being steered or helped around.
-		drift_input = absf(bend_eff) > (.0025 if _drifting else .0045) and _steer*bend_eff < 0. and speed > 102. and absf(_lateral) < (7. if _drifting else 6.)
+		# The car slides by itself through a hard bend it is being steered or helped around. Once sliding it holds on
+		# for a moment, then until the bend eases or the driver steers out of it, and it rests before the next slide.
+		slide_rest = maxf(0.,slide_rest-delta)
+		if _drifting: drift_input = speed > 95. and absf(_lateral) < 7.5 and (drift_charge < .4 or (absf(bend_eff) > .0025 and _steer*signf(bend_eff) < .2))
+		else: drift_input = slides and slide_rest <= 0. and absf(bend_eff) > .0045 and _steer*bend_eff < 0. and speed > 102. and absf(_lateral) < 6.
 
 	_steer = move_toward(_steer, steer_input, delta * (8.5 if _demo else 14.))
 	var flying: bool = track.airborne(distance)
-	_drifting = not flying and (track.stage != "orbit" or hop_height < .2) and drift_input and absf(_steer) > 0.12 and speed > 12.0
+	_drifting = not flying and hop_height < .2 and drift_input and (absf(_steer) > 0.12 or (_drifting and not _demo)) and speed > 12.0
+	# The body swings into a slide over a fifth of a second: one that starts by itself must not snap the car sideways.
+	_lean = (.14 if _drifting else .04) if _demo else move_toward(_lean,.14 if _drifting else .04,delta*.5)
 	if _drifting:
 		if drift_charge == 0.: _skill("Drift")
 		drift_charge += delta * (1.3 if bend*_steer < 0. else 1.)
@@ -652,6 +662,7 @@ func _drive_player(delta: float) -> void:
 			drift_tier += 1
 			if sound: sound.cue("tier",drift_tier)
 	elif drift_charge > 0.:
+		slide_rest = .4
 		turbo = maxf(turbo,[0.,.6,1.7,2.6][drift_tier])
 		drift_charge = 0.
 		drift_tier = 0
@@ -679,7 +690,10 @@ func _drive_player(delta: float) -> void:
 		# Up quickly, so a car close ahead is already below when the dash reaches it.
 		var part := 1.-hop_time/jump_span
 		hop_height = (3. if track.stage == "moon" else 2.3)*sin(PI*pow(part,.7)) if hop_time > 0. else 0.
-		dash = JUMP_DASH*PI*.5/jump_span*sin(PI*part) if hop_time > 0. else 0.
+		# Most of the dash is spent while the car is high. The rest keeps it pulling away on the way down, and
+		# over a car it carries on until that car is behind.
+		dash = maxf(JUMP_TAIL*float(part > .7),(JUMP_DASH-JUMP_TAIL*.3*jump_span)*2./(.7*jump_span)*pow(sin(PI*minf(part/.7,1.)),2.)) if hop_time > 0. else 0.
+		if _over: dash = maxf(dash,8.)
 	last_hop = hop
 	# Stay on the roof line until the car below has been pushed clear.
 	if _over: hop_height = maxf(hop_height,ROOF)
@@ -814,7 +828,7 @@ func _drive_player(delta: float) -> void:
 			_gap_air = 0.
 			_skill("Air")
 		if distance >= jump[0] and previous < jump[1]:
-			var dt_air: float = (minf(distance,jump[1])-maxf(previous,jump[0]))/maxf(1.,forward_s)
+			var dt_air: float = (minf(distance,jump[1])-maxf(previous,jump[0]))/maxf(1.,forward_s+dash)
 			airtime += dt_air
 			_gap_air += dt_air
 			_gain(dt_air*.1)
@@ -1078,7 +1092,7 @@ func _along(i: int) -> float: return _player_s if i == 0 else _ai_s[i-1]+_ai_rol
 func _across(i: int) -> float: return _lateral if i == 0 else _ai_lane[i-1]
 func _velocity(i: int) -> Vector2: return Vector2(_lateral_velocity,speed) if i == 0 else Vector2(_ai_lat[i-1],_ai_v[i-1])
 # Yaw of the drawn body, positive to the right.
-func _heading() -> float: return _yaw+_steer*(.14 if _drifting else .04)
+func _heading() -> float: return _yaw+_steer*_lean
 func _ai_heading(i: int) -> float: return atan2(_ai_lat[i]*2.2,maxf(_ai_v[i],70.))+_ai_steer[i]*.04
 
 # Medal calibration must not depend on the chassis drawn for this race.
