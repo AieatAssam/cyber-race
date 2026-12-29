@@ -16,7 +16,7 @@ var opt={}
 var choices={}
 var binding=""
 var pages={
-	"Title":["Race","Location","Campaign","Flux Tour","Time Trial","Daily","Career","Garage","Settings","Photo"],
+	"Title":["Race","Location","Campaign","Flux Tour","Time Trial","Career","Garage","Settings","Photo"],
 	"Pause":["Resume","Restart","Camera","Settings","Photo","Title"],
 	"Settings":["Driving","Units","Display","Lighting","Surfaces","Lens","World","Accessibility","Audio","Keys","Credits","Back"],
 	"Credits":["Back"],
@@ -31,8 +31,8 @@ var pages={
 	"Lens":["Bloom","Motion blur","Focus blur","Flares","Grain","Aberration","Grade","Auto exposure","Back"],
 	"World":["Weather","Particles","View range","Traffic","Animation","Back"]}
 # What the player reads, where the setting's own name is engine shorthand.
-const NAMES={"Race intro":"Race announcer","Daily":"Daily race","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD"}
-const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Daily":"A new course every day.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and subtitles.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light follows most of each bend. Full follows it all and keeps you off the walls.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Shows what the copilot and landmarks say.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
+const NAMES={"Race intro":"Race announcer","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD","Subtitles":"City landmark names"}
+const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and landmark names.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light follows most of each bend. Full follows it all and keeps you off the walls.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Names each Strata City landmark as you near it.","Weather":"Rain or a dry road in Strata City and on the Drowned Coast.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
 # Every option a quality preset sets, and so what a device's starting graphics cover.
 const TUNED=["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","Shadows","Shadow range","Fog","SSR","Probes","View range","Traffic","Animation","Detail","Bloom","Particles","Planar","Motion blur","Focus blur","Aberration","Refraction","Shafts","Flares","SSAO","Contact","Soft shadows","SSIL","GI","Hero lights","Grain"]
@@ -130,13 +130,9 @@ func has_next_leg() -> bool:
 	return game.tour_index>=0 and game.tour_index+1<game.TOUR.size()
 
 func rows():
-	# Below the podium the prize money is paid out by itself.
-	var prize=["Bank"] if page=="Results" and not r.trial and r.place<4 else []
-	if page=="Results" and game.tour_index>=0:
-		var actions=["Next race"] if has_next_leg() else []
-		return actions+["Retry"]+prize+["Garage","Replay","Title"]+(["Raise"] if r.offer else [])
+	# The offers come last, so taking one never moves the buttons before it.
 	if page=="Results":
-		return ["Retry"]+prize+["Garage","Replay","Title","Daily","New course"]+(["Raise"] if r.offer else [])
+		return (["Next race"] if has_next_leg() else [])+["Retry","Garage","Replay","Title"]+(["Bank"] if r.earned>0 else [])+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
 static func argument(name,fallback):
 	for a in OS.get_cmdline_user_args():
@@ -190,13 +186,13 @@ func activate(a,d=1):
 				game.tour_index+=1
 				selected_stage=game.TOUR[game.tour_index]
 				await launch(false)
-			"Race","Time Trial","Retry","Restart","Daily","New course","Start course":
-				if a in ["Daily","New course","Start course"]:
-					game.seed_value=Time.get_date_string_from_system().hash() if a=="Daily" else (randi()%100000 if a=="New course" else stages[stage()])
+			"Race","Time Trial","Retry","Restart","Start course":
+				if a=="Start course":
+					game.seed_value=stages[stage()]
 					await launch(false)
 					return
-				if a in ["Race","Time Trial"] and page=="Title" and game.seed_value==game.track.FLUX_SEED and game.tour_index<0:
-					game.seed_value=2062
+				if a in ["Race","Time Trial"] and page=="Title" and game.tour_index<0:
+					game.seed_value=2062 # not the Career or Flux course raced last
 				if a in ["Race","Time Trial"] and (selected_stage!=game.track.stage or game.seed_value!=game.track.course_seed):
 					await launch(a=="Time Trial")
 					return
@@ -218,14 +214,12 @@ func activate(a,d=1):
 				r.cycle_livery(d-r.selection)
 				index=rows().find("Livery")
 				preview()
-			"Previous": r._shop(KEY_LEFT); preview()
-			"Next": r._shop(KEY_RIGHT); preview()
 			"Buy / equip": r.buy_or_equip_garage()
 			"Quit":
 				await r.sound.shutdown()
 				get_tree().quit()
-			"Raise": r._shop(KEY_Y); opt.Difficulty=r.level-1
-			"Bank": r._shop(KEY_B)
+			"Raise": r.raise_level(); opt.Difficulty=r.level-1; index=0
+			"Bank": r.collect(); index=0
 			"Photo","Replay": enter_camera(a)
 			"Hide": clean=not clean
 			"PNG": shoot()
@@ -393,7 +387,7 @@ func _input(e):
 			get_viewport().set_input_as_handled()
 			return
 	if binding!="":
-		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_F,KEY_N,KEY_C,KEY_V,KEY_TAB,KEY_Q,KEY_F11,KEY_T]:
+		if key and key not in [KEY_ESCAPE,KEY_R,KEY_M,KEY_C,KEY_V,KEY_TAB,KEY_Q,KEY_F11,KEY_T]:
 			var other=pad.keys.find_key(key)
 			if other!=null: pad.keys[other]=pad.keys[binding]
 			pad.keys[binding]=key
@@ -415,10 +409,14 @@ func _input(e):
 			activate({KEY_H:"Hide",KEY_P:"PNG",KEY_MINUS:"F−",KEY_EQUAL:"F+",KEY_BRACKETLEFT:"EV−",KEY_BRACKETRIGHT:"EV+",KEY_F:"DoF"}[key])
 	elif page=="Replay": back()
 	elif page=="Results" and key in [KEY_B,KEY_Y]:
-		r._shop(key)
-		opt.Difficulty=r.level-1
+		var offer="Bank" if key==KEY_B else "Raise"
+		if offer in rows(): activate(offer)
+	elif page=="Results" and key==KEY_R: activate("Retry")
 	elif page=="Results" and key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
-		index=posmod(index+{KEY_LEFT:-1,KEY_RIGHT:1,KEY_UP:-4,KEY_DOWN:4}[key],rows().size())
+		var last_tile=rows().size()-1
+		if key in [KEY_LEFT,KEY_RIGHT]: index=posmod(index+(1 if key==KEY_RIGHT else -1),last_tile+1)
+		elif key==KEY_UP: index-=4 if index>3 else 0
+		elif index<4 and last_tile>3: index=mini(index+4,last_tile)
 		blip("tick",1.6,.15)
 	elif rows():
 		index=mini(index,rows().size()-1)
@@ -433,7 +431,6 @@ func _input(e):
 		elif key in [KEY_LEFT,KEY_RIGHT,KEY_ENTER,KEY_SPACE]:
 			if adjusts or key in [KEY_ENTER,KEY_SPACE]:
 				activate(rows()[index],-1 if key==KEY_LEFT else 1)
-		elif page=="Results" and key in [KEY_R,KEY_N,KEY_F]: return
 	get_viewport().set_input_as_handled()
 var k=1.
 var w=1600.
@@ -465,7 +462,7 @@ func symbol(a,p,c):
 		"Flux Tour":
 			for offset in [-6,6]:
 				draw_arc(p+Vector2(offset,7),12,PI,TAU,18,c,3,true)
-		"Daily","Campaign":
+		"Campaign":
 			draw_circle(p,9,c,false,3,true)
 			for i in 8:
 				var v=Vector2.UP.rotated(i*PI/4)
@@ -546,7 +543,7 @@ func _draw():
 			# The results card is drawn in the safe area (hud.results), so centre on it, not the screen:
 			# a camera cutout on one side shifted the buttons off the card. Four tiles span its 1000-wide content.
 			var c=area.get_center()
-			tile(a,c.x-500+i%4*252.67,c.y+188+(106 if phone else 96)*floori(i/4.),242,83,{"Raise":"HARDER RIVALS","Retry":"RACE AGAIN","Title":"MAIN MENU","Daily":"DAILY RACE","Bank":"COLLECT" if r.earned>0 else "COLLECTED"}.get(a,""),i==index)
+			tile(a,c.x-500+i%4*252.67,c.y+188+(106 if phone else 96)*floori(i/4.),242,83,{"Raise":"HARDER RIVALS","Retry":"RACE AGAIN","Title":"MAIN MENU","Bank":"COLLECT","Replay":"WATCH REPLAY"}.get(a,""),i==index)
 		return
 	if page in ["Photo","Replay"]:
 		camera_ui()
@@ -781,6 +778,9 @@ func setup():
 	if config.has_section("options") and not config.has_section_key("options","MSAA") and not r._demo and not testing:
 		opt.AA=0 if forward and opt.Preset in [3,4] else 2
 		opt.Temporal=int(forward and opt.Preset in [1,2,3,4])
+	# These only change the on-screen controls and tilt.
+	if not mobile and not phone and not testing and not DisplayServer.is_touchscreen_available():
+		for a in ["Auto accelerate","Steering","Sensitivity","Left handed","Size","Opacity","Customise layout"]: pages.Driving.erase(a)
 	if compatibility: pages.Display.erase("AA")
 	if not forward: pages.Display.erase("Temporal")
 	if not forward:
@@ -1042,7 +1042,12 @@ func camera_ui():
 		draw_string_outline(hud.body,Vector2(inset,area.end.y-28),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,19,6,Color("030914cc"))
 		draw_string(hud.body,Vector2(inset,area.end.y-28),hint,HORIZONTAL_ALIGNMENT_LEFT,-1,19)
 	if saved>0.: text("PHOTO SAVED",inset,205,26,CYAN)
-	if page=="Replay": return
+	if page=="Replay":
+		# Named and timed, or it looks as if the race had started again.
+		var line="REPLAY     %s  /  %s"%[hud.clock(play*.1),hud.clock(r.film.size()*.1)]
+		draw_string_outline(hud.display,Vector2(inset+196,88),line,HORIZONTAL_ALIGNMENT_LEFT,-1,34,8,Color("030914cc"))
+		draw_string(hud.display,Vector2(inset+196,88),line,HORIZONTAL_ALIGNMENT_LEFT,-1,34,CYAN)
+		return
 	for i in 7: tile(["F−","F+","EV−","EV+","DoF","Hide","PNG"][i],w-inset-1080+156*i,32,148,86,["ZOOM +","ZOOM −","DARKER","BRIGHTER","FOCUS","HIDE UI","SAVE"][i])
 	card(self,Rect2(inset-14,134,660,44),Color("112941df"),18)
 	text("FIELD OF VIEW %d°    EXPOSURE ×%.2f    BLUR %d%%"%[cam.fov,exposure,roundi(focus/.6*100.)],inset,165)
@@ -1127,12 +1132,11 @@ func _process(dt):
 			back()
 			assert(page=="Results")
 			r.offer=true
+			r.earned=100
 		if frame==69: press("Raise")
 		if frame==72:
 			assert(not r.offer and r.level==2)
-			r.place=1
-			r.earned=100
-			r._shop(KEY_B)
+			press("Bank")
 		if frame==74:
 			assert(r.earned==0)
 			playback_test=false

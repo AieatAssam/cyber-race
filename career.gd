@@ -54,8 +54,6 @@ var heat: float:
 var selection := 0
 var body_selection := 0
 var garage_mode := 0 # 0 = Chassis, 1 = Livery
-var cosmetic: String:
-	get: return ITEMS[selection]
 var price: int:
 	get: return 0 if selection in profile.owned else COST[selection]
 var equipped: bool:
@@ -244,23 +242,13 @@ func buy_or_equip_garage():
 			player.paint = Color(LIVERY[selection])
 	_save_profile()
 
-func _shop(key):
-	match key:
-		KEY_Y:
-			if offer:
-				profile.level += 1
-				profile.wins = 0
-				offer = false
-		KEY_B: _bank()
-		KEY_LEFT,KEY_RIGHT:
-			selection = posmod(selection+(1 if key == KEY_RIGHT else -1),ITEMS.size())
-			return
-		KEY_X:
-			if credits < price: return
-			if price > 0:
-				profile.credits -= price
-				profile.owned.append(selection)
-			profile.active = selection
-			player.paint = Color(LIVERY[selection])
-		_: return
+func collect():
+	_bank()
+	_save_profile()
+
+func raise_level():
+	if not offer: return
+	profile.level += 1
+	profile.wins = 0
+	offer = false
 	_save_profile()

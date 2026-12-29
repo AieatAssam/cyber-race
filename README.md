@@ -20,7 +20,6 @@ Choose **Location** in the Main menu and use left or right to change course. You
 | --- | --- |
 | Race | Beat five rivals over 13 km. |
 | Time Trial | Beat target times to earn Bronze, Silver, Gold or Platinum. Once you have a personal best, you can race your ghost. |
-| Daily race | Try a course based on your device's date. |
 | Career | Choose a location and earn two stars to unlock each of its next four courses. |
 | Campaign | Race all six original routes for a combined time. |
 | Flux Tour | Race the six alternate routes for a separate combined time record. |
@@ -124,7 +123,6 @@ Choose **Chassis** or **Livery** to compare options. Use **Buy Chassis**, **Buy 
 | Music on/off | M | |
 | Cycle Low, High and Ultra | Q | |
 | Windowed / borderless | F11 or Alt + Enter | |
-| Daily race / New course (while driving or on results) | F / N | |
 | Navigate / confirm / back | Arrows / Enter / Esc | D-pad or left stick / A / B |
 | Collect prize money | B | X |
 
@@ -140,7 +138,7 @@ On a phone or tablet, turn your screen sideways. With **Floating** steering, tou
 
 Use the lightning bolt for boost, the skidding car for drift and the double chevron for hop or orbital climb. Tap pause or the camera at the top of the screen.
 
-Under **Settings → Driving**, choose **Floating**, **Paddles** or **Tilt** steering. You can change **Steering sensitivity**, **Button size**, **Button opacity** and **Left handed**. Choose **Customise layout** to move and resize the controls, then tap **Done** to save.
+These settings only appear on a device with a touchscreen. Under **Settings → Driving**, choose **Floating**, **Paddles** or **Tilt** steering. You can change **Steering sensitivity**, **Button size**, **Button opacity** and **Left handed**. Choose **Customise layout** to move and resize the controls, then tap **Done** to save.
 
 ![Floating steering wheel and separate accelerator and brake pedals during the countdown](captures/touch.png)
 
@@ -164,7 +162,7 @@ Open **Settings** from the Main menu or pause menu.
 
 - **Driving** has **Steering assist** (Off, Light or Full), **Auto brake**, **Racing line**, **Difficulty** and **Start in cockpit view**. Light follows most of each bend for you. Full follows the whole bend and eases you away from the edges. With it off, every bend is yours.
 - **Audio** lets you turn **Race announcer** and **Copilot** on or off independently.
-- **Accessibility** has **Reduced motion**, **Reduced flash**, **Single-colour HUD** and **Subtitles**. Reduced motion also skips the Flux rolls in Orbital Relay. Use Subtitles for City landmark announcements.
+- **Accessibility** has **Reduced motion**, **Reduced flash**, **Single-colour HUD** and **City landmark names**. Reduced motion also skips the Flux rolls in Orbital Relay. **City landmark names** shows each Strata City landmark as you near it.
 - **Units** lets you choose Kilometres or Miles.
 
 ### Graphics presets

@@ -14,7 +14,6 @@ var opponents: Array[Node3D] = []
 
 const AI_COUNT := 5
 const START_LANES = [-6.6,3.3,-3.3,6.6,0.]
-const ROAD_HALF_WIDTH := 11.0
 const CAR_SCRIPT := "res://car.gd"
 const BOOST_MIN := 0.25
 var roster=preload("res://grid_roster.gd").new()
@@ -174,21 +173,6 @@ func _calibrate():
 	profile = old_profile
 	_demo = old_demo
 	calibrating = false
-
-func _unhandled_input(event):
-	if get_parent().get("warming"): return # still behind the loading screen
-	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_R or (finished and event.keycode == KEY_ENTER):
-			retry = true
-			_reset_race()
-			begin_countdown()
-		elif event.keycode in [KEY_C, KEY_V, KEY_TAB]:
-			bonnet = not bonnet
-			get_viewport().set_input_as_handled()
-		elif finished:
-			_shop(event.keycode)
-		elif event.keycode == KEY_ESCAPE:
-			_set_paused(not paused)
 
 # The simulation stays at a fixed 60 Hz. Between ticks the cars, ghost and camera are drawn
 # part-way from the previous tick to the current one, so motion is even at any refresh rate.

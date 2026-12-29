@@ -34,7 +34,6 @@ WAYS TO RACE
 • Single races, a six-race Campaign and a 25-jump Flux Tour on alternate routes
 • Time Trial against your own ghost, with medals from Bronze to Platinum
 • Career, with five courses at every location
-• A new Daily race every day
 
 YOUR CAR
 • Ten chassis with their own handling, and 15 liveries

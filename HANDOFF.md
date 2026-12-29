@@ -3,6 +3,14 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Finish screen and dead controls · 29 Dec 2026
+
+- **Removed.** Daily race and New course: menu row, finish-screen buttons, F and N keys, HUD labels and store text. Main menu → Race and Time Trial always use the location's own course (2062), not the Career or Flux course raced last.
+- **Finish screen.** Next race (tours), Race again, Garage, Watch replay and Main menu are fixed; Collect and Harder rivals follow only while there is something to take. The card is one or two rows tall.
+- **Replay** plays the recorded race from the grid. It now shows REPLAY and its time, because without them it looked like a restart.
+- **Settings.** Touch rows in Driving are hidden where there is no touchscreen (`--phone` and `--ui-test` keep them). The option saved as `Subtitles` is labelled City landmark names, which is all it does; copilot lines always show.
+- **Input.** `console.gd` handles every menu and race key. The old handler in `race.gd` is gone.
+
 ## Loading on iPhone · 26 Dec 2026
 
 Supersedes the loading part of **First race** below.

@@ -291,7 +291,6 @@ func ice_point(s:float,a:float)->Vector3:
 	var r=ice_r(s,a)
 	return Vector3(cos(a)*r,maxf(sin(a)*r*.86+4.,-1.4-.5*absf(n2(s*5.,cos(a)*50.))),0.)
 
-func tube_w(s:float)->float: return smoothstep(TUBE,TUBE+60.,s)
 func tube_point(s:float,a:float)->Vector3:
 	# Magma tube, then the vent widening toward the crater.
 	var vent=smoothstep(RAIL,RAIL+200.,s)

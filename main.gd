@@ -437,9 +437,6 @@ func adapt_quality(fps,resize):
 func _unhandled_key_input(e):
 	if e.pressed and not e.echo:
 		if warming or not console or console.loading: return
-		if e.keycode in [KEY_F,KEY_N]:
-			console.activate("Daily" if e.keycode==KEY_F else "New course")
-			return
 		if e.keycode==KEY_Q:
 			auto_quality=false
 			quality((tier+1)%3)
