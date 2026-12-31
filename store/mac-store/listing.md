@@ -47,7 +47,7 @@ ON YOUR MAC
 
 MADE TO FIT YOU
 • Six difficulty levels, steering assist, auto brake and a racing line
-• Reduced motion, reduced flash, safe colours and subtitles
+• Reduced motion, reduced flash and a single-colour HUD
 • Kilometres or miles
 • Photo mode for the views
 
@@ -86,7 +86,7 @@ STRATA 2062 is a single-player racing game. It needs no account, sign-in, purcha
 
 To start: choose Race on the title screen. Location, just below it, switches between the six courses. All six are open from the start.
 
-Controls: WASD or the arrow keys to drive, Shift to boost, Space with steering to drift, E to hop, Esc to pause. Game controllers also work.
+Controls: WASD or the arrow keys to drive, Shift to boost, Space to jump, Esc to pause. The car slides by itself in hard bends. Jump is a short hop and dash that recharges in about 10 seconds; in Orbital Relay, hold it to climb. Game controllers also work.
 
 Sandbox entitlements: USB and Bluetooth access are used only to read game controllers.
 

@@ -58,7 +58,7 @@ CONTROLS
 
 MADE TO FIT YOU
 • Six difficulty levels, steering assist, auto brake and a racing line
-• Reduced motion, reduced flash, safe colours and subtitles
+• Reduced motion, reduced flash and a single-colour HUD
 • Kilometres or miles
 • Photo mode for the views
 
@@ -97,7 +97,7 @@ STRATA 2062 is a single-player racing game. It needs no account, sign-in, purcha
 
 To start: choose Race on the title screen. Location, just below it, switches between the six courses. All six are open from the start.
 
-Controls: play in landscape. Drag on the left third of the screen to steer. The car accelerates by itself. On the right are boost (lightning), drift (skidding car), hop (double chevron) and brake. Tilt and paddle steering are under Settings > Driving. Game controllers also work.
+Controls: play in landscape. Drag on the left third of the screen to steer. The car accelerates by itself and slides by itself in hard bends. On the right are boost (lightning), jump (double chevron) and brake. Jump is a short hop and dash that recharges in about 10 seconds; in Orbital Relay, hold it to climb. Tilt and paddle steering are under Settings > Driving. Game controllers also work.
 
 The camera, microphone and photo library are never used. The usage descriptions are only there because the game engine includes code that refers to them.
 
