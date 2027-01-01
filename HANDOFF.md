@@ -3,6 +3,16 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Rivals that race to the player · 1 Jan 2027
+
+- **Where.** `rivals.gd` holds the traits of each named rival, the player rating and the racecraft. `_drive_ai` takes a plan from it. The demo driver and medal calibration get `NEUTRAL`, the old fixed values; their `--trace` output is unchanged on city, moon, ocean, hekla and orbit.
+- **Rating.** Reference time over player time, blended with the sector splits during a race and saved as `profile.form` after each career race. `profile.edge` steps up on a win and down on 4th or lower. A career with no `form` is seeded from the course best.
+- **Racecraft.** Slipstream, a boost charge like the player's, longer pad reach, going round slower cars, one covering move per approach, fewer mistakes against a good driver, and a wide moment when hounded from close behind.
+- **Difficulty.** Each level adds pace, moves every rival's aim point 10 m further ahead and limits how far losing eases them off.
+- **Ramp contacts.** `_overlap` now counts the ramp lift in real races. Without it, cars nose to tail on Hekla's ramp were drawn about 10 cm into each other.
+- **Proof.** `tools/rival_check.gd` races weak, average and strong scripted drivers, old brain against new, on all six locations, then the average and strong drivers again at Difficulty 6. The strong driver's average margin fell from 7.9 s to 1.0 s; the weak driver went from no podiums to 17 in 30. Damaging contacts fell overall (888 to 725) but rose for the strong driver, who is no longer alone on the road.
+- **Open.** Not yet played by a person. HARDER RIVALS needs two wins by over 3 s, which close races now make rare.
+
 ## Finish screen and dead controls · 29 Dec 2026
 
 - **Removed.** Daily race and New course: menu row, finish-screen buttons, F and N keys, HUD labels and store text. Main menu → Race and Time Trial always use the location's own course (2062), not the Career or Flux course raced last.

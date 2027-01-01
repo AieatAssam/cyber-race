@@ -41,6 +41,12 @@ Flux changes the bends and boost pad positions and adds 12 jumps, for 25 in tota
 
 In either tour, choose **NEXT RACE** or wait for the ten-second countdown on the results screen. **RACE AGAIN** replaces your current leg in the tour time. Returning to the **Main menu** ends the tour.
 
+### Rivals
+
+The five rivals race to your pace. They start from your last results and adjust at each checkpoint, so a quicker driver meets quicker rivals and a slower one still has company. Winning nudges them up; finishing off the podium nudges them down.
+
+Each has a habit of their own. They take boost pads, use your slipstream, spend boost to attack, go round slower cars and sometimes move once to cover you. **Difficulty** (1 to 6) sets how hard they push relative to you.
+
 ### Prize money
 
 Outside Time Trial, you earn 100 credits per finish, 50 per star and 100 for a new personal best. Higher difficulty adds 10% of that award per level above 1. Every four boost pads also add 50 credits to your pot.
@@ -228,9 +234,10 @@ godot --headless -s tools/flux_check.gd
 godot --headless -s tools/garage_check.gd
 godot --headless -s tools/traffic_check.gd
 godot --headless -s tools/path_check.gd
+godot --headless --audio-driver Dummy -s tools/rival_check.gd -- city
 ```
 
-They cover Flux records, touch controls, the garage, moving traffic clearance and 360 simulated runs across the six locations. Append `-- city` to the path check for the 60 City cases.
+They cover Flux records, touch controls, the garage, moving traffic clearance and 360 simulated runs across the six locations. Append `-- city` to the path check for the 60 City cases. The rival check races scripted weak, average and strong drivers against the old and new opponents; without a location it runs all six and takes about half an hour.
 
 Check the existing captures with `python3 tools/captures.py --check`. Run `sh tools/gallery.sh` on a Forward+ desktop if you want to regenerate the 1080p gallery.
 
