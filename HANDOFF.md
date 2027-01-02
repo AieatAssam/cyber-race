@@ -3,6 +3,12 @@
 Godot 4.8 stable, Forward+ and Metal. Run from this directory with `godot --path .`.
 The default course is seed 2062. The 13 km sprint starts in the rainy undercity at 48 m, crosses into Aéroport at 4,300 m and Skyline at 8,700 m, then finishes at 756 m elevation.
 
+## Sound that fails to start · 2 Jan 2027
+
+- **Silent races.** Godot 4.8 stops the CoreAudio driver after three seconds with nothing playing. A slow load does that, and `_start_voices` then waited for the driver to mix while the driver waited for a sound. Leaving the app and coming back restarted it. One sound now plays first to wake it. Strata City was spared because its district voices start unconditionally. The fault was already on `main` and in the 29 Dec TestFlight build (26122901).
+- **Other apps.** `audio/general/ios/mix_with_others` is on, so another app's sound no longer interrupts the game's. The player's own music also keeps playing under the game. Calls and Siri still interrupt; Godot restarts the driver when iOS says they ended.
+- **Check.** `godot -s tools/sound_check.gd -- --stage=moon --demo --balanced` lets the driver sleep, then loads a race. Needs a window and a sound device.
+
 ## Rivals that race to the player · 1 Jan 2027
 
 - **Where.** `rivals.gd` holds the traits of each named rival, the player rating and the racecraft. `_drive_ai` takes a plan from it. The demo driver and medal calibration get `NEUTRAL`, the old fixed values; their `--trace` output is unchanged on city, moon, ocean, hekla and orbit.
