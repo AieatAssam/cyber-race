@@ -658,11 +658,8 @@ func results(since:float):
 		figure(x+440,sy,"BOOST PADS","%d"%pads,pads_note)
 		figure(x+740,sy,"SKILL POINTS",str(race.score),"")
 	else:
-		var note: String="Balance: %d CR"%race.credits
-		if race.earned>0:
-			note="Collect it now, or race on: top 3 pays ×%.1f"%minf(3.,race.heat+.5) if race.heat<3. else "Maximum bonus reached. Collect it now"
-		figure(x,sy,"PRIZE MONEY","%d CR"%roundi(race.won*tick),note,VOLT)
-		if race.earned>0 and race.heat>1.: label("×%.1f podium bonus"%race.heat,x+372,sy+37,20,ICE,RIGHT)
+		figure(x,sy,"PRIZE MONEY","%d CR"%roundi(race.won*tick),"Balance: %d CR"%race.credits,VOLT)
+		if race.heat>1.: label("×%.1f podium bonus"%race.heat,x+372,sy+37,20,ICE,RIGHT)
 		figure(x+440,sy,"CAREER STARS","",race.objective+("  ✓" if race.goal_met else "  –  missed"),WHITE,MINT if race.goal_met else SOFT)
 		for i in 4:
 			var star := PackedVector2Array()

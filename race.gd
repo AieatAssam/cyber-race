@@ -41,6 +41,9 @@ var _ai_steer: Array[float] = []
 var _ai_brake: Array[float] = [] # seconds of brake light left
 var _ai_burn: Array[float] = [] # seconds of boost flare left
 var _over := false # flying above a rival's roof
+var rivals=preload("res://rivals.gd").new()
+var adapt := true # tools/rival_check.gd turns it off to race the old, fixed brain
+var ref_splits := [] # the demo driver's sector times on this course
 
 var _chase_camera: Camera3D
 var _cam_lift := 0.
@@ -54,6 +57,7 @@ var _prev_boost_segs := 0
 var braking := false
 var impact := 0.
 const WALL := 9.68 # how far the middle of the car can get from the middle of the road
+const LIGHT := .4 # share of a bend Light steering assist takes by itself
 const EDGE := 8. # where Full steering assist holds the car
 var scraping := 0. # above zero while the car is against a wall, and just after
 var _grind := 0.
@@ -178,6 +182,7 @@ func _calibrate():
 				lines[i].append([_ai_s[i],_ai_lane[i]])
 		if finished: break
 	reference = ceilf(elapsed*100.)*.01
+	ref_splits = splits.duplicate()
 	_finish_margin(lines)
 	fallback = lines[_ai_s.find(_ai_s.max())]
 	profile = old_profile
@@ -297,6 +302,7 @@ func _physics_process(dt):
 	distance_before = distance
 	_drive_player(dt)
 	if not trial:
+		if rivals.live(self): rivals.watch(self,dt)
 		_drive_ai(dt)
 		_resolve_contacts(dt)
 	if not calibrating:
@@ -330,7 +336,9 @@ func _physics_process(dt):
 		boosting = false
 		_bank_skills()
 		if calibrating: return
-		_results(elapsed, place, barriers == 0, fastest,0. if trial else _finish_margin())
+		var lead: float = 0. if trial else _finish_margin()
+		if not trial: rivals.learn(self,elapsed,place,lead) # before _results, which saves the career
+		_results(elapsed, place, barriers == 0, fastest, lead)
 		_update_transforms()
 
 # Once the player crosses the line, gap correction is zero. Simulate the
@@ -344,6 +352,9 @@ func _finish_margin(lines = []):
 	var lats = _ai_lat.duplicate()
 	var steers = _ai_steer.duplicate()
 	var old_gap = gap
+	var burns = _ai_burn.duplicate()
+	var brakes = _ai_brake.duplicate()
+	var minds = rivals.minds.duplicate(true)
 	var margin := -1.
 	# The first rival home decides the margin; a race runs on until the last one has a time.
 	while true:
@@ -362,6 +373,9 @@ func _finish_margin(lines = []):
 		_ai_lane = lanes
 		_ai_lat = lats
 		_ai_steer = steers
+		_ai_burn = burns
+		_ai_brake = brakes
+		rivals.minds = minds
 		gap = old_gap
 	return margin
 
@@ -511,6 +525,7 @@ func _reset_race() -> void:
 		_ai_phase.append(float(i) * 1.7)
 		for row in [_ai_lat,_ai_steer,_ai_brake,_ai_burn]: row.append(0.0)
 		_ai_s[i] = 9.0 + float(i) * 8.0
+	rivals.reset(self)
 	_set_paused(false)
 	_update_transforms()
 	if _chase_camera != null:
@@ -631,14 +646,15 @@ func _drive_player(delta: float) -> void:
 		stick = controls.steer()
 		# The stick asks for sideways speed and the car finds the heading for it, so the answer is the same at any
 		# speed and letting go straightens the car. The assist is how much of each bend it follows by itself:
-		# over half on Light, all on Full. Off adds it only as far as the driver steers into the bend. Full also eases
+		# under half on Light, all on Full. Off and Light add more as far as the driver steers into the bend. Full also eases
 		# off near an edge, but never pulls to the middle.
 		var aid := assist_level()
-		var across: float = stick * [28.,24.,20.][aid]
+		var across: float = stick * [28.,26.,20.][aid]
 		if aid == 2: across = clampf(across, (-EDGE-_lateral)*2., (EDGE-_lateral)*2.) - _slide - grav_lat * wall_t * .8
 		var heading := asin(clampf(across/maxf(speed,40.),-.42,.42))
 		var follow: float = -(lerpf(bend,bend_ahead,.22) * speed + grav_lat * wall_t * .16)
-		follow *= [.7*absf(stick) if stick*follow > 0. else 0.,.6,1.][aid]
+		var own: float = .7*absf(stick) if stick*follow > 0. else 0.
+		follow *= [own,maxf(LIGHT,own),1.][aid]
 		steer_input = clampf((follow + (heading-_yaw)*8.) / maxf(.55,turn_authority), -1., 1.)
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and aid < 2 and scraping <= 0. and absf(_lateral) > 7.4 and _lateral_velocity*signf(_lateral) > 3. and speed > 110.0)
@@ -999,6 +1015,7 @@ func _clear_speed(i: int) -> float:
 
 func _drive_ai(dt):
 	var progress = distance/track.length_m
+	var smart: bool = rivals.live(self)
 	for i in AI_COUNT:
 		_ai_brake[i] = maxf(0.,_ai_brake[i]-dt)
 		_ai_burn[i] = maxf(0.,_ai_burn[i]-dt)
@@ -1008,21 +1025,30 @@ func _drive_ai(dt):
 		var target_gap = [0.,60.,60.,-40.,-40.][i]
 		if target_gap > 0.: target_gap *= maxf(0.,1.-progress/.8)
 		var error = distance+target_gap-_ai_s[i]
-		var correction = clampf(error*.002,-.08,.08)*(1.-smoothstep(.8,1.,progress))
+		# The fixed plan; in a real race rivals.gd replaces it with one fitted to the player.
+		var plan: Dictionary = rivals.NEUTRAL.duplicate()
+		plan.correction = clampf(error*.002,-.08,.08)*(1.-smoothstep(.8,1.,progress))
+		if smart: rivals.think(self,i,dt,plan)
+		var correction: float = plan.correction
 		var phase = elapsed*.83 + _ai_phase[i]
 		var lane = home_lanes[i]+sin(phase)*.41+sin(elapsed*.65)*.75
 		# Steer for a boost pad that is close enough to reach; the spacing rule below still keeps cars apart.
 		var seeking := false
 		for pad in track.PADS:
 			var ahead: float = pad[0]+track.PAD_LEN-_ai_s[i]
-			if ahead > 0. and ahead < 150. and absf(_ai_lane[i]-pad[1]) < 3.5:
+			if ahead > 0. and ahead < plan.reach and absf(_ai_lane[i]-pad[1]) < plan.catch:
 				lane = pad[1]
 				seeking = true
 		# A rare, seeded error: brakes locked, off line for a second. Never right in front of the player.
 		var sector := int(_ai_s[i]/MISTAKE_SPAN)
 		var into: float = _ai_s[i]-sector*MISTAKE_SPAN
-		var slip: bool = sector > 0 and progress < .94 and into < 170. and posmod(hash([track.course_seed,i,sector]),100) < 7 and not (_ai_s[i] > distance and _ai_s[i]-distance < 25.)
+		if not is_nan(plan.lane): lane = plan.lane # going round the car ahead, or covering the one behind
+		var slip: bool = sector > 0 and progress < .94 and into < 170. and (plan.slip if plan.on else posmod(hash([track.course_seed,i,sector]),100) < 7) and not (_ai_s[i] > distance and _ai_s[i]-distance < 25.)
 		if slip: lane += 1.8*signf(sin(sector*2.3+i))
+		# Hounded into it: wide, away from the player, with only a lift so nobody is brake-tested.
+		var wide: bool = plan.wide and not slip and sector > 0 and progress < .94 and into < 170.
+		if wide: lane += 2.4*(1. if _ai_lane[i] >= _lateral else -1.)
+		if plan.on and (slip or wide): rivals.erred(i,sector,wide)
 		# The nemesis leans on a player alongside, then holds its line instead of
 		# pushing the player through a barrier each tick.
 		var hunting: bool = i == nemesis_index and _ai_s[i]-distance > -22. and _ai_s[i]-distance < 5. and not touched[i]
@@ -1032,26 +1058,33 @@ func _drive_ai(dt):
 			if j == i+1: continue
 			# Rivals give way to a player alongside or ahead, and to one closing fast from behind.
 			var ds := _along(j)-_along(i+1)
-			if absf(ds) > 15. or (j == 0 and (hunting or (ds < -7. and speed < _ai_v[i]+4.))): continue
-			var room: float = me[0]+_box(j)[0]+.3
+			if absf(ds) > 15. or (j == 0 and (hunting or (ds < -7. and speed < _ai_v[i]+plan.give))): continue
+			var room: float = me[0]+_box(j)[0]+(plan.room if j == 0 else .3)
 			var beside := _across(j)
-			if _ai_lane[i] > beside:
+			var right: bool = _ai_lane[i] > beside
+			# Take the chosen side of a car being passed, but never by driving through it.
+			if plan.sides.has(j) and (ds > 7. or absf(_ai_lane[i]-beside) < .5): right = plan.sides[j] > 0.
+			# Where a player closing sideways is about to be.
+			if j == 0 and plan.on: beside += clampf(_lateral_velocity*.4,-4.,4.) if (_lateral_velocity > 0.) == right else 0.
+			if right:
 				lane = maxf(lane,beside+room)
 			else:
 				lane = minf(lane,beside-room)
+		if plan.on and is_nan(plan.lane) and not hunting: lane = rivals.no_chop(self,i,lane)
 		lane = clampf(lane,-RIVAL_EDGE,RIVAL_EDGE)
-		var rate: float = (5. if i == nemesis_index else (4. if seeking else 2.))*(1.+correction)
+		var rate: float = maxf(plan.rate,(5. if i == nemesis_index else (4. if seeking else 2.))*(1.+correction))
+		if plan.on: rate = maxf(rate,rivals.dodge(self,i,lane))
 		_ai_lat[i] = move_toward(_ai_lat[i],clampf((lane-_ai_lane[i])*3.5,-rate,rate),dt*18.)
 		_ai_lane[i] = clampf(_ai_lane[i]+_ai_lat[i]*dt,-RIVAL_EDGE,RIVAL_EDGE)
 		var bend := _bend(track.frame(_ai_s[i]),track.frame(_ai_s[i]+8.))/8.
 		_ai_steer[i] = lerpf(_ai_steer[i],clampf(_ai_lat[i]*.12-bend*_ai_v[i]*.55,-1.,1.),1.-exp(-dt*9.))
-		var top = 159.5+(level-1)*2.6 + sin(phase)*3.
+		var top: float = plan.top if plan.on else 159.5+(level-1)*2.6 + sin(phase)*3.
 		# Last kilometre: whoever is still in the fight burns everything left.
-		if _ai_s[i] > track.length_m-1000. and absf(_ai_s[i]-distance) < 150. and not finished:
+		if not plan.on and _ai_s[i] > track.length_m-1000. and absf(_ai_s[i]-distance) < 150. and not finished:
 			top += 2.5
 			_ai_burn[i] = maxf(_ai_burn[i],.1)
 		top *= _pace(_ai_s[i],_ai_v[i],bend)
-		var torque = 29.0+(level-1)*.60
+		var torque: float = 29.0+(level-1)*.60+plan.torque
 		# Gap control affects traction and drag equilibrium, never teleports cars.
 		var force = maxf(-14.,torque*(1.+correction)*(1.-pow(_ai_v[i]/(top*(1.+correction*.52)),8.)))
 		for pad in track.PADS:
@@ -1061,11 +1094,13 @@ func _drive_ai(dt):
 		if slip and into > 40.:
 			force -= 26.
 			_ai_brake[i] = .1
+		elif wide and into > 40.:
+			force -= 9.
 		var clear := _clear_speed(i)
 		if _ai_v[i] > clear:
 			force = maxf(-45.,(clear-_ai_v[i])/dt)
 			if force < -12.: _ai_brake[i] = .15
-		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,178.)
+		_ai_v[i] = clampf(_ai_v[i]+force*dt,0.,plan.cap)
 		_ai_s[i] += _ai_v[i]*dt
 		if _ai_s[i] >= track.length_m:
 			if not _ai_time.has(i): _ai_time[i] = elapsed-(_ai_s[i]-track.length_m)/maxf(1.,_ai_v[i])
@@ -1107,6 +1142,8 @@ func _overlap(a: int, b: int) -> Vector2:
 	if absf(sa-sb) > 8.: return Vector2.ZERO
 	var rel: Transform3D = track.frame(sa).affine_inverse()*track.frame(sb)
 	var at: Vector3 = rel*Vector3(_across(b),0.,0.)
+	# On a ramp the cars are drawn metres above the road frame, which changes the gap between them.
+	if rivals.live(self): at += rel.basis.y*(track.air_height(sb)+track.ramp_lift(sb))-Vector3.UP*(track.air_height(sa)+track.ramp_lift(sa))
 	var ha := _heading() if a == 0 else _ai_heading(a-1)
 	var hb := _ai_heading(b-1)-atan2(rel.basis.z.x,rel.basis.z.z)
 	var ka := _box(a)

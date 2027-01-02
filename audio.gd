@@ -362,10 +362,12 @@ func _moon_buses():
 
 # Voices start once the driver has mixed. The server retires a stopped playback only on a
 # mix, so one started under a driver that never mixes (no output device) outlives the
-# process and is reported as leaked at exit.
+# process and is reported as leaked at exit. Godot also puts the driver to sleep after three
+# seconds with nothing playing, as in a slow load, and only a new sound wakes it: so one goes first.
 func _start_voices():
-	if mixer != null or stopping or AudioServer.get_time_since_last_mix() > .5: return
-	_fx.play()
+	if mixer != null or stopping: return
+	if not _fx.playing: _fx.play()
+	if AudioServer.get_time_since_last_mix() > .5: return
 	mixer=_fx.get_stream_playback()
 	for player in loops.values():
 		player.play()

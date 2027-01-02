@@ -24,6 +24,7 @@ config/icon="res://brand/icon.png"
 [audio]
 
 general/ios/session_category=3
+general/ios/mix_with_others=true
 
 [display]
 

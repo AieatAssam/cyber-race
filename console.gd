@@ -32,7 +32,7 @@ var pages={
 	"World":["Weather","Particles","View range","Traffic","Animation","Back"]}
 # What the player reads, where the setting's own name is engine shorthand.
 const NAMES={"Race intro":"Race announcer","Title":"Main menu","Photo":"Photo mode","Master":"Overall volume","SFX":"Sound effects","Keys":"Keyboard controls","Size":"Button size","Opacity":"Button opacity","Sensitivity":"Steering sensitivity","Cockpit":"Start in cockpit view","Steering Assist":"Steering assist","Preset":"Quality preset","Resolution":"Render resolution","AA":"Edge smoothing","MSAA":"Extra edge smoothing (MSAA)","Temporal":"Temporal smoothing (TAA)","Anisotropy":"Texture sharpness","FOV":"Field of view","Frame stats":"Show frame rate","Contact":"Contact shadows","Hero lights":"Spotlight shadows","Shafts":"Light shafts","GI":"Bounced light (GI)","SSR":"Screen reflections (SSR)","Probes":"Scenery reflections","Planar":"Mirror reflections","Refraction":"Heat haze and glass","SSAO":"Corner shading (SSAO)","SSIL":"Close-up bounced light (SSIL)","Detail":"Road detail","Grain":"Film grain","Aberration":"Colour fringing","Grade":"Colour grade","Flares":"Lens flares","Focus blur":"Depth of field","View range":"View distance","Safe colours":"Single-colour HUD","Subtitles":"City landmark names","Hop":"Jump"}
-const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and landmark names.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light follows most of each bend. Full follows it all and keeps you off the walls.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rival level. Each level pays 10% more prize money.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Names each Strata City landmark as you near it.","Weather":"Rain or a dry road in Strata City and on the Drowned Coast.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
+const HELP={"Race":"One race against five rivals at the chosen location.","Location":"Choose where to race.","Campaign":"Six races in a row, one at each location. Your total time counts.","Flux Tour":"Six races on alternate routes built around big jumps.","Time Trial":"No rivals. Beat the target times and race your own ghost.","Career":"Five courses at each location. Earn stars to unlock the next.","Garage":"Buy and fit cars and liveries.","Photo":"Fly the camera around and save a picture.","Units":"Show speed and distance in kilometres or miles.","Driving":"Steering, assists, difficulty and touch controls.","Display":"Quality preset, resolution and frame rate.","Lighting":"Shadows, fog and light.","Surfaces":"Reflections and road detail.","Lens":"Bloom, blur and other camera effects.","World":"Weather, traffic and view distance.","Credits":"Who and what made the game, and the licences it uses.","Accessibility":"Motion, flashing, colours and landmark names.","Audio":"Volumes, announcer and copilot.","Keys":"Change the driving keys.","Auto accelerate":"The car holds the throttle for you.","Steering Assist":"Light takes the edge off each bend. Full follows it all and keeps you off the walls.","Auto brake":"Brakes for you when you run wide at speed.","Racing line":"Shows a guide line on the road.","Difficulty":"Rivals match your pace. Higher levels push harder and pay 10% more.","Preset":"Sets every graphics option at once.","Resolution":"Lower is faster and softer.","Upscaler":"How a lower resolution is enlarged to fit the screen.","VSync":"Stops tearing by matching the screen's refresh rate.","FPS limit":"A lower limit saves battery and heat.","Planar":"Exact reflections on wet road and glass. Lowers the frame rate.","SSR":"Reflections of what is on screen.","GI":"Light that bounces off surfaces.","Reduced motion":"Less camera shake, tilt and zoom.","Reduced flash":"Softens lightning and bright flashes.","Safe colours":"Tints the whole HUD blue instead of red, green and yellow.","Subtitles":"Names each Strata City landmark as you near it.","Weather":"Rain or a dry road in Strata City and on the Drowned Coast.","Copilot":"The voice that warns of bends, pads and jumps.","Race intro":"The spoken introduction before the start."}
 const SAVE="user://display.cfg"
 # Every option a quality preset sets, and so what a device's starting graphics cover.
 const TUNED=["Preset","Resolution","Upscaler","AA","MSAA","Temporal","Sharpening","Anisotropy","Shadows","Shadow range","Fog","SSR","Probes","View range","Traffic","Animation","Detail","Bloom","Particles","Planar","Motion blur","Focus blur","Aberration","Refraction","Shafts","Flares","SSAO","Contact","Soft shadows","SSIL","GI","Hero lights","Grain"]
@@ -132,7 +132,7 @@ func has_next_leg() -> bool:
 func rows():
 	# The offers come last, so taking one never moves the buttons before it.
 	if page=="Results":
-		return (["Next race"] if has_next_leg() else [])+["Retry","Garage","Replay","Title"]+(["Bank"] if r.earned>0 else [])+(["Raise"] if r.offer else [])
+		return (["Next race"] if has_next_leg() else [])+["Retry","Garage","Replay","Title"]+(["Raise"] if r.offer else [])
 	return pages.get(page,[])
 static func argument(name,fallback):
 	for a in OS.get_cmdline_user_args():
@@ -219,7 +219,6 @@ func activate(a,d=1):
 				await r.sound.shutdown()
 				get_tree().quit()
 			"Raise": r.raise_level(); opt.Difficulty=r.level-1; index=0
-			"Bank": r.collect(); index=0
 			"Photo","Replay": enter_camera(a)
 			"Hide": clean=not clean
 			"PNG": shoot()
@@ -377,7 +376,7 @@ func _input(e):
 			return
 	var key=e.keycode if e is InputEventKey else {JOY_BUTTON_START:KEY_ESCAPE,JOY_BUTTON_A:KEY_ENTER,JOY_BUTTON_B:KEY_ESCAPE,JOY_BUTTON_DPAD_UP:KEY_UP,JOY_BUTTON_DPAD_DOWN:KEY_DOWN,JOY_BUTTON_DPAD_LEFT:KEY_LEFT,JOY_BUTTON_DPAD_RIGHT:KEY_RIGHT,JOY_BUTTON_Y:KEY_C,JOY_BUTTON_BACK:KEY_R,JOY_BUTTON_LEFT_SHOULDER:KEY_T}.get(e.button_index,0)
 	if page=="Results" and pad.gamepad:
-		key={JOY_BUTTON_X:KEY_B,JOY_BUTTON_Y:KEY_Y}.get(e.button_index,key)
+		key={JOY_BUTTON_Y:KEY_Y}.get(e.button_index,key)
 	if not mobile and e is InputEventKey and (key == KEY_F11 or (key == KEY_ENTER and e.alt_pressed)):
 		if "Display mode" in opt:
 			opt["Display mode"] = 0 if opt["Display mode"] > 0 else 1
@@ -408,9 +407,8 @@ func _input(e):
 		if key in [KEY_H,KEY_P,KEY_MINUS,KEY_EQUAL,KEY_BRACKETLEFT,KEY_BRACKETRIGHT,KEY_F]:
 			activate({KEY_H:"Hide",KEY_P:"PNG",KEY_MINUS:"F−",KEY_EQUAL:"F+",KEY_BRACKETLEFT:"EV−",KEY_BRACKETRIGHT:"EV+",KEY_F:"DoF"}[key])
 	elif page=="Replay": back()
-	elif page=="Results" and key in [KEY_B,KEY_Y]:
-		var offer="Bank" if key==KEY_B else "Raise"
-		if offer in rows(): activate(offer)
+	elif page=="Results" and key==KEY_Y:
+		if r.offer: activate("Raise")
 	elif page=="Results" and key==KEY_R: activate("Retry")
 	elif page=="Results" and key in [KEY_LEFT,KEY_RIGHT,KEY_UP,KEY_DOWN]:
 		var last_tile=rows().size()-1
@@ -543,7 +541,7 @@ func _draw():
 			# The results card is drawn in the safe area (hud.results), so centre on it, not the screen:
 			# a camera cutout on one side shifted the buttons off the card. Four tiles span its 1000-wide content.
 			var c=area.get_center()
-			tile(a,c.x-500+i%4*252.67,c.y+188+(106 if phone else 96)*floori(i/4.),242,83,{"Raise":"HARDER RIVALS","Retry":"RACE AGAIN","Title":"MAIN MENU","Bank":"COLLECT","Replay":"WATCH REPLAY"}.get(a,""),i==index)
+			tile(a,c.x-500+i%4*252.67,c.y+188+(106 if phone else 96)*floori(i/4.),242,83,{"Raise":"HARDER RIVALS","Retry":"RACE AGAIN","Title":"MAIN MENU","Replay":"WATCH REPLAY"}.get(a,""),i==index)
 		return
 	if page in ["Photo","Replay"]:
 		camera_ui()
@@ -1136,13 +1134,9 @@ func _process(dt):
 			back()
 			assert(page=="Results")
 			r.offer=true
-			r.earned=100
 		if frame==69: press("Raise")
 		if frame==72:
 			assert(not r.offer and r.level==2)
-			press("Bank")
-		if frame==74:
-			assert(r.earned==0)
 			playback_test=false
 			await r.sound.shutdown()
 			get_tree().quit()
