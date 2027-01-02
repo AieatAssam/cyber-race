@@ -116,7 +116,7 @@ func expect(ok,what):
 	print("FAILED  ",what)
 
 func fresh_profile() -> Dictionary:
-	return {"credits":0,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
+	return {"credits":0,"level":1,"wins":0,"heat":1.0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
 
 func race_once(stage: String, kind: String, n: int) -> Dictionary:
 	pilot = Pilot.new()

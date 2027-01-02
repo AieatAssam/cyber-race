@@ -3,6 +3,7 @@ extends SceneTree
 # Every button on the finish screen, its keys, and Replay. Needs a window. Does not touch saves.
 var step:=0
 var wait:=0
+var credits:=0
 var out:=""
 
 func _initialize():
@@ -38,6 +39,7 @@ func _process(_delta):
 		race.place=2
 		race.finished=true
 		race.result_time=2.
+		credits=race.credits
 		race._results(80.,2,true,160.,0.)
 		race.offer=false
 		step=1
@@ -50,7 +52,9 @@ func _process(_delta):
 	var base:=["Retry","Garage","Replay","Title"]
 	match step:
 		2:
-			check(menu.page=="Results" and menu.rows()==base+["Bank"],"podium buttons "+str(menu.rows()))
+			check(race.won>0 and race.credits==credits+race.won,"prize money is paid at once")
+			race.offer=true
+			check(menu.page=="Results" and menu.rows()==base+["Raise"],"podium buttons "+str(menu.rows()))
 			shot("podium")
 			key(menu,KEY_RIGHT); key(menu,KEY_DOWN)
 			check(menu.index==4,"down goes to the short last row")
@@ -61,17 +65,15 @@ func _process(_delta):
 			key(menu,KEY_F); key(menu,KEY_N)
 			check(menu.page=="Results" and race.finished and not menu.loading,"F and N do nothing")
 			key(menu,KEY_B)
-			check(race.earned==0 and menu.rows()==base,"B collects and the button goes")
+			check(menu.rows()==base+["Raise"],"B does nothing")
+			race.offer=false
 		3:
-			shot("collected")
 			game.tour_index=0
-			race.earned=900
 			race.offer=true
 		4:
-			check(menu.rows()==["Next race"]+base+["Bank","Raise"],"tour buttons "+str(menu.rows()))
+			check(menu.rows()==["Next race"]+base+["Raise"],"tour buttons "+str(menu.rows()))
 			shot("tour")
 			game.tour_index=-1
-			race.earned=0
 			race.offer=false
 			race.trial=true
 		5:

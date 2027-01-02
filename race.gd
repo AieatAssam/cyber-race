@@ -57,6 +57,7 @@ var _prev_boost_segs := 0
 var braking := false
 var impact := 0.
 const WALL := 9.68 # how far the middle of the car can get from the middle of the road
+const LIGHT := .4 # share of a bend Light steering assist takes by itself
 const EDGE := 8. # where Full steering assist holds the car
 var scraping := 0. # above zero while the car is against a wall, and just after
 var _grind := 0.
@@ -336,7 +337,7 @@ func _physics_process(dt):
 		_bank_skills()
 		if calibrating: return
 		var lead: float = 0. if trial else _finish_margin()
-		if not trial: rivals.learn(self,elapsed,place) # before _results, which saves the career
+		if not trial: rivals.learn(self,elapsed,place,lead) # before _results, which saves the career
 		_results(elapsed, place, barriers == 0, fastest, lead)
 		_update_transforms()
 
@@ -645,14 +646,15 @@ func _drive_player(delta: float) -> void:
 		stick = controls.steer()
 		# The stick asks for sideways speed and the car finds the heading for it, so the answer is the same at any
 		# speed and letting go straightens the car. The assist is how much of each bend it follows by itself:
-		# over half on Light, all on Full. Off adds it only as far as the driver steers into the bend. Full also eases
+		# under half on Light, all on Full. Off and Light add more as far as the driver steers into the bend. Full also eases
 		# off near an edge, but never pulls to the middle.
 		var aid := assist_level()
-		var across: float = stick * [28.,24.,20.][aid]
+		var across: float = stick * [28.,26.,20.][aid]
 		if aid == 2: across = clampf(across, (-EDGE-_lateral)*2., (EDGE-_lateral)*2.) - _slide - grav_lat * wall_t * .8
 		var heading := asin(clampf(across/maxf(speed,40.),-.42,.42))
 		var follow: float = -(lerpf(bend,bend_ahead,.22) * speed + grav_lat * wall_t * .16)
-		follow *= [.7*absf(stick) if stick*follow > 0. else 0.,.6,1.][aid]
+		var own: float = .7*absf(stick) if stick*follow > 0. else 0.
+		follow *= [own,maxf(LIGHT,own),1.][aid]
 		steer_input = clampf((follow + (heading-_yaw)*8.) / maxf(.55,turn_authority), -1., 1.)
 		throttle = controls.gas()
 		braking = controls.brake() or (controls.options.get("Auto brake",0) and aid < 2 and scraping <= 0. and absf(_lateral) > 7.4 and _lateral_velocity*signf(_lateral) > 3. and speed > 110.0)

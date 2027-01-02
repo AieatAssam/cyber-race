@@ -18,7 +18,7 @@ const BODIES = [
 	{"name":"Mantis","box":[1.39,2.73,2.95],"glb":"Spectre","kit":4,"cost":3350,"tagline":"Canard slalom specialist","speed":81,"accel":96,"aero":91,"boost":86,"armor":70,"speed_mult":1.018,"accel_mult":1.08,"aero_mult":1.075,"boost_mult":1.04,"armor_mult":0.93},
 	{"name":"Zenith","box":[1.59,2.64,2.92],"glb":"Helios","kit":5,"cost":5100,"tagline":"Orbital twin-tail prototype","speed":92,"accel":87,"aero":94,"boost":98,"armor":80,"speed_mult":1.055,"accel_mult":1.03,"aero_mult":1.085,"boost_mult":1.095,"armor_mult":1.02},
 ]
-var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"pot":0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
+var profile = {"credits":100,"level":1,"wins":0,"heat":1.0,"owned":[0],"active":0,"bodies":[0],"active_body":0,"runs":{}}
 var track
 var player: Node3D
 var _demo := false
@@ -38,8 +38,7 @@ var _pads_hit := []
 var pad_best := 0
 var pad_bonus: int:
 	get: return floori(_pads_hit.size()/4.)*50
-var earned := 0
-var won := 0 # prize money from this race and any uncollected before it
+var won := 0 # prize money from this race, podium bonus included
 var goal_met := false
 var new_pb := false
 var offer := false
@@ -83,6 +82,9 @@ func _load_profile():
 		var loaded = JSON.parse_string(FileAccess.get_file_as_string(SAVE))
 		if loaded is Dictionary:
 			profile.merge(loaded,true)
+			# Prize money was once held back until the player collected it. Pay what an older save still holds.
+			profile.credits += roundi(profile.get("pot",0)*profile.heat)
+			profile.erase("pot")
 			for i in profile.owned.size():
 				profile.owned[i] = int(profile.owned[i])
 			if not profile.has("bodies") or not (profile.bodies is Array) or profile.bodies.is_empty():
@@ -140,7 +142,6 @@ func _reset_recording():
 	offer = false
 	stars = 0
 	medal = ""
-	earned = 0
 	won = 0
 
 func _record(t: float, car: Transform3D):
@@ -201,19 +202,10 @@ func _results(time: float, rank: int, clean: bool, fastest: float, lead: float):
 		_record_tour(game.tour_time+time)
 	profile.wins = int(profile.wins)+1 if rank == 1 and lead > 3.0 else 0
 	offer = profile.wins >= 2 and level < 6
-	profile.pot += pad_bonus + roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1))
 	profile.heat = minf(3.,heat+.5) if rank < 4 else 1.
-	earned = roundi(profile.pot*heat)
-	won = earned
-	if rank >= 4:
-		_bank()
+	won = roundi((pad_bonus + roundi((100 + stars*50 + int(new_pb)*100)*(1.+(level-1)*.1)))*heat)
+	profile.credits += won
 	_save_profile()
-
-func _bank():
-	profile.credits += earned
-	profile.pot = 0
-	profile.heat = 1.
-	earned = 0
 
 func cycle_body(dir: int):
 	garage_mode = 0
@@ -240,10 +232,6 @@ func buy_or_equip_garage():
 		profile.active = selection
 		if player:
 			player.paint = Color(LIVERY[selection])
-	_save_profile()
-
-func collect():
-	_bank()
 	_save_profile()
 
 func raise_level():

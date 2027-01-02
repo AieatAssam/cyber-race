@@ -43,15 +43,15 @@ In either tour, choose **NEXT RACE** or wait for the ten-second countdown on the
 
 ### Rivals
 
-The five rivals race to your pace. They start from your last results and adjust at each checkpoint, so a quicker driver meets quicker rivals and a slower one still has company. Winning nudges them up; finishing off the podium nudges them down.
+The five rivals race to your pace. They start from your last results and your best time on the course, then adjust at each checkpoint, so a quicker driver meets quicker rivals and a slower one still has company. Winning nudges them up; finishing off the podium nudges them down.
 
 Each has a habit of their own. They take boost pads, use your slipstream, spend boost to attack, go round slower cars and sometimes move once to cover you. **Difficulty** (1 to 6) sets how hard they push relative to you.
 
 ### Prize money
 
-Outside Time Trial, you earn 100 credits per finish, 50 per star and 100 for a new personal best. Higher difficulty adds 10% of that award per level above 1. Every four boost pads also add 50 credits to your pot.
+Outside Time Trial, you earn 100 credits per finish, 50 per star and 100 for a new personal best. Higher difficulty adds 10% of that award per level above 1. Every four boost pads also add 50 credits. It is paid as soon as you finish.
 
-After a podium, choose **COLLECT** to bank your whole pot with its bonus, or race on. The multiplier starts at 1.5× for your first podium and rises by 0.5 for each consecutive podium until you collect, up to 3×. Finish fourth or lower and the whole pot is paid out at 1×. After two consecutive wins by more than three seconds, you can accept **HARDER RIVALS** if your difficulty is below level 6.
+A podium multiplies the prize by 1.5, and each podium in a row after that by 0.5 more, up to 3×. Finish fourth or lower and the multiplier goes back to 1×. After two consecutive wins by more than three seconds, you can accept **HARDER RIVALS** if your difficulty is below level 6.
 
 ## Locations
 
@@ -129,7 +129,6 @@ Choose **Chassis** or **Livery** to compare options. Use **Buy Chassis**, **Buy 
 | Cycle Low, High and Ultra | Q | |
 | Windowed / borderless | F11 or Alt + Enter | |
 | Navigate / confirm / back | Arrows / Enter / Esc | D-pad or left stick / A / B |
-| Collect prize money | B | X |
 
 Remap driving keys in **Settings → Keyboard controls**. The arrow keys still work for steering, acceleration and braking.
 
@@ -167,7 +166,7 @@ Tap the scene to bring back hidden touch controls.
 
 Open **Settings** from the Main menu or pause menu.
 
-- **Driving** has **Steering assist** (Off, Light or Full), **Auto brake**, **Racing line**, **Difficulty** and **Start in cockpit view**. Light follows most of each bend for you. Full follows the whole bend and eases you away from the edges. With it off, every bend is yours.
+- **Driving** has **Steering assist** (Off, Light or Full), **Auto brake**, **Racing line**, **Difficulty** and **Start in cockpit view**. Light takes under half of each bend for you and leaves the rest to your steering. Full follows the whole bend and eases you away from the edges. With it off, every bend is yours.
 - **Audio** lets you turn **Race announcer** and **Copilot** on or off independently.
 - **Accessibility** has **Reduced motion**, **Reduced flash**, **Single-colour HUD** and **City landmark names**. Reduced motion also skips the Flux rolls in Orbital Relay. **City landmark names** shows each Strata City landmark as you near it.
 - **Units** lets you choose Kilometres or Miles.
@@ -237,7 +236,7 @@ godot --headless -s tools/path_check.gd
 godot --headless --audio-driver Dummy -s tools/rival_check.gd -- city
 ```
 
-They cover Flux records, touch controls, the garage, moving traffic clearance and 360 simulated runs across the six locations. Append `-- city` to the path check for the 60 City cases. The rival check races scripted weak, average and strong drivers against the old and new opponents; without a location it runs all six and takes about half an hour.
+They cover Flux records, touch controls, the garage, moving traffic clearance and 360 simulated runs across the six locations. Append `-- city` to the path check for the 60 City cases. The rival check races scripted weak, average and strong drivers against the old and new opponents; without a location it runs all six and takes about four minutes.
 
 Check the existing captures with `python3 tools/captures.py --check`. Run `sh tools/gallery.sh` on a Forward+ desktop if you want to regenerate the 1080p gallery.
 

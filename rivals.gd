@@ -24,6 +24,7 @@ const CATCH := .05 # the most that being 150 m from its point adds or takes
 
 var form := PRIOR # the stored rating: reference time over the player's time, 1.0 drives like the demo driver
 var rating := PRIOR # this race's estimate
+var first := PRIOR # what that estimate started from
 var edge := 0. # up after a win, down after finishing off the podium
 var fresh := true
 var minds := []
@@ -35,7 +36,10 @@ func reset(race):
 	fresh = stored == null
 	if fresh: stored = race.reference/race.pb if race.pb > 0. and race.reference > 0. else PRIOR
 	form = clampf(float(stored),LOW,HIGH)
+	# A course driven before says more about this race than an average over all of them. The best is a good day, so not all of it.
 	rating = form
+	if not fresh and race.pb > 0. and race.reference > 0.: rating = clampf(lerpf(form,race.reference/race.pb,.75),LOW,HIGH)
+	first = rating
 	edge = float(race.profile.get("edge",0.))
 	minds = []
 	for i in race.AI_COUNT:
@@ -45,18 +49,18 @@ func reset(race):
 # Every tick: lean the estimate towards what the splits of this race say, more the further it has gone.
 func watch(race, dt: float):
 	var done: int = race.splits.size()
-	var target := form
+	var target := first
 	if done > 0 and done <= race.ref_splits.size():
 		var seen: float = clampf(race.ref_splits[done-1]/race.splits[done-1],LOW,HIGH)
-		target = lerpf(form,seen,minf(1.,float(done)/race.track.SECTORS*(1.8 if fresh else 1.)))
-	rating = move_toward(rating,target,dt*(.02 if fresh else .012))
+		target = lerpf(first,seen,minf(1.,float(done)/race.track.SECTORS*2.5)) # all of it by 40% of the way
+	rating = move_toward(rating,target,dt*.03)
 
 # A finished career race moves what the next one starts from.
-func learn(race, time: float, rank: int):
+func learn(race, time: float, rank: int, lead: float):
 	if not live(race) or race.reference <= 0. or time <= 0.: return
 	var seen := clampf(race.reference/time,LOW,HIGH)
-	form = lerpf(form,seen,.7 if fresh else .35)
-	edge = clampf(edge+(.007 if rank == 1 else (-.01 if rank >= 4 else 0.)),least(race),.035)
+	form = lerpf(form,seen,.7 if fresh else .5)
+	edge = clampf(edge+(clampf(lead*.008,.004,.024) if rank == 1 else (-.01 if rank >= 4 else 0.)),least(race),.035)
 	race.profile.form = form
 	race.profile.edge = edge
 

@@ -6,12 +6,15 @@ The default course is seed 2062. The 13 km sprint starts in the rainy undercity 
 ## Rivals that race to the player · 1 Jan 2027
 
 - **Where.** `rivals.gd` holds the traits of each named rival, the player rating and the racecraft. `_drive_ai` takes a plan from it. The demo driver and medal calibration get `NEUTRAL`, the old fixed values; their `--trace` output is unchanged on city, moon, ocean, hekla and orbit.
-- **Rating.** Reference time over player time, blended with the sector splits during a race and saved as `profile.form` after each career race. `profile.edge` steps up on a win and down on 4th or lower. A career with no `form` is seeded from the course best.
+- **Rating.** Reference time over player time. A race starts from 25% `profile.form` and 75% the course best, then follows the sector splits, fully by 40% of the way. Each career race moves `form` halfway to its result. `profile.edge` steps up on a win, more for a bigger margin, and down on 4th or lower. A career with no `form` is seeded from the course best.
 - **Racecraft.** Slipstream, a boost charge like the player's, longer pad reach, going round slower cars, one covering move per approach, fewer mistakes against a good driver, and a wide moment when hounded from close behind.
 - **Difficulty.** Each level adds pace, moves every rival's aim point 10 m further ahead and limits how far losing eases them off.
 - **Ramp contacts.** `_overlap` now counts the ramp lift in real races. Without it, cars nose to tail on Hekla's ramp were drawn about 10 cm into each other.
-- **Proof.** `tools/rival_check.gd` races weak, average and strong scripted drivers, old brain against new, on all six locations, then the average and strong drivers again at Difficulty 6. The strong driver's average margin fell from 7.9 s to 1.0 s; the weak driver went from no podiums to 17 in 30. Damaging contacts fell overall (888 to 725) but rose for the strong driver, who is no longer alone on the road.
-- **Open.** Not yet played by a person. HARDER RIVALS needs two wins by over 3 s, which close races now make rare.
+- **Proof.** `tools/rival_check.gd` races weak, average and strong scripted drivers, old brain against new, on all six locations, then the average and strong drivers again at Difficulty 6. The strong driver's average margin fell from 7.0 s to 0.8 s; the weak driver went from 1 podium in 30 to 15. Damaging contacts stayed level overall (1014 to 1035) but rose for the strong driver, who is no longer alone on the road. Run it under `caffeinate -i`, or an idle Mac stretches four minutes to half an hour.
+- **First play, 2 Jan.** On an iPad at Difficulty 3 rivals still finished 2 to 3 s behind: one average rating trailed the driver's pace on their better courses (`form` .97, course bests 1.0 to 1.11) and caught up too slowly. Hence the course best and the faster update.
+- **Prize money** is paid at the finish. The Collect button, its key and the pot are gone; the podium multiplier (1.5× to 3×) now applies to each race's own prize. `_load_profile` pays out a pot left in an older save.
+- **Light steering assist** takes 40% of a bend by itself, down from 60%, and up to 70% when steering into it, like Off. Sideways reach is 26 m/s, up from 24. At 30 to 35% a jump from an edge lane could end in the wall (`tools/jump_check.gd`).
+- **Open.** HARDER RIVALS needs two wins by over 3 s, which close races now make rare.
 
 ## Finish screen and dead controls · 29 Dec 2026
 
